@@ -294,8 +294,8 @@ const obtenerDuplicadoAutorizado = async (duplicadoId, userContext, queryable = 
                p.tarjeta_key AS "tarjetaKey", p.modalidad_tarjeta AS "modalidadTarjeta",
                p.nrooperaciontarjeta AS "nroOperacionTarjeta",
                p.nrooperacionbanco AS "nroOperacionBanco",
-               p.cuentacorriente_key AS "cuentaCorrienteKey",
-               p.entidadfinanciera_key AS "entidadFinancieraKey",
+               COALESCE(p.cuenta_bancaria_key, p.cuentacorriente_key) AS "cuentaCorrienteKey",
+               COALESCE(p.entidad_bancaria_key_snapshot, p.entidadfinanciera_key) AS "entidadFinancieraKey",
                p.fechdeposito AS "fechaDeposito"
         FROM fg_orden_pago o
         JOIN fg_pago p ON p.orden_pago_id = o.id

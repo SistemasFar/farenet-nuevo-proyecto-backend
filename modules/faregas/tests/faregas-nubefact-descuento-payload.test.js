@@ -14,7 +14,8 @@ const construirCaso = ({
     sujetoSpot = false,
     spotCodigo = null,
     spotTasa = 0,
-    cortesia = false
+    cortesia = false,
+    fechas = {}
 } = {}) => {
     const total = cortesia ? 0 : redondear(precioOriginal - descuento);
     const baseFinal = cortesia ? 0 : redondear(total / 1.18);
@@ -31,6 +32,7 @@ const construirCaso = ({
         nombre_razon_social: 'CLIENTE DE PRUEBA',
         direccion: 'DIRECCION DE PRUEBA',
         fecha_documento: '2026-11-18',
+        ...fechas,
         condicion_pago: 'CONTADO',
         moneda_key: 'PEN',
         importe_total: total,
@@ -77,6 +79,15 @@ const construirCaso = ({
 };
 
 describe('Payload NubeFact — Restauración de Descuento por Ítem (Estilo FFF1-56)', () => {
+    it('envía el día fiscal de Lima sin convertir por segunda vez la columna DATE', () => {
+        for (const tipoComprobante of ['BOLETA', 'FACTURA']) {
+            const payload = construirCaso({ tipoComprobante, fechas: {
+                fecha_documento: new Date('2026-12-10T00:00:00Z'),
+                fecha_documento_fiscal_dia: '2026-12-10'
+            } });
+            assert.equal(payload.fecha_de_emision, '10-12-2026');
+        }
+    });
 
     it('1. Factura con descuento de S/ 20: restaura descuento en ítem sin descuento global', () => {
         const payload = construirCaso({

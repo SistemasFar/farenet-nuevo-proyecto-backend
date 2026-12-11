@@ -2,7 +2,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const bcrypt = require('bcryptjs');
 const PizZip = require('pizzip');
 
 const EXCLUDED_USERNAME = 'gibarra';
@@ -392,77 +391,48 @@ const consultarCredencialAsignada = async (username, dbClient) => {
         // En caso de mock en tests o tabla en inicialización
     }
 
-    // 3. Revisar si coincide con la credencial en texto plano del inventario inicial reciente
-    const inventario = cargarInventarioReciente();
-    if (inventario.disponible && inventario.records.has(cleanUsername)) {
-        const record = inventario.records.get(cleanUsername);
-        if (record.password) {
-            const hashCoincide = bcrypt.compareSync(record.password, dbUser.contrasenha);
-            if (hashCoincide) {
-                return {
-                    disponible: true,
-                    disponibleTextoPlano: true,
-                    vigente: true,
-                    cuentaActiva: estaActivo,
-                    puedeRestablecer: true,
-                    username: cleanUsername,
-                    nombreCompleto: dbUser.nombre_completo || record.nombre || cleanUsername,
-                    perfil: dbUser.perfil_id || record.perfil || '-',
-                    sede: dbUser.sedes || record.sede || '-',
-                    password: record.password,
-                    fechaAsignacion: cred ? formatearFecha(cred.fecha_modificacion) : (record.fechaRenovacion || formatearFecha(inventario.executedAt)),
-                    fechaUltimoRestablecimiento: cred ? formatearFecha(cred.fecha_modificacion) : (record.fechaRenovacion || formatearFecha(inventario.executedAt)),
-                    responsableRestablecimiento: cred ? cred.responsable : (record.generadoPor || 'ADMINISTRADOR'),
-                    estadoCredencial: cred?.estado_credencial || 'Vigente (Administrada)',
-                    tipoOperacion: cred?.tipo_operacion || 'RENOVACION_MASIVA',
-                    mensaje: 'Credencial administrada vigente asignada en la última renovación masiva.'
-                };
-            }
-        }
-    }
-
-    // 4. Consultar si tiene credencial bajo custodia cifrada (AES-256-GCM)
-    let estadoCustodia = { custodiada: false };
-    try {
-        const custRes = await dbClient.query(`
-            SELECT origen, creado_por, fecha_actualizacion, version_clave
-            FROM public.fg_credencial_custodia
-            WHERE LOWER(username) = $1
-            LIMIT 1
-        `, [cleanUsername]);
-        if (custRes.rowCount > 0) {
-            estadoCustodia = {
-                custodiada: true,
-                origen: custRes.rows[0].origen,
-                creadoPor: custRes.rows[0].creado_por,
-                fechaActualizacion: custRes.rows[0].fecha_actualizacion,
-                versionClave: custRes.rows[0].version_clave
-            };
-        }
-    } catch {
-        // En caso de mock en tests o tabla en inicialización
-    }
-
-    if (estadoCustodia.custodiada) {
+    const custRes = await dbClient.query(`
+        SELECT origen, creado_por, fecha_actualizacion, version_clave
+        FROM public.fg_credencial_custodia
+        WHERE LOWER(username) = $1
+        LIMIT 1
+    `, [cleanUsername]);
+    const custodia = custRes.rows[0];
+    if (custodia) {
+        const v2 = process.env.FAREGAS_CREDENTIAL_VAULT_RECOVERY_V2 === 'true';
+        const clave = process.env.FAREGAS_CREDENTIAL_VAULT_KEY?.trim();
+        const temporalV2 = custodia.version_clave === 2 && custodia.origen === 'RESTABLECIMIENTO_TEMPORAL';
+        const historicaProtegida = v2 && custodia.version_clave === 1
+            && process.env.FAREGAS_CREDENTIAL_VAULT_V1_INMUTABLE === 'true';
+        const puedeRevelar = vigenteEnPostgres && (v2
+            ? custodia.version_clave === 2 && !temporalV2 && /^[a-f0-9]{64}$/i.test(clave || '')
+            : custodia.version_clave === 1 && Boolean(clave));
         return {
             disponible: false,
             disponibleTextoPlano: false,
             custodiada: true,
-            puedeRevelar: true,
+            puedeRevelar,
+            versionClave: custodia.version_clave,
             vigente: vigenteEnPostgres,
             cuentaActiva: estaActivo,
             tieneContrasenha: tienePassword,
-            puedeRestablecer: true,
+            puedeRestablecer: !historicaProtegida,
             username: cleanUsername,
             nombreCompleto: dbUser.nombre_completo || cleanUsername,
             perfil: dbUser.perfil_id || '-',
             sede: dbUser.sedes || '-',
-            fechaUltimoRestablecimiento: formatearFecha(estadoCustodia.fechaActualizacion) || (cred ? formatearFecha(cred.fecha_modificacion) : 'No registrada'),
-            responsableRestablecimiento: estadoCustodia.creadoPor || cred?.responsable || 'ADMINISTRADOR',
+            fechaUltimoRestablecimiento: formatearFecha(custodia.fecha_actualizacion) || (cred ? formatearFecha(cred.fecha_modificacion) : 'No registrada'),
+            responsableRestablecimiento: custodia.creado_por || cred?.responsable || 'ADMINISTRADOR',
             estadoCredencial: cred?.estado_credencial || 'Contraseña actualizada / Vigente',
             tipoOperacion: cred?.tipo_operacion || 'ACTUALIZACION_PASSWORD',
             observaciones: cred?.observaciones || null,
-            motivo: 'La credencial administrada vigente se encuentra bajo custodia cifrada (AES-256-GCM). Puede revelarla previa reautenticación de administrador para su entrega.'
+            motivo: historicaProtegida
+                ? 'La custodia histórica V1 se conserva intacta. El cambio administrativo requiere el procedimiento de custodia histórica.'
+                : temporalV2
+                ? 'La contraseña temporal solo se entrega al generarla. Puede generar otra si la necesita.'
+                : puedeRevelar
+                    ? 'Puede consultar la credencial custodiada después de verificar su identidad.'
+                    : 'La contraseña actual no está disponible para visualización. Puede restablecerla de forma segura.'
         };
     }
 

@@ -3,6 +3,7 @@ const router = express.Router();
 const controller = require('../controllers/faregas-usuarios.controller');
 const jwt = require('jsonwebtoken');
 const db = require('../../../config/database');
+const { authFaregasMiddleware } = require('../middlewares/faregas-auth.middleware');
 const { FAREGAS_PERMISO_ADMINISTRAR_PERFILES } = require('../services/faregas-permisos-sensibles.constants');
 
 const JWT_SECRET_FAREGAS = process.env.JWT_SECRET_FAREGAS;
@@ -80,7 +81,13 @@ router.post('/mfa/desactivar', controller.desactivarMfa);
 router.post('/mfa/reset-admin/:username', controller.resetMfaAdmin);
 
 router.get('/:username/credencial-asignada', controller.consultarCredencialAsignada);
-router.post('/:username/revelar-credencial', controller.revelarCredencialCustodiada);
+router.post('/:username/revelar-credencial', (req, res, next) => {
+    if (!req.user?.session_jti) return res.status(401).json({ message: 'Inicie sesión nuevamente para verificar la credencial.' });
+    return authFaregasMiddleware(req, res, () => {
+        res.locals.sesionAdministrativaVerificada = true;
+        next();
+    });
+}, controller.revelarCredencialCustodiada);
 router.post('/:username/generar-credencial-temporal', controller.generarCredencialTemporal);
 router.get('/', controller.obtenerUsuarios);
 router.post('/', controller.crearUsuario);

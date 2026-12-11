@@ -6,22 +6,15 @@ const perfilRepository = require('./faregas-usuario-perfil.repository');
 const permisosSensiblesService = require('./faregas-permisos-sensibles.service');
 const authService = require('./faregas-auth.service');
 const {
-    PERMISOS_SENSIBLES,
     PERMISOS_SENSIBLES_SET,
     PERMISOS_OBSOLETOS_SET,
     PERMISOS_SUBMODULOS_DASHBOARD,
     PERMISOS_FAREGAS_GESTIONABLES
 } = require('./faregas-permisos-sensibles.constants');
-
-const PERMISOS_ORDINARIOS_CONFIGURACION = Object.freeze([
-    'CONFIGURACION_CATEGORIAS',
-    'CONFIGURACION_EMPRESAS',
-    'CONFIGURACION_PRODUCTOS',
-    'CONFIGURACION_SEDES',
-    'CONFIGURACION_SERIES',
-    'CONFIGURACION_SERVICIOS',
-    'CONFIGURACION_TARIFAS'
-]);
+const {
+    PERMISOS_ORDINARIOS_POR_SUBMODULO,
+    obtenerPermisosOrdinariosRevocables
+} = require('./faregas-autorizacion-permisos.service');
 
 const normalizarValorPerfil = (valor) => {
     const normalizado = String(valor ?? '').trim();
@@ -781,8 +774,8 @@ exports.crearPerfil = async (data, actor = null, contexto = {}) => {
 };
 
 exports.actualizarPerfil = async (clave, data, actor = null, contexto = {}) => {
-    const { nombre, visible, sedes, permisos, permisosSensibles } = data;
-    const isVisible = visible === true || visible === 'true';
+    const { nombre, visible, sedes, permisos, permisosSensibles, permisosRevocados } = data;
+    const isVisible = visible === undefined ? null : visible === true || visible === 'true';
     const client = await db.connect();
 
     try {
@@ -821,56 +814,79 @@ exports.actualizarPerfil = async (clave, data, actor = null, contexto = {}) => {
 
         await client.query(`
             UPDATE fg_perfil
-            SET nombre = $1, visible = $2
+            SET nombre = COALESCE($1, nombre), visible = COALESCE($2, visible)
             WHERE clave = $3
         `, [nombre, isVisible, clave]);
 
-        await client.query('DELETE FROM fg_perfil_planta WHERE perfil_clave = $1', [clave]);
-        if (Array.isArray(sedes) && sedes.length > 0) {
+        if (Array.isArray(sedes)) {
+            await client.query('DELETE FROM fg_perfil_planta WHERE perfil_clave = $1', [clave]);
             for (const planta_key of sedes) {
                 await client.query('INSERT INTO fg_perfil_planta (perfil_clave, planta_key) VALUES ($1, $2)', [clave, planta_key]);
             }
+
+            await client.query(`
+                DELETE FROM fg_usuario_planta up
+                USING fg_usuario u
+                WHERE up.usuario_username = u.username
+                  AND u.perfil_id = $1
+                  AND up.plantas_key NOT IN (
+                      SELECT planta_key FROM fg_perfil_planta WHERE perfil_clave = $1
+                  )
+            `, [clave]);
         }
 
-        await client.query(`
-            DELETE FROM fg_usuario_planta up
-            USING fg_usuario u
-            WHERE up.usuario_username = u.username
-              AND u.perfil_id = $1
-              AND up.plantas_key NOT IN (
-                  SELECT planta_key FROM fg_perfil_planta WHERE perfil_clave = $1
-              )
-        `, [clave]);
-
-        if (Array.isArray(validados.permisosGestionables)) {
-            // Se reemplazan los permisos gestionables no sensibles y se limpian
-            // los permisos ordinarios legacy de Configuración para que el editor
-            // sea la única fuente de verdad funcional.
+        // Los clientes que omiten una clave pueden tener un catálogo incompleto.
+        // Solo una revocación explícita puede retirar una asignación.
+        const revocados = permisosRevocados === undefined ? [] : (
+            await permisosSensiblesService.validarPermisosGestionables({
+                executor: client, permisos: permisosRevocados, perfilClave: clave
+            })
+        ).permisosGestionables || [];
+        const revocadosOrdinarios = revocados.filter((permiso) => !PERMISOS_SENSIBLES_SET.has(permiso));
+        if (revocadosOrdinarios.length > 0) {
             await client.query(`
                 DELETE FROM fg_perfil_permiso
-                WHERE perfil_clave = $1
-                  AND (
-                      permiso_clave IN (
-                          SELECT clave
-                          FROM fg_permiso
-                          WHERE modulo = 'MENU'
-                             OR clave = ANY($2::varchar[])
-                      )
-                      OR permiso_clave = ANY($5::varchar[])
-                  )
-                  AND NOT (permiso_clave = ANY($3::varchar[]))
-                  AND NOT (permiso_clave = ANY($4::varchar[]))
-            `, [clave, PERMISOS_FAREGAS_GESTIONABLES, PERMISOS_SENSIBLES, [...PERMISOS_OBSOLETOS_SET], PERMISOS_ORDINARIOS_CONFIGURACION]);
+                WHERE perfil_clave = $1 AND permiso_clave = ANY($2::varchar[])
+            `, [clave, revocadosOrdinarios]);
+        }
+        const altas = (validados.permisosGestionables || []).filter(
+            (permiso) => !PERMISOS_SENSIBLES_SET.has(permiso) && !revocados.includes(permiso)
+        );
+        const tieneMenuDashboard = altas.includes('MENU_DASHBOARD') || (
+            altas.some((permiso) => PERMISOS_SUBMODULOS_DASHBOARD.includes(permiso))
+            && (await client.query(
+                "SELECT 1 FROM fg_perfil_permiso WHERE perfil_clave = $1 AND permiso_clave = 'MENU_DASHBOARD'",
+                [clave]
+            )).rowCount > 0
+        );
+        for (const permiso of altas) {
+            if (!tieneMenuDashboard && PERMISOS_SUBMODULOS_DASHBOARD.includes(permiso)) continue;
+            await client.query(
+                'INSERT INTO fg_perfil_permiso (perfil_clave, permiso_clave) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+                [clave, permiso]
+            );
+        }
 
-            const tieneMenuDashboard = validados.permisosGestionables.includes('MENU_DASHBOARD');
-            const permisosNoSensibles = validados.permisosGestionables
-                .filter((permiso) => !PERMISOS_SENSIBLES_SET.has(permiso))
-                .filter((permiso) => tieneMenuDashboard || !PERMISOS_SUBMODULOS_DASHBOARD.includes(permiso));
-            for (const permiso of permisosNoSensibles) {
-                await client.query(
-                    'INSERT INTO fg_perfil_permiso (perfil_clave, permiso_clave) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-                    [clave, permiso]
-                );
+        // Al revocar un módulo/submódulo gestionado en Editar Perfil, retirar
+        // también sus claves ordinarias históricas (ej. DESCUENTOS_ADMINISTRAR,
+        // CONFIGURACION_*, CHIPS_*) que ya no queden respaldadas por otro submódulo.
+        const submodulosConOrdinarios = Object.keys(PERMISOS_ORDINARIOS_POR_SUBMODULO);
+        const submodulosRevocados = revocadosOrdinarios.filter((permiso) =>
+            Object.prototype.hasOwnProperty.call(PERMISOS_ORDINARIOS_POR_SUBMODULO, permiso)
+        );
+        if (submodulosRevocados.length > 0) {
+            const vigentesRes = await client.query(`
+                SELECT permiso_clave
+                FROM fg_perfil_permiso
+                WHERE perfil_clave = $1 AND permiso_clave = ANY($2::varchar[])
+            `, [clave, submodulosConOrdinarios]);
+            const submodulosVigentes = (vigentesRes.rows || []).map((row) => row.permiso_clave);
+            const revocadosLegacy = obtenerPermisosOrdinariosRevocables(submodulosRevocados, submodulosVigentes);
+            if (revocadosLegacy.length > 0) {
+                await client.query(`
+                    DELETE FROM fg_perfil_permiso
+                    WHERE perfil_clave = $1 AND permiso_clave = ANY($2::varchar[])
+                `, [clave, revocadosLegacy]);
             }
         }
 
@@ -878,6 +894,7 @@ exports.actualizarPerfil = async (clave, data, actor = null, contexto = {}) => {
             executor: client,
             perfilClave: clave,
             permisosSensibles: validados.permisosSensibles,
+            revocarSensibles: revocados.filter((permiso) => PERMISOS_SENSIBLES_SET.has(permiso)),
             actor,
             actorAutorizado,
             contexto
@@ -1018,7 +1035,7 @@ exports.obtenerPermisos = async () => {
           )
         ORDER BY modulo, nombre
     `, [PERMISOS_FAREGAS_GESTIONABLES]);
-    return result.rows;
+    return result.rows.filter((permiso) => !PERMISOS_OBSOLETOS_SET.has(permiso.clave));
 };
 
 /**

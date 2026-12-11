@@ -340,13 +340,15 @@ describe('SUITE OFICIAL DE VALIDACI脫N: R脡GIMEN DE DETRACCIONES (SPOT SUNAT) 鈥
     });
 
     // 19. Comprobaci贸n del resumen y validaci贸n de cobro ordinario
-    it('Escenario 19: PagoStep y validarPasoPago diferencian total, detracci贸n y neto sin exigir pago 铆ntegro de S/ 1,260.00 en FACTURA', () => {
+    it('Escenario 19: PagoStep distingue caja al contado y neto a financiar cuando la empresa deposita SPOT', () => {
         const rutaPagoStep = path.resolve(__dirname, '../../../../farenetFrontend/src/modules/faregas/views/NuevoCertificado/components/NuevoCertificado/PagoStep.tsx');
         const contenidoPagoStep = fs.readFileSync(rutaPagoStep, 'utf8');
 
         assert.ok(contenidoPagoStep.includes('Total comprobante:'), 'PagoStep debe mostrar Total comprobante');
         assert.ok(contenidoPagoStep.includes('Detracci贸n SPOT'), 'PagoStep debe mostrar Detracci贸n SPOT');
-        assert.ok(contenidoPagoStep.includes('Importe neto a pagar al proveedor:'), 'PagoStep debe mostrar Importe neto a pagar al proveedor');
+        assert.ok(contenidoPagoStep.includes('Total a cobrar en caja:'));
+        assert.ok(contenidoPagoStep.includes('Neto a financiar:'));
+        assert.ok(contenidoPagoStep.includes('Responsable del dep贸sito:'));
         assert.ok(contenidoPagoStep.includes('Falta Pagar:'), 'PagoStep debe mostrar Falta Pagar');
         assert.ok(contenidoPagoStep.includes('evaluarSpotWizard'), 'PagoStep debe consumir evaluarSpotWizard');
     });

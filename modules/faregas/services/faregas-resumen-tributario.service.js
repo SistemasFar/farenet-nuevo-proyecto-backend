@@ -1,5 +1,6 @@
 const db = require('../../../config/database');
 const integrationsConfig = require('../../../config/integrations.config');
+const { obtenerCredenciales } = require('./faregas-nubefact-demo.policy');
 const correlativosNubefactService = require('./faregas-correlativos-nubefact.service');
 const nubefactConfigService = require('./faregas-nubefact-config.service');
 const tarifasService = require('./faregas-tarifas.service');
@@ -55,7 +56,7 @@ const construirResumenUnitario = ({ contexto, detalle, descuento, pagos, serie }
     const condicionPago = mayusculas(contexto.condicion_pago || contexto.formapago_key || 'CONTADO');
     const medioPago = texto(contexto.medio_pago) || mediosPago(pagos) || null;
     const credenciales = contexto.credencial_clave
-        ? integrationsConfig.nubefact.obtenerCredenciales(contexto.credencial_clave, contexto.entorno_facturador)
+        ? obtenerCredenciales(contexto.credencial_clave, contexto.entorno_facturador)
         : null;
 
     agregarSi(errores, !facturacionGuardada, 'Guarde los datos de facturación antes de emitir.');
@@ -74,7 +75,8 @@ const construirResumenUnitario = ({ contexto, detalle, descuento, pagos, serie }
     );
     agregarSi(errores, !esCodigoClasificacionSunatValidoOpcional(codigoSunat), 'El código de clasificación SUNAT debe contener 8 dígitos.');
     agregarSi(errores, afectacionIgv !== '10', 'El tipo de afectación IGV del servicio debe ser 10.');
-    agregarSi(errores, !seriePrevista, `No existe una serie productiva de ${esFactura ? 'factura' : 'boleta'} para la sede.`);
+    agregarSi(errores, !seriePrevista && Boolean(tipoComprobante), serie?.mensaje
+        || `No existe una serie de ${esFactura ? 'factura' : 'boleta'} para la sede.`);
     agregarSi(
         errores,
         !Number.isFinite(total) || total < 0 || (total === 0 && !gratuidadTallerAutorizada),
@@ -195,6 +197,7 @@ const construirResumenUnitario = ({ contexto, detalle, descuento, pagos, serie }
                 : Number(contexto.numero_asignado),
             numeroAsignado: contexto.numero_asignado !== null && contexto.numero_asignado !== undefined,
             fuenteSerie: serie?.fuente || 'SIN_CONFIGURAR',
+            codigoSerie: serie?.codigo || null,
             fechaDocumento: contexto.fecha_documento || null
         },
         cliente: {
@@ -450,10 +453,10 @@ const obtenerPagos = async (ordenPagoId, queryable) => {
     if (!ordenPagoId) return [];
     const result = await queryable.query(`
         SELECT p.tipocontado_key, p.tarjeta_key, p.modalidad_tarjeta, p.importe,
-               t.nombre AS tarjeta_nombre, ef.nombre AS entidad_nombre
+               t.nombre AS tarjeta_nombre, COALESCE(p.entidad_bancaria_nombre_snapshot, ef.nombre) AS entidad_nombre
         FROM fg_pago p
         LEFT JOIN tarjeta t ON t.key = p.tarjeta_key
-        LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key
+        LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key AND p.entidad_bancaria_nombre_snapshot IS NULL
         WHERE p.orden_pago_id = $1
           AND p.estado = 'CAN'
         ORDER BY p.id ASC
@@ -461,27 +464,29 @@ const obtenerPagos = async (ordenPagoId, queryable) => {
     return result.rows;
 };
 
-const obtenerSerie = async (plantaKey, tipoComprobante, emisor, queryable) => {
-    if (integrationsConfig.nubefact.correlativosV2Enabled) {
+const obtenerSerie = async (contexto, emisor, queryable) => {
+    const { planta_key: plantaKey, tipo_comprobante: tipoComprobante } = contexto;
+    if (!['FACTURA', 'BOLETA'].includes(tipoComprobante) || (!emisor && contexto.serie_asignada)) return null;
+    try {
         const serie = await correlativosNubefactService.obtenerSeriePrevista({
             plantaKey,
-            empresaKey: emisor.empresaKey,
+            empresaKey: emisor?.empresaKey || contexto.empresa_key,
             tipoComprobante,
-            environment: emisor.environment
+            environment: emisor?.environment || 'PRODUCCION'
         }, queryable);
         return tipoComprobante === 'FACTURA'
             ? { seriefactura: serie.serie, fuente: 'FG_SERIE_COMPROBANTE' }
             : { serieboleta: serie.serie, fuente: 'FG_SERIE_COMPROBANTE' };
+    } catch (error) {
+        if (emisor || error.statusCode !== 409) throw error;
+        const documento = tipoComprobante === 'FACTURA' ? 'factura' : 'boleta';
+        return {
+            codigo: error.code,
+            mensaje: error.code === 'SERIE_COMPROBANTE_NO_CONFIGURADA'
+                ? `No existe una serie NubeFact de producción predeterminada para ${documento} en esta sede.`
+                : `La serie NubeFact de producción para ${documento} requiere revisión (${error.code}).`
+        };
     }
-    const result = await queryable.query(`
-        SELECT serieboleta, seriefactura, nroactualboleta, nroactualfactura
-        FROM seriedocumentobase
-        WHERE planta_key = $1
-          AND COALESCE(estado, TRUE) = TRUE
-        ORDER BY id DESC
-        LIMIT 1
-    `, [plantaKey]);
-    return result.rows[0] ? { ...result.rows[0], fuente: 'SERIE_DOCUMENTO_BASE' } : null;
 };
 
 
@@ -532,8 +537,10 @@ exports.obtenerResumenTributario = async (certificadoId, queryable = db) => {
     const contextoBase = await obtenerContexto(certificadoId, queryable);
     // La sede conserva su empresa propietaria; el emisor sólo puede cambiar
     // mediante la resolución explícita y cerrada de configuración DEMO.
-    const emisor = await nubefactConfigService.resolverParaPlanta(contextoBase.planta_key, queryable);
-    const contexto = {
+    const emisor = integrationsConfig.nubefact.enabled
+        ? await nubefactConfigService.resolverParaPlanta(contextoBase.planta_key, queryable)
+        : null;
+    const contexto = emisor ? {
         ...contextoBase,
         empresa_key: emisor.empresaKey,
         ruc_emisor: emisor.rucEmisor,
@@ -541,12 +548,12 @@ exports.obtenerResumenTributario = async (certificadoId, queryable = db) => {
         direccion_emisor: emisor.direccionEmisor,
         entorno_facturador: emisor.environment,
         credencial_clave: emisor.credencialClave
-    };
+    } : { ...contextoBase, credencial_clave: null };
     const [detalles, descuento, pagos, serie] = await Promise.all([
         obtenerDetalles(contexto, queryable),
         obtenerDescuento(certificadoId, queryable),
         obtenerPagos(contexto.orden_pago_id, queryable),
-        obtenerSerie(contexto.planta_key, contexto.tipo_comprobante, emisor, queryable)
+        obtenerSerie(contexto, emisor, queryable)
     ]);
     return construirResumen({ contexto, detalles, descuento, pagos, serie });
 };

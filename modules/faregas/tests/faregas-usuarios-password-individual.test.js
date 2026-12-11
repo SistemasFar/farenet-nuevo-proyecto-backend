@@ -93,6 +93,9 @@ test('cambio individual guarda bcrypt, invalida la clave anterior y revoca sesio
                 hashGuardado = params[0];
                 return { rowCount: 1, rows: [] };
             }
+            if (/INSERT INTO public\.fg_credencial_custodia/i.test(sql)) {
+                return { rowCount: 1, rows: [] };
+            }
             return { rowCount: 0, rows: [] };
         },
         release: () => {},

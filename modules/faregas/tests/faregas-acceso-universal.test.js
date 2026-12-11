@@ -49,6 +49,10 @@ test('Solicitudes: usuario inactivo y sede no asignada no pueden solicitar',asyn
 // API HTTP real, autenticación real y controlador real; indicadores aislados con fixture.
 let filtros;
 stub('../services/faregas-dashboard.service',{obtenerResumenDashboard:async f=>{filtros=f;return {sede:f.plantasFiltro};}});
+stub('../services/faregas-reporte-financiero.service',{obtenerReporteFinanciero:async f=>{
+ filtros=f;
+ return {ventasEmitidas:{totales:{neto:80},operaciones:[{clave:'OP-1'}]},metadatos:{},sedes:[]};
+}});
 const express=require('express');const jwt=require('jsonwebtoken');
 test('API Dashboard: 200 por perfil, 401 sin sesión, 403 inactivo/ajeno/exportación',async()=>{reset();const app=express();app.use('/dashboard',require('../routes/faregas-dashboard.routes'));const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  try {const base=`http://127.0.0.1:${server.address().port}/dashboard`;const token=jwt.sign(req().user,process.env.JWT_SECRET_FAREGAS);const get=(path,auth=true)=>fetch(base+path,{headers:auth?{Authorization:`Bearer ${token}`}:{}});
@@ -56,6 +60,15 @@ test('API Dashboard: 200 por perfil, 401 sin sesión, 403 inactivo/ajeno/exporta
  for(const nombre of ['CONTADOR','OPERADOR','SISTEMAS']){perfil=nombre;permisos=['MENU_DASHBOARD'];const res=await get('/resumen');assert.equal(res.status,200);assert.deepEqual(filtros.plantasFiltro,['98']);}
  assert.equal((await get('/resumen',false)).status,401);activo=false;assert.equal((await get('/resumen')).status,403);activo=true;
  assert.equal((await get('/resumen?plantaKey=99')).status,403);assert.equal((await get('/exportacion')).status,403);
+ const emitidas=await get('/ventas-emitidas?usuario=prueba');
+ assert.equal(emitidas.status,200);
+ assert.equal((await emitidas.json()).data.operaciones,undefined);
+ assert.deepEqual(filtros.plantasFiltro,['98']);
+ assert.equal(filtros.emisorUsuario,'prueba');
+ assert.equal((await get('/ventas-emitidas?plantaKey=99')).status,403);
+ assert.equal((await get('/ventas-emitidas/exportacion')).status,403);
+ permisos.push('DASHBOARD_EXPORTAR');
+ assert.equal((await get('/ventas-emitidas/exportacion')).status,200);
  }finally{await new Promise(resolve=>server.close(resolve));}
 });
 

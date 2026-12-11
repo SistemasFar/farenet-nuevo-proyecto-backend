@@ -108,7 +108,7 @@ exports.registrarEvento = async ({
     datos,
     datos_previos,
     datos_nuevos
-}) => {
+}, { estricta = false } = {}) => {
     try {
         // Deduplicación de autosave
         if (evento && (evento.includes('AUTOSAVE') || evento.includes('GUARDADO_PASO'))) {
@@ -209,6 +209,9 @@ exports.registrarEvento = async ({
             ]);
         }
     } catch (error) {
+        if (estricta) {
+            throw Object.assign(new Error('La auditoría de la operación no está disponible.'), { code: 'AUDITORIA_REQUERIDA' });
+        }
         console.error('Error crítico al registrar auditoría en FAREGAS:', error);
     }
 };

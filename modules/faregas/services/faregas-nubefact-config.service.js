@@ -1,6 +1,7 @@
 const db = require('../../../config/database');
 const integrationsConfig = require('../../../config/integrations.config');
 const { esRucValido } = require('./faregas-facturacion.rules');
+const demo = require('./faregas-nubefact-demo.policy');
 
 const errorConfiguracion = (code, message = code) => {
     const error = new Error(message);
@@ -54,8 +55,8 @@ const validarSeguridadProduccion = ({
 };
 
 const contextoPublico = (row, credentials = null) => ({
-    enabled: integrationsConfig.nubefact.enabled,
-    simulationEnabled: integrationsConfig.nubefact.simulationEnabled,
+    enabled: demo.emisionHabilitada(),
+    simulationEnabled: !demo.modoDemoEstricto() && !demo.modoDemoCompartido() && integrationsConfig.nubefact.simulationEnabled,
     configured: Boolean(credentials?.apiUrl && credentials?.token
         && esRucValido(credentials?.rucEmisor)
         && esRucValido(row?.ruc_emisor)
@@ -123,6 +124,11 @@ const obtenerFilaAliasDemo = async (credencialClave, executor = db) => {
 
 const resolverFilaEmisora = async (filaPropietaria, executor = db) => {
     const alias = aliasDemoPara(filaPropietaria);
+    if (demo.modoDemoCompartido()) {
+        if (!demo.validarEmisorDemoCompartido(filaPropietaria, alias)) {
+            throw errorConfiguracion('NUBEFACT_EMISOR_DEMO_NO_AUTORIZADO');
+        }
+    }
     if (!alias) return { filaEmisora: filaPropietaria, empresaPropietariaKey: filaPropietaria.empresa_key };
     const filaAlias = await obtenerFilaAliasDemo(alias, executor);
     if (!filaAlias) throw errorConfiguracion('NUBEFACT_ALIAS_DEMO_NO_CONFIGURADO');
@@ -132,9 +138,12 @@ const resolverFilaEmisora = async (filaPropietaria, executor = db) => {
 exports.obtenerEstadoParaPlanta = async (plantaKey, executor = db) => {
     try {
         const row = await obtenerFilaConfiguracion(plantaKey, executor);
+        if (!integrationsConfig.nubefact.enabled) {
+            return { ...contextoPublico(row), empresaPropietariaKey: row.empresa_key };
+        }
         const { filaEmisora, empresaPropietariaKey } = await resolverFilaEmisora(row, executor);
         const credentials = filaEmisora.credencial_clave
-            ? integrationsConfig.nubefact.obtenerCredenciales(filaEmisora.credencial_clave, filaEmisora.entorno)
+            ? demo.obtenerCredenciales(filaEmisora.credencial_clave, filaEmisora.entorno)
             : null;
         return { ...contextoPublico(filaEmisora, credentials), empresaPropietariaKey };
     } catch (error) {
@@ -146,6 +155,7 @@ exports.obtenerEstadoParaPlanta = async (plantaKey, executor = db) => {
 };
 
 exports.resolverParaPlanta = async (plantaKey, executor = db) => {
+    await demo.protegerEmisionDemo(executor);
     if (!integrationsConfig.nubefact.enabled) {
         throw errorConfiguracion('NUBEFACT_DESHABILITADO');
     }
@@ -163,7 +173,7 @@ exports.resolverParaPlanta = async (plantaKey, executor = db) => {
         throw errorConfiguracion('EMPRESA_EMISORA_RUC_INVALIDO');
     }
 
-    const credentials = integrationsConfig.nubefact.obtenerCredenciales(filaEmisora.credencial_clave, filaEmisora.entorno);
+    const credentials = demo.obtenerCredenciales(filaEmisora.credencial_clave, filaEmisora.entorno);
     if (!credentials.apiUrl || !credentials.token) {
         throw errorConfiguracion('NUBEFACT_CREDENCIALES_EMPRESA_FALTANTES');
     }
@@ -176,6 +186,7 @@ exports.resolverParaPlanta = async (plantaKey, executor = db) => {
     if (!/^https:\/\//i.test(credentials.apiUrl)) {
         throw errorConfiguracion('NUBEFACT_RUTA_EMPRESA_INVALIDA');
     }
+    if (demo.modoDemoEstricto() || demo.modoDemoCompartido()) demo.validarCredencialesDemo(credentials);
 
     return {
         ...contextoPublico(filaEmisora, credentials),

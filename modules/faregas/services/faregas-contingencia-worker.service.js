@@ -1,7 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const db = require('../../../config/database');
 const config = require('../../../config/integrations.config');
-const proveedor = require('../../../services/integrations/nubefact.service');
+const proveedor = require('../integrations/nubefact-faregas.client');
 const emisor = require('./faregas-nubefact-config.service');
 const correo = require('../integrations/faregas-contingencia-correo.adapter');
 const { coincideIdentidad } = require('./faregas-contingencia.service');

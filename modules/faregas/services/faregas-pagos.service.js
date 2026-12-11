@@ -55,7 +55,7 @@ const asegurarOperacionComercial = async (client, certificado, orden, username) 
     );
     const snapshot = construirSnapshotProducto(tarifa, certificado);
     const vehiculo = await client.query('SELECT placa FROM fg_certificado_vehiculo WHERE certificado_id = $1', [certificado.id]);
-    
+
     const requiereChip = Boolean(certificado.producto_chip_id);
     let chipFiscal = requiereChip ? await client.query(`
         SELECT id, codigo_sku, descripcion, unidad, tipo_afectacion_igv,
@@ -98,7 +98,7 @@ const asegurarOperacionComercial = async (client, certificado, orden, username) 
         error.detalles = { productoChipId: Number(certificado.producto_chip_id) };
         throw error;
     }
-    
+
     const operacion = await client.query(`
         INSERT INTO fg_operacion_comercial (
             planta_key, cliente_id, placa, moneda_key, base_imponible, igv,
@@ -180,7 +180,6 @@ const validarReferenciaPago = async (client, pago) => {
         if (!pago.entidadFinancieraKey || !pago.cuentaCorrienteKey || !pago.nroOperacion || !pago.fechaDeposito) {
             throw new Error('DATOS_BANCO_INCOMPLETOS');
         }
-        await validarCuentaFaregas(client, pago.cuentaCorrienteKey, pago.entidadFinancieraKey);
         const fechaDeposito = new Date(`${String(pago.fechaDeposito).slice(0, 10)}T00:00:00`);
         if (Number.isNaN(fechaDeposito.getTime())) throw new Error('FECHA_DEPOSITO_INVALIDA');
         const hoy = new Date();
@@ -278,8 +277,10 @@ const construirParametrosCondicionFacturacion = (facturacionId, periodoCredito, 
 const insertarPagosNuevosSinAlterarExistentes = async (client, ordenId, pagos, digitosHistoricos) => {
     const existentesResult = await client.query(
         `SELECT id, importe, estado, tipocontado_key, tarjeta_key, modalidad_tarjeta,
-                nrooperacionbanco, nrooperaciontarjeta, cuentacorriente_key,
-                entidadfinanciera_key, fechdeposito
+                nrooperacionbanco, nrooperaciontarjeta,
+                COALESCE(cuenta_bancaria_key, cuentacorriente_key) AS cuentacorriente_key,
+                COALESCE(entidad_bancaria_key_snapshot, entidadfinanciera_key) AS entidadfinanciera_key,
+                to_char(fechdeposito, 'YYYY-MM-DD') AS fechdeposito
          FROM fg_pago WHERE orden_pago_id = $1 ORDER BY id FOR UPDATE`,
         [ordenId]
     );
@@ -325,17 +326,20 @@ const insertarPagosNuevosSinAlterarExistentes = async (client, ordenId, pagos, d
         : [];
     const nuevos = [...efectivoNuevo, ...[...porFirmaSolicitada.values()].flat()];
     for (const pago of nuevos) {
+        const cuenta = pago.tipo === 'banco'
+            ? await validarCuentaFaregas(client, pago.cuentaCorrienteKey, pago.entidadFinancieraKey)
+            : null;
         const base = redondear(pago.importe / 1.18);
         const igv = redondear(pago.importe - base);
         await client.query(`
             INSERT INTO fg_pago (
                 baseimponible, digitotarjeta, estado, fechacreacion, fechdeposito,
                 igv, importe, nrooperacionbanco, nrooperaciontarjeta, sendedtooffisis,
-                orden_pago_id, cuentacorriente_key, entidadfinanciera_key, moneda_key,
-                tarjeta_key, tipocontado_key, modalidad_tarjeta
+                orden_pago_id, cuenta_bancaria_key, entidad_bancaria_key_snapshot, moneda_key,
+                tarjeta_key, tipocontado_key, modalidad_tarjeta, entidad_bancaria_nombre_snapshot
             ) VALUES (
                 $1, $2, 'CAN', CURRENT_TIMESTAMP, $3, $4, $5, $6, $7, false,
-                $8, $9, $10, 'sol', $11, $12, $13
+                $8, $9, $10, 'sol', $11, $12, $13, $14
             )
         `, [
             base,
@@ -346,11 +350,12 @@ const insertarPagosNuevosSinAlterarExistentes = async (client, ordenId, pagos, d
             pago.tipo === 'banco' ? String(pago.nroOperacion).trim() : null,
             pago.tipo === 'tarjeta' ? String(pago.nroOperacion).trim() : null,
             ordenId,
-            pago.tipo === 'banco' ? pago.cuentaCorrienteKey : null,
-            pago.tipo === 'banco' ? pago.entidadFinancieraKey : null,
+            cuenta?.key ?? null,
+            cuenta?.entidad_key ?? null,
             pago.tipo === 'tarjeta' ? pago.tarjetaKey : null,
             pago.tipo,
-            pago.tipo === 'tarjeta' ? pago.modalidadTarjeta : null
+            pago.tipo === 'tarjeta' ? pago.modalidadTarjeta : null,
+            cuenta?.entidad_nombre ?? null
         ]);
     }
 };
@@ -359,16 +364,24 @@ exports.guardarPagosOperacion = async (operacionId, data, userContext, transacci
     const client = transaccion || await db.connect();
     try {
         if (!transaccion) await client.query('BEGIN');
-        
+
         const operacionResult = await client.query('SELECT * FROM fg_operacion_comercial WHERE id = $1 FOR UPDATE', [operacionId]);
         if (!operacionResult.rowCount) throw new Error('OPERACION_NOT_FOUND');
         const operacion = operacionResult.rows[0];
+        if (!transaccion && operacion.planta_key) {
+            const acceso = await faregasAuthService.validarAccesoPlanta(
+                userContext?.username,
+                userContext?.perfil_id,
+                operacion.planta_key
+            );
+            if (!acceso) throw new Error('PLANTA_NO_AUTORIZADA');
+        }
 
         if (!['BORRADOR', 'PENDIENTE_PAGO'].includes(operacion.estado)) throw new Error('OPERACION_NO_EDITABLE');
 
         const importeSolicitado = redondear(data.importeTotal);
         if (!Number.isFinite(importeSolicitado) || importeSolicitado < 0) throw new Error('IMPORTE_TOTAL_INVALIDO');
-        
+
         if (Math.abs(Number(operacion.importe_total) - importeSolicitado) > 0.009) throw new Error('IMPORTE_NO_COINCIDE');
 
         const pagos = normalizarPagos(data.pagos);
@@ -433,7 +446,7 @@ exports.guardarPagosOperacion = async (operacionId, data, userContext, transacci
             periodoCredito.fechaInicioCredito, periodoCredito.fechaVencimientoCredito,
             userContext.username
         ]);
-        
+
         await client.query(`
             UPDATE fg_operacion_comercial
             SET estado = $2, usuario_modificacion = $3, fecha_modificacion = CURRENT_TIMESTAMP
@@ -529,7 +542,7 @@ exports.guardarPagos = async (certificadoId, data, userContext) => {
         if (ordenResult.rowCount === 0) {
             // INTEGRACION DESCUENTOS: Obtenemos el resumen del descuento, que nos da el importeFinal
             const resumenComercial = await obtenerResumenComercial(client, certificado);
-            
+
             if (!resumenComercial.precioCertificado && !certificado.tarifa_codigo) {
                 throw new Error('TARIFA_REQUERIDA');
             }
@@ -571,7 +584,7 @@ exports.guardarPagos = async (certificadoId, data, userContext) => {
                 reservado_hasta=GREATEST(reservado_hasta, CURRENT_TIMESTAMP + INTERVAL '30 days'),
                 usuario_modificacion=$3, fecha_modificacion=CURRENT_TIMESTAMP
             WHERE certificado_id=$1 AND estado='RESERVADO'`,
-        [certificadoId, orden.id, userContext.username]);
+            [certificadoId, orden.id, userContext.username]);
 
         // Evaluación de SPOT Detracciones para cobro ordinario en caja
         let tipoComprobante = String(data.tipoComprobante || '').toUpperCase().trim();
@@ -700,8 +713,8 @@ exports.listarPagosPorOrden = async (ordenId, queryable = db) => {
                nrooperacionbanco AS "nroOperacionBanco",
                nrooperaciontarjeta AS "nroOperacionTarjeta",
                digitotarjeta AS "digitosTarjeta",
-               cuentacorriente_key AS "cuentaCorrienteKey",
-               entidadfinanciera_key AS "entidadFinancieraKey",
+               COALESCE(cuenta_bancaria_key, cuentacorriente_key) AS "cuentaCorrienteKey",
+               COALESCE(entidad_bancaria_key_snapshot, entidadfinanciera_key) AS "entidadFinancieraKey",
                moneda_key AS "monedaKey", sendedtooffisis AS "enviadoOfisis"
         FROM fg_pago WHERE orden_pago_id = $1 ORDER BY id
     `, [ordenId]);
@@ -711,7 +724,16 @@ exports.listarPagosPorOrden = async (ordenId, queryable = db) => {
 exports.obtenerPagosOperacion = async (operacionId, userContext) => {
     const operacionResult = await db.query('SELECT * FROM fg_operacion_comercial WHERE id = $1', [operacionId]);
     if (!operacionResult.rowCount) throw new Error('OPERACION_NOT_FOUND');
-    
+    const operacion = operacionResult.rows[0];
+    if (operacion.planta_key) {
+        const acceso = await faregasAuthService.validarAccesoPlanta(
+            userContext?.username,
+            userContext?.perfil_id,
+            operacion.planta_key
+        );
+        if (!acceso) throw new Error('PLANTA_NO_AUTORIZADA');
+    }
+
     const ordenResult = await db.query('SELECT * FROM fg_orden_pago WHERE operacion_id = $1', [operacionId]);
     if (ordenResult.rowCount === 0) {
         return { orden: null, pagos: [], importeTotal: Number(operacionResult.rows[0].importe_total) };

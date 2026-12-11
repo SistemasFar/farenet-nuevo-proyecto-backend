@@ -72,7 +72,7 @@ const verificarCupoDemo = async (row, executor, revalidar = false) => {
         || (row.diagnostico.ausenciaConfirmada && !revalidar)) return;
     // Los estados técnicos ya fueron revisados antes de consultar la identidad fiscal.
     const emisor = require('./faregas-nubefact-config.service');
-    const proveedor = require('../../../services/integrations/nubefact.service');
+    const proveedor = require('../integrations/nubefact-faregas.client');
     row.diagnostico = { ...row.diagnostico, ausenciaConfirmada: false };
     try {
         const contexto = await emisor.resolverParaPlanta(row.planta_key, executor);

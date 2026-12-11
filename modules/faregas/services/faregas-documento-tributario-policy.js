@@ -1,4 +1,5 @@
 const integrationsConfig = require('../../../config/integrations.config');
+const { modoDemoCompartido } = require('./faregas-nubefact-demo.policy');
 
 const normalizarEntorno = (value) => {
     const entorno = String(value || '').trim().toUpperCase();
@@ -76,7 +77,7 @@ const esAmbienteFacturacionProduccion = (environment = integrationsConfig.nubefa
  * el ambiente declarado sea DEMO.
  */
 const permiteLimpiezaLocalDeComprobantes = (environment = integrationsConfig.nubefact.environment) => (
-    !esAmbienteFacturacionProduccion(environment)
+    !modoDemoCompartido() && !esAmbienteFacturacionProduccion(environment)
     && integrationsConfig.nubefact.productionConfirmed !== true
 );
 
@@ -85,7 +86,7 @@ const permiteLimpiezaLocalDeComprobantes = (environment = integrationsConfig.nub
  * descuentos, etc.). Misma fuente autoritativa: integrations.config.
  */
 const permiteLimpiezaDeDatosDePrueba = (environment = integrationsConfig.nubefact.environment) => (
-    !esAmbienteFacturacionProduccion(environment)
+    !modoDemoCompartido() && !esAmbienteFacturacionProduccion(environment)
     && integrationsConfig.nubefact.productionConfirmed !== true
 );
 

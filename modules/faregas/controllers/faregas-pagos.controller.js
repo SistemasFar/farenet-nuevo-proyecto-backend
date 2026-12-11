@@ -65,6 +65,7 @@ exports.obtenerPorOperacion = async (req, res) => {
         const result = await pagosService.obtenerPagosOperacion(operacionId, req.user);
         res.json({ success: true, ...result });
     } catch (error) {
+        if (error.message === 'PLANTA_NO_AUTORIZADA') return responderError(res, error);
         const status = ['OPERACION_NOT_FOUND'].includes(error.message) ? 404 : 400;
         res.status(status).json({ success: false, message: error.message });
     }
@@ -77,6 +78,9 @@ exports.guardarPorOperacion = async (req, res) => {
         const result = await pagosService.guardarPagosOperacion(operacionId, req.body, req.user);
         res.json({ success: true, ...result });
     } catch (error) {
+        if (['CUENTA_FAREGAS_NO_CONFIGURADA', 'PLANTA_NO_AUTORIZADA'].includes(error.message)) {
+            return responderError(res, error);
+        }
         const status = ['OPERACION_NOT_FOUND'].includes(error.message) ? 404 : 400;
         res.status(status).json({ success: false, message: error.message });
     }

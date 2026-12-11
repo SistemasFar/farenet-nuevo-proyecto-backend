@@ -145,6 +145,9 @@ exports.actualizarUsuario = async (req, res) => {
             return res.status(409).json({ message: 'No puedes desactivar tu propio usuario mientras tienes una sesi�n activa.' });
         }
 
+        if (typeof req.body.username === 'string' && req.body.username.trim() !== usuarioObjetivo) {
+            await custodiaService.protegerUsuarioConLegado(db, usuarioObjetivo);
+        }
         const result = await service.actualizarUsuario(usuarioObjetivo, req.body, req.user.username);
 
         // Registro de auditoría
@@ -178,6 +181,7 @@ exports.actualizarUsuario = async (req, res) => {
 
         res.json(result);
     } catch (e) {
+        if (e.code === 'CUSTODIA_V1_INMUTABLE') return res.status(409).json({ message: e.message, codigo: e.code });
         if (e.code === 'USUARIO_PROTEGIDO') {
             return res.status(403).json({ message: e.message, codigo: e.code });
         }
@@ -225,6 +229,7 @@ exports.cambiarPassword = async (req, res) => {
         if (confirmPassword !== undefined && confirmPassword !== password) {
             return res.status(400).json({ codigo: 'CONFIRMACION_NO_COINCIDE', message: 'Las contraseñas no coinciden' });
         }
+        await custodiaService.protegerUsuarioConLegado(db, req.params.username);
         await service.cambiarPassword(req.params.username, password, {
             opciones: { responsable: req.user?.username || 'ADMIN' }
         });
@@ -242,6 +247,7 @@ exports.cambiarPassword = async (req, res) => {
 
         res.json({ success: true });
     } catch (e) {
+        if (e.code === 'CUSTODIA_V1_INMUTABLE') return res.status(409).json({ message: e.message, codigo: e.code });
         if (e.message === 'USER_NOT_FOUND') {
             return res.status(404).json({ message: 'El usuario no existe' });
         }
@@ -306,6 +312,7 @@ exports.restablecerCredencialesTemporales = async (req, res) => {
 };
 
 exports.generarCredencialTemporal = async (req, res) => {
+    res.set('Cache-Control', 'no-store, private');
     try {
         const username = req.params.username;
         if (String(username).trim().toLowerCase() === 'gibarra') {
@@ -334,6 +341,7 @@ exports.generarCredencialTemporal = async (req, res) => {
 
         res.json({ success: true, ...resultado });
     } catch (e) {
+        if (e.code === 'CUSTODIA_V1_INMUTABLE') return res.status(409).json({ message: e.message, codigo: e.code });
         if (e.code === 'USUARIO_PROTEGIDO') {
             return res.status(403).json({ message: e.message, codigo: e.code });
         }
@@ -346,6 +354,7 @@ exports.generarCredencialTemporal = async (req, res) => {
 };
 
 exports.consultarCredencialAsignada = async (req, res) => {
+    res.set('Cache-Control', 'no-store, private');
     try {
         const username = req.params.username;
         const resultado = await service.consultarCredencialAsignada(username);
@@ -362,6 +371,12 @@ exports.consultarCredencialAsignada = async (req, res) => {
 
         res.json({ success: true, ...resultado });
     } catch (e) {
+        if (e.code === '42501' || e.code === '42P01') {
+            return res.status(503).json({
+                codigo: 'CUSTODIA_NO_DISPONIBLE',
+                message: 'No se pudo consultar la custodia. Sistemas debe verificar la tabla y los permisos de lectura.'
+            });
+        }
         console.error('Error al consultar credencial asignada:', e);
         res.status(500).json({ message: 'Error interno al consultar la credencial asignada.' });
     }
@@ -386,25 +401,26 @@ exports.revelarCredencialCustodiada = async (req, res) => {
         // 1. Rate limiting estricto anti-scraping
         custodiaService.verificarLimiteRevelaciones(adminUsername || req.ip);
 
-        // 2. Verificación de autorización:
-        // A) Reautenticación por Contraseña / TOTP / Código de Recuperación si se especifican
-        // B) Autorización previa mediante sesión administrativa activa con permiso explícito MENU_USUARIOS
-        let authPaso = null;
-        if (passwordAdmin || codigoTotp || codigoRecuperacion) {
-            authPaso = await mfaService.verificarPasoAutorizacion(
-                db,
-                adminUsername,
-                { passwordAdmin, codigoTotp, codigoRecuperacion },
-                authService
-            );
-        } else if (req.user?.permisos && Array.isArray(req.user.permisos) && req.user.permisos.includes('MENU_USUARIOS')) {
-            authPaso = { valido: true, metodo: 'SESION_ADMIN_MENU_USUARIOS' };
-        } else {
-            return res.status(400).json({
-                message: 'Debe ingresar su contraseña o código de autenticación (TOTP/recuperación) para autorizar la revelación.',
-                codigo: 'PASSWORD_ADMIN_REQUERIDA'
-            });
+        const porSesion = !passwordAdmin && !codigoTotp && !codigoRecuperacion;
+        const custodiasV2 = process.env.FAREGAS_CREDENTIAL_VAULT_RECOVERY_V2 === 'true';
+        if (porSesion) {
+            const operador = String(adminUsername || '').trim().toLowerCase();
+            const autorizados = (process.env.FAREGAS_CUSTODIA_V2_REVELAR_SESION_USUARIOS || '').split(',');
+            if (!custodiasV2 || !res.locals?.sesionAdministrativaVerificada || !operador ||
+                !autorizados.some(nombre => nombre.trim().toLowerCase() === operador)) {
+                return res.status(403).json({
+                    message: 'Esta sesión no está autorizada para consultar contraseñas de Custodia V2.',
+                    codigo: 'REVELACION_SESION_NO_AUTORIZADA'
+                });
+            }
         }
+        if (passwordAdmin && (await mfaService.consultarEstadoMfa(db, adminUsername)).activo) {
+            return res.status(400).json({ codigo: 'MFA_REQUERIDA', message: 'Verifique su segundo factor para consultar la credencial.' });
+        }
+        const authPaso = porSesion ? { valido: true, metodo: 'SESION_ADMINISTRATIVA' }
+            : await mfaService.verificarPasoAutorizacion(
+                db, adminUsername, { passwordAdmin, codigoTotp, codigoRecuperacion }, authService
+            );
 
         if (!authPaso.valido) {
             await auditoriaService.registrarEvento({
@@ -423,8 +439,32 @@ exports.revelarCredencialCustodiada = async (req, res) => {
             });
         }
 
-        // 3. Descifrar credencial bajo custodia
-        const credencial = await custodiaService.obtenerCredencialDescifrada(db, cleanUsername);
+        // Consultar el origen y revelar desde la misma instantánea en V2.
+        let credencial;
+        if (custodiasV2) {
+            const cliente = await db.connect();
+            try {
+                await cliente.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+                const estado = await custodiaService.consultarEstadoCustodia(cliente, cleanUsername);
+                if (!estado.custodiada || estado.versionClave !== 2) {
+                    return res.status(409).json({
+                        codigo: 'CUSTODIA_NO_DISPONIBLE',
+                        message: 'La contraseña actual no está disponible para visualización. Puede restablecerla de forma segura.'
+                    });
+                }
+                if (estado.origen === 'RESTABLECIMIENTO_TEMPORAL') {
+                    return res.status(409).json({
+                        codigo: 'TEMPORAL_YA_ENTREGADA',
+                        message: 'La contraseña temporal solo se entrega al generarla. Puede generar otra si la necesita.'
+                    });
+                }
+                credencial = await custodiaService.obtenerCredencialDescifrada(cliente, cleanUsername);
+            } finally {
+                try { await cliente.query('ROLLBACK'); } finally { cliente.release(); }
+            }
+        } else {
+            credencial = await custodiaService.obtenerCredencialDescifrada(db, cleanUsername);
+        }
 
         // 4. Auditoría inmutable de revelación (SIN registrar la contraseña)
         await auditoriaService.registrarEvento({
@@ -435,7 +475,7 @@ exports.revelarCredencialCustodiada = async (req, res) => {
             mensaje: `El administrador ${adminUsername} reveló la credencial administrada custodiada del usuario ${username} mediante ${authPaso.metodo}.`,
             entidad: 'fg_usuario',
             documento_referencia: username
-        });
+        }, { estricta: true });
 
         // 5. Encabezados de no caché
         res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
@@ -452,11 +492,20 @@ exports.revelarCredencialCustodiada = async (req, res) => {
             codigosRestantes: authPaso.codigosRestantes
         });
     } catch (e) {
+        if (e.code === 'AUDITORIA_REQUERIDA') {
+            return res.status(503).json({ message: e.message, codigo: e.code });
+        }
         if (e.code === 'LIMITE_CONSULTAS_EXCEDIDO' || e.code === 'LIMITE_INTENTOS_EXCEDIDO') {
             return res.status(429).json({ message: e.message, codigo: e.code });
         }
         if (e.code === 'CREDENCIAL_NO_CUSTODIADA') {
             return res.status(404).json({ message: e.message, codigo: e.code });
+        }
+        if (e.code === 'VAULT_KEY_MISSING' || e.code === 'VAULT_KEY_INVALID') {
+            return res.status(409).json({
+                codigo: 'CUSTODIA_NO_DISPONIBLE',
+                message: 'La contraseña actual no está disponible para visualización. Puede restablecerla cuando Custodia V2 esté activa.'
+            });
         }
         if (e.code === 'USUARIO_PROTEGIDO') {
             return res.status(403).json({ message: e.message, codigo: e.code });
@@ -599,6 +648,7 @@ exports.eliminarUsuario = async (req, res) => {
             return res.status(409).json({ message: 'No puedes eliminar tu propio usuario mientras tienes una sesión activa.' });
         }
 
+        await custodiaService.protegerUsuarioConLegado(db, usuarioObjetivo);
         const resultado = await service.eliminarUsuario(usuarioObjetivo);
 
         // Registro de auditoría
@@ -620,6 +670,7 @@ exports.eliminarUsuario = async (req, res) => {
             ...resultado
         });
     } catch (e) {
+        if (e.code === 'CUSTODIA_V1_INMUTABLE') return res.status(409).json({ message: e.message, codigo: e.code });
         if (e.code === 'AUTO_ELIMINACION_PROHIBIDA') {
             return res.status(409).json({ message: e.message });
         }

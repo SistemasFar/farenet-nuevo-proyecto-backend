@@ -98,14 +98,14 @@ const validarPago = async (client, pago) => {
         if (!pago.entidadFinancieraKey || !pago.cuentaCorrienteKey || !pago.nroOperacion || !pago.fechaDeposito) {
             throw new Error('DATOS_BANCO_INCOMPLETOS');
         }
-        await validarCuentaFaregas(client, pago.cuentaCorrienteKey, pago.entidadFinancieraKey);
-
         const fechaDeposito = new Date(`${String(pago.fechaDeposito).slice(0, 10)}T00:00:00`);
         if (Number.isNaN(fechaDeposito.getTime())) throw new Error('FECHA_DEPOSITO_INVALIDA');
         const hoy = new Date();
         hoy.setHours(23, 59, 59, 999);
         if (fechaDeposito > hoy) throw new Error('FECHA_DEPOSITO_FUTURA');
+        return validarCuentaFaregas(client, pago.cuentaCorrienteKey, pago.entidadFinancieraKey);
     }
+    return null;
 };
 
 const obtenerConfiguracionProducto = async (client, plantaKey, productoInventariableId) => {
@@ -278,7 +278,8 @@ const crearVentaDirecta = async (payload, userContext) => {
             error.detalles = { saldoPendiente };
             throw error;
         }
-        for (const pago of pagos) await validarPago(client, pago);
+        const cuentasPorPago = new Map();
+        for (const pago of pagos) cuentasPorPago.set(pago, await validarPago(client, pago));
 
         // La venta queda relacionada con el maestro fg_cliente: se reutiliza el
         // cliente si ya existe por (tipo_documento, nro_documento) y se crea si
@@ -391,13 +392,15 @@ const crearVentaDirecta = async (payload, userContext) => {
 
         for (const pago of pagos) {
             const calculoPago = calcularBaseIgv(pago.importe);
+            const cuenta = cuentasPorPago.get(pago);
             await client.query(`
                 INSERT INTO fg_pago (
                     baseimponible, digitotarjeta, estado, fechacreacion, fechdeposito,
                     igv, importe, nrooperacionbanco, nrooperaciontarjeta,
-                    sendedtooffisis, orden_pago_id, cuentacorriente_key,
-                    entidadfinanciera_key, moneda_key, tarjeta_key, tipocontado_key
-                ) VALUES ($1, $2, 'CAN', CURRENT_TIMESTAMP, $3, $4, $5, $6, $7, FALSE, $8, $9, $10, 'sol', $11, $12)
+                    sendedtooffisis, orden_pago_id, cuenta_bancaria_key,
+                    entidad_bancaria_key_snapshot, moneda_key, tarjeta_key, tipocontado_key,
+                    entidad_bancaria_nombre_snapshot
+                ) VALUES ($1, $2, 'CAN', CURRENT_TIMESTAMP, $3, $4, $5, $6, $7, FALSE, $8, $9, $10, 'sol', $11, $12, $13)
             `, [
                 calculoPago.base,
                 pago.tipo === 'tarjeta' ? pago.digitosTarjeta || null : null,
@@ -407,10 +410,11 @@ const crearVentaDirecta = async (payload, userContext) => {
                 pago.tipo === 'banco' ? String(pago.nroOperacion).trim() : null,
                 pago.tipo === 'tarjeta' ? String(pago.nroOperacion).trim() : null,
                 ordenPagoId,
-                pago.tipo === 'banco' ? pago.cuentaCorrienteKey : null,
-                pago.tipo === 'banco' ? pago.entidadFinancieraKey : null,
+                cuenta?.key ?? null,
+                cuenta?.entidad_key ?? null,
                 pago.tipo === 'tarjeta' ? pago.tarjetaKey : null,
-                pago.tipo
+                pago.tipo,
+                cuenta?.entidad_nombre ?? null
             ]);
         }
 

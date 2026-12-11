@@ -1,6 +1,10 @@
 require('./env-loader');
 const { Pool } = require('pg');
 
+// Preserve the existing default for configured deployments. An explicit disabled
+// mode lets infrastructure validate HTTP and the frontend before provisioning the database.
+const databaseEnabled = process.env.FAREGAS_DB_ENABLED === undefined
+    || process.env.FAREGAS_DB_ENABLED === 'true';
 const requiredEnvVars = [
     'DB_USER',
     'DB_HOST',
@@ -10,12 +14,14 @@ const requiredEnvVars = [
 ];
 
 const missingEnvVars = requiredEnvVars.filter((envVar) => {
-    return !process.env[envVar];
+    return !process.env[envVar]?.trim();
 });
+const port = Number(process.env.DB_PORT);
+const validPort = Number.isInteger(port) && port >= 1 && port <= 65535;
 
-if (missingEnvVars.length > 0) {
+if (databaseEnabled && (missingEnvVars.length > 0 || !validPort)) {
     console.error('❌ Faltan variables de entorno para PostgreSQL:');
-    console.error(missingEnvVars.join(', '));
+    console.error(missingEnvVars.join(', ') || 'DB_PORT inválido');
 }
 
 const pool = new Pool({
@@ -23,15 +29,15 @@ const pool = new Pool({
     host: process.env.DB_HOST,
     database: process.env.DB_NAME,
     password: process.env.DB_PASSWORD,
-    port: Number(process.env.DB_PORT),
+    port,
     max: 10,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000
 });
 
 const reportPostgresError = (error) => {
-    const code = error?.code ? ` (${error.code})` : '';
-    console.error(`[PostgreSQL] Error de conexión${code}: ${error?.message || 'error desconocido'}`);
+    const code = /^[A-Z0-9_]+$/.test(error?.code || '') ? error.code : 'SIN_CODIGO';
+    console.error('[PostgreSQL] Error de conexión:', code);
 };
 
 // Un reset de la conexión puede emitirse como evento del Client después de
@@ -51,6 +57,18 @@ const registrarCliente = (client) => {
 
 pool.connect = (...args) => {
     const callback = args.at(-1);
+    const code = !databaseEnabled
+        ? 'FAREGAS_DB_DISABLED'
+        : missingEnvVars.length > 0 || !validPort ? 'FAREGAS_DB_NOT_CONFIGURED' : null;
+    if (code) {
+        const error = Object.assign(new Error('PostgreSQL no está habilitado o configurado.'), { code });
+        if (typeof callback === 'function') {
+            process.nextTick(callback, error);
+            return;
+        }
+        return Promise.reject(error);
+    }
+
     if (typeof callback === 'function') {
         args.pop();
         return connectOriginal(...args, (error, client, release) => {
@@ -60,14 +78,5 @@ pool.connect = (...args) => {
     return connectOriginal(...args).then(registrarCliente);
 };
 
-if (process.env.NODE_ENV !== 'test') {
-    pool.query('SELECT NOW()', (err, res) => {
-        if (err) {
-            console.error('❌ Error conectando a PostgreSQL:', err.message);
-        } else {
-            console.log('✅ CONEXIÓN EXITOSA A POSTGRESQL');
-        }
-    });
-}
-
+pool.faregasDbEnabled = databaseEnabled;
 module.exports = pool;

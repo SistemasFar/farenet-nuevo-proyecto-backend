@@ -1,8 +1,21 @@
 const { faregasFormatosService: formatosService } = require('./faregas-formatos.service');
 const db = require('../../../config/database');
+const MENSAJE_BORRADOR_VENCIDO = 'Borrador vencido. No se permite emitir certificados ni comprobantes';
+// La columna sin zona se genera con CURRENT_TIMESTAMP en la zona de la sesión de PostgreSQL.
+const VENCIMIENTO_BORRADOR_SQL = "(EXTRACT(EPOCH FROM (c.fecha_creacion::timestamptz + INTERVAL '24 hours')) * 1000)::bigint";
+
+const exigirBorradorVigente = (certificado, ahora = Date.now()) => {
+    if (certificado.estado === 'BORRADOR' && ahora >= Number(certificado.borrador_vence_en_ms)) {
+        throw Object.assign(new Error(MENSAJE_BORRADOR_VENCIDO), { code: 'BORRADOR_VENCIDO', statusCode: 409 });
+    }
+};
+
+exports.exigirBorradorVigente = exigirBorradorVigente;
+
 const integrationsConfig = require('../../../config/integrations.config');
+const { modoDemoEstricto, modoDemoCompartido, obtenerSedeDemo, verificarDocumentoCompartido } = require('./faregas-nubefact-demo.policy');
 const { esGratuidadTallerAutorizada, esFlujoTaller } = require('./faregas-gratuidad-taller.policy');
-const { esDocumentoBaseOperable } = require('./faregas-documento-tributario-policy');
+const { esDocumentoBaseOperable, esDemoGeneradoPorNubefact } = require('./faregas-documento-tributario-policy');
 const { validarAnulacionCertificadoPorImporte } = require('./faregas-certificado-anulacion-policy.service');
 const { paraPlantilla } = require('../mappers/faregas-vehiculo.mapper');
 const tarifasService = require('./faregas-tarifas.service');
@@ -966,7 +979,7 @@ exports.crearBorrador = async (data, userContext) => {
 exports.obtenerBorradorCompleto = async (id, userContext) => {
     // Cabecera
     const qCab = `
-        SELECT c.*, 
+        SELECT c.*, ${VENCIMIENTO_BORRADOR_SQL} AS borrador_vence_en_ms,
                t.codigo AS tipo_codigo, t.nombre AS tipo_nombre,
                p.nombre AS planta_nombre,
                cl.tipo_documento AS cliente_tipo_doc, cl.nro_documento AS cliente_nro_doc, cl.nombre_razon_social AS cliente_nombre,
@@ -1115,6 +1128,7 @@ exports.obtenerBorradorCompleto = async (id, userContext) => {
             precio: cert.tarifa_precio === null ? null : Number(cert.tarifa_precio)
         } : null,
         fechaCreacion: cert.fecha_creacion,
+        borradorVenceEnMs: cert.estado === 'BORRADOR' ? Number(cert.borrador_vence_en_ms) : null,
         fechaActualizacion: cert.fecha_modificacion,
         tipo: {
             clave: cert.tipo_certificado_clave,
@@ -2705,6 +2719,7 @@ exports.obtenerTalleresActivos = async () => {
 exports.validarEmision = async (id, userContext, options = {}) => {
     const rCert = await db.query(`
         SELECT c.*, t.clave AS tipo_clave,
+               ${VENCIMIENTO_BORRADOR_SQL} AS borrador_vence_en_ms,
                s.tipo_flujo AS servicio_tipo_flujo,
                s.modalidad AS servicio_modalidad,
                f.motor AS formato_motor,
@@ -2746,6 +2761,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
 
     await validarAccesoCertificado(userContext.username, userContext.perfil_id, cert.planta_key);
 
+    exigirBorradorVigente(cert);
     if (cert.estado !== 'BORRADOR') {
         return { valido: false, errores: [{ seccion: 'general', campo: 'estado', codigo: 'ESTADO_INVALIDO', mensaje: 'El certificado no está en estado BORRADOR' }] };
     }
@@ -3180,6 +3196,7 @@ exports.emitirCertificado = async (id, userContext, options = {}) => {
         // Bloquear certificado FOR UPDATE
         const rCert = await client.query(`
             SELECT c.*, t.clave as tipo_clave, t.codigo as tipo_codigo, t.ancho_correlativo,
+                   ${VENCIMIENTO_BORRADOR_SQL} AS borrador_vence_en_ms,
                    CASE WHEN t.clave = 'CONFORMIDAD' THEN 'UNICA' ELSE s.modalidad END AS modalidad_correlativo,
                    s.formato_id AS servicio_formato_id,
                    s.tipo_flujo AS servicio_tipo_flujo
@@ -3205,7 +3222,30 @@ exports.emitirCertificado = async (id, userContext, options = {}) => {
            if(!pKeys.includes(cert.planta_key)) throw new Error('PLANTA_NO_AUTORIZADA');
         }
 
+        exigirBorradorVigente(cert);
         const contingencia = options.contingencia ? require('./faregas-contingencia.service') : null;
+        let rangoDemoId = null;
+        if (modoDemoCompartido()) {
+            rangoDemoId = await sedeRangos.verificarRangoDemoCompartido(client, cert);
+            const { rows } = await client.query(
+                'SELECT * FROM fg_facturacion WHERE certificado_id = $1 FOR SHARE', [id]
+            );
+            const documento = rows[0];
+            if (contingencia || rows.length !== 1 || documento.entorno_facturador !== 'DEMO'
+                || !esDemoGeneradoPorNubefact(documento)) {
+                throw Object.assign(new Error('COMPROBANTE_DEMO_NO_OPERABLE'), { code: 'COMPROBANTE_DEMO_NO_OPERABLE', statusCode: 409 });
+            }
+            const sede = obtenerSedeDemo(cert.planta_key);
+            const emisor = await require('./faregas-nubefact-config.service').resolverParaPlanta(cert.planta_key, client);
+            const serie = await require('./faregas-correlativos-nubefact.service').obtenerSeriePrevista({
+                plantaKey: cert.planta_key, empresaKey: emisor.empresaKey,
+                tipoComprobante: documento.tipo_comprobante, environment: 'DEMO'
+            }, client);
+            verificarDocumentoCompartido(documento, sede, emisor, serie);
+        }
+        if (modoDemoEstricto()) {
+            await require('./faregas-nubefact-config.service').resolverParaPlanta(cert.planta_key, client);
+        }
         const trabajo = contingencia ? await contingencia.autorizarEnTransaccion(client, id, userContext) : null;
         if (trabajo?.yaEmitido) {
             await client.query('COMMIT');
@@ -3245,7 +3285,7 @@ exports.emitirCertificado = async (id, userContext, options = {}) => {
             // por la sede sirve para cualquier certificado que emita, y cuando se
             // agota la emisión continúa con el siguiente bloque de esa misma
             // sede.
-            const consumo = await sedeRangos.consumirNumero(client, cert.planta_key);
+            const consumo = await sedeRangos.consumirNumero(client, cert.planta_key, rangoDemoId);
             if (consumo.migrada) {
                 numero_certificado = formato(consumo.nro);
                 numeroAsignado = true;
@@ -3372,6 +3412,7 @@ exports.emitirCertificado = async (id, userContext, options = {}) => {
             `, [numero_certificado, userContext.username, id, formatoVersionId]);
         }
 
+        exigirBorradorVigente(cert);
         await client.query('COMMIT');
 
         // Las futuras emisiones con diseño visual y las de CONFORMIDAD guardan

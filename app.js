@@ -52,6 +52,40 @@ app.use('/api/faregas', (_req, res, next) => {
 app.use(cors(corsOptions));
 app.use(express.json({ limit: '2mb' }));
 
+// Liveness only. ALB may call this while PostgreSQL is not provisioned.
+app.get('/api/health', (_req, res) => {
+    res.set('Cache-Control', 'no-store').status(200).json({
+        status: 'online',
+        empresa: 'FAREGAS S.A.C.',
+        database: pool.faregasDbEnabled ? 'not_checked' : 'disabled'
+    });
+});
+
+// An explicit readiness probe checks connectivity without modifying data.
+app.get('/api/ready', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!pool.faregasDbEnabled) {
+        return res.status(503).json({ status: 'not_ready', database: 'disabled' });
+    }
+
+    try {
+        await pool.query({ text: 'SELECT 1', query_timeout: 3000 });
+        return res.status(200).json({ status: 'ready', database: 'reachable' });
+    } catch (error) {
+        const database = error.code === 'FAREGAS_DB_NOT_CONFIGURED' ? 'not_configured' : 'unavailable';
+        return res.status(503).json({ status: 'not_ready', database });
+    }
+});
+
+// Keep operational APIs disabled during infrastructure preflight.
+app.use('/api', (_req, res, next) => {
+    if (pool.faregasDbEnabled) return next();
+    return res.set('Cache-Control', 'no-store').status(503).json({
+        status: 'not_ready',
+        code: 'FAREGAS_DB_DISABLED'
+    });
+});
+
 // Swagger
 const { getSwaggerOptions } = require('./config/swagger-config');
 const swaggerOptions = getSwaggerOptions(PORT);
@@ -88,18 +122,6 @@ app.use('/api/faregas/auth', faregasAuthRoutes);
 // Autenticación unificada de entrada
 const globalAuthRoutes = require('./global-auth/global-auth.routes');
 app.use('/api/global-auth', globalAuthRoutes);
-
-// ==========================
-// HEALTH CHECK
-// ==========================
-
-app.get('/api/health', (req, res) => {
-    res.status(200).json({
-        status: 'online',
-        empresa: 'FAREGAS S.A.C.',
-        database: 'connected_postgres'
-    });
-});
 
 // ==========================
 // 404 PARA APIS INEXISTENTES
@@ -195,6 +217,7 @@ io.use(async (socket, next) => {
     const rechazar = (message) => next(Object.assign(new Error(message), {
         data: { codigo: 'SOCKET_NO_AUTORIZADO' }
     }));
+    if (!pool.faregasDbEnabled) return rechazar('FAREGAS no está disponible para operación');
     if (typeof token !== 'string' || !token) return rechazar('Token de autenticación requerido');
 
     try {
@@ -227,16 +250,16 @@ const notificacionesService = require('./modules/faregas/services/faregas-notifi
 notificacionesService.setSocketIO(io);
 
 // ==========================
-// CRON JOBS
-// ==========================
-const { startCronJobs } = require('./cron_jobs');
-startCronJobs();
-
-// ==========================
 // START SERVER
 // ==========================
 
 server.listen(PORT, HOST, () => {
+    if (pool.faregasDbEnabled) {
+        const { startCronJobs } = require('./cron_jobs');
+        startCronJobs();
+    } else {
+        console.log('[FAREGAS] Prevalidación HTTP. PostgreSQL y tareas automáticas deshabilitados.');
+    }
     console.log('================================================================');
     console.log(`🚀 SERVIDOR FAREGAS CORRIENDO EN: http://${HOST}:${PORT}`);
     console.log(`🏢 SISTEMA: FAREGAS S.A.C.`);

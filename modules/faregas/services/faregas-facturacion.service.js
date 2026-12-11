@@ -1,9 +1,10 @@
 const { resolverClasificacion } = require('./faregas-spot-clasificacion.service');
 const db = require('../../../config/database');
-const nubefactService = require('../../../services/integrations/nubefact.service');
+const nubefactService = require('../integrations/nubefact-faregas.client');
 const nubefactConfigService = require('./faregas-nubefact-config.service');
 const resumenTributarioService = require('./faregas-resumen-tributario.service');
 const correlativosNubefactService = require('./faregas-correlativos-nubefact.service');
+const sedeRangos = require('./faregas-correlativos-sede.service');
 const {
     validarCorrelativoDisponible,
     _private: { esNoEncontrado: esDocumentoNoEncontradoNubefact }
@@ -11,6 +12,7 @@ const {
 const readinessService = require('./faregas-nubefact-readiness.service');
 const facturacionSnapshotService = require('./faregas-facturacion-snapshot.service');
 const integrationsConfig = require('../../../config/integrations.config');
+const { validarConfiguracionDemo, modoDemoCompartido, obtenerSedeDemo, verificarDocumentoCompartido } = require('./faregas-nubefact-demo.policy');
 const { clasificarResultado, coincideRespuestaFiscal, identificarLimiteDemo } = require('./faregas-contingencia-errores');
 const chipCertificadoService = require('./faregas-chip-certificado.service');
 const clientesService = require('./faregas-clientes.service');
@@ -172,7 +174,7 @@ async function sincronizarDetraccionFacturacion(client, facturacionId, { tipoCom
 
 const obtenerCertificado = async (client, id, userContext, bloquear = false) => {
     const result = await client.query(
-        `SELECT c.*, t.clave AS tipo_clave,
+        `SELECT c.*, (EXTRACT(EPOCH FROM (c.fecha_creacion::timestamptz + INTERVAL '24 hours')) * 1000)::bigint AS borrador_vence_en_ms, t.clave AS tipo_clave, t.codigo AS tipo_codigo,
                 s.tipo_flujo AS servicio_tipo_flujo
          FROM fg_certificado c
          JOIN fg_tipo_certificado t ON t.clave = c.tipo_certificado_clave
@@ -369,16 +371,22 @@ exports.guardarFacturacion = async (certificadoId, data, userContext) => {
         await client.query('BEGIN');
         const certificado = await obtenerCertificado(client, certificadoId, userContext, true);
         if (certificado.estado !== 'BORRADOR') throw errorNegocio('CERTIFICADO_NO_EDITABLE', 409);
+        const demoActivo = modoDemoCompartido() && integrationsConfig.nubefact.enabled;
+        const sedeDemo = demoActivo ? obtenerSedeDemo(certificado.planta_key) : null;
+        if (demoActivo) {
+            await sedeRangos.verificarRangoDemoCompartido(client, certificado);
+            verificarDocumentoCompartido({ tipo_comprobante: normalizada.tipoComprobante, estado: 'BORRADOR' }, sedeDemo);
+        }
         const orden = await obtenerOrdenFacturable(client, certificadoId, normalizada.condicionPago);
         if (normalizada.condicionPago === 'CREDITO') {
             await validarCreditoSinDescuentoActivo(client, certificadoId);
         }
         const pagosPersistidos = await client.query(
             `SELECT p.tipocontado_key, p.tarjeta_key, p.modalidad_tarjeta, p.importe,
-                    t.nombre AS tarjeta_nombre, ef.nombre AS entidad_nombre
+                    t.nombre AS tarjeta_nombre, COALESCE(p.entidad_bancaria_nombre_snapshot, ef.nombre) AS entidad_nombre
              FROM fg_pago p
              LEFT JOIN tarjeta t ON t.key = p.tarjeta_key
-             LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key
+             LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key AND p.entidad_bancaria_nombre_snapshot IS NULL
              WHERE p.orden_pago_id = $1 AND p.estado = 'CAN'
              ORDER BY p.id ASC`,
             [orden.id]
@@ -399,6 +407,7 @@ exports.guardarFacturacion = async (certificadoId, data, userContext) => {
             'SELECT * FROM fg_facturacion WHERE certificado_id = $1 FOR UPDATE',
             [certificadoId]
         );
+        if (demoActivo && actual.rowCount > 0) verificarDocumentoCompartido(actual.rows[0], sedeDemo);
         const yaTieneComprobante = actual.rowCount > 0 && Boolean(
             actual.rows[0].codigo_hash
             && (actual.rows[0].enlace_pdf || actual.rows[0].enlace_xml)
@@ -541,6 +550,7 @@ exports.guardarFacturacion = async (certificadoId, data, userContext) => {
 };
 
 const reservarEmision = async (certificadoId, userContext, dependencies = {}, opciones = {}) => {
+    validarConfiguracionDemo();
     const nubefact = dependencies.nubefactService || nubefactService;
     if (!nubefact.obtenerEstadoConfiguracion().enabled) {
         throw errorNegocio('NUBEFACT_DESHABILITADO', 503);
@@ -549,13 +559,31 @@ const reservarEmision = async (certificadoId, userContext, dependencies = {}, op
     try {
         await client.query('BEGIN');
         const certificado = await obtenerCertificado(client, certificadoId, userContext, true);
+        const certService = require('./faregas-certificados.service');
+        certService.exigirBorradorVigente(certificado);
         if (certificado.estado !== 'BORRADOR') throw errorNegocio('CERTIFICADO_NO_EDITABLE', 409);
+        const rangoDemoId = await sedeRangos.verificarRangoDemoCompartido(client, certificado);
         const factResult = await client.query(
-            'SELECT * FROM fg_facturacion WHERE certificado_id = $1 FOR UPDATE',
+            'SELECT *, fecha_documento::text AS fecha_documento_iso FROM fg_facturacion WHERE certificado_id = $1 FOR UPDATE',
             [certificadoId]
         );
         if (factResult.rowCount === 0) throw errorNegocio('FACTURACION_FALTANTE', 409);
         let facturacion = factResult.rows[0];
+        let configuracionEmisor;
+        let serieEsperadaId = null;
+        if (rangoDemoId) {
+            const sedeDemo = obtenerSedeDemo(certificado.planta_key);
+            verificarDocumentoCompartido(facturacion, sedeDemo);
+            configuracionEmisor = await nubefactConfigService.resolverParaPlanta(certificado.planta_key, client);
+            const serie = await correlativosNubefactService.obtenerSeriePrevista({
+                plantaKey: certificado.planta_key,
+                empresaKey: configuracionEmisor.empresaKey,
+                tipoComprobante: facturacion.tipo_comprobante,
+                environment: 'DEMO'
+            }, client);
+            verificarDocumentoCompartido(facturacion, sedeDemo, configuracionEmisor, serie);
+            serieEsperadaId = sedeDemo ? sedeDemo.series[facturacion.tipo_comprobante] : String(serie.id);
+        }
         const orden = await obtenerOrdenFacturable(client, certificadoId, facturacion.condicion_pago || 'CONTADO');
         if (facturacion.condicion_pago === 'CREDITO') {
             await validarCreditoSinDescuentoActivo(client, certificadoId);
@@ -605,8 +633,7 @@ const reservarEmision = async (certificadoId, userContext, dependencies = {}, op
         // PREVALIDACIÓN TÉCNICA OBLIGATORIA:
         // Antes de llamar a NubeFact o emitir cualquier comprobante, validar
         // que el certificado esté técnicamente completo usando el validador oficial.
-        const certService = dependencies?.certificadosService || require('./faregas-certificados.service');
-        const validacionTecnica = await certService.validarEmision(certificadoId, userContext, {
+        const validacionTecnica = await (dependencies?.certificadosService || certService).validarEmision(certificadoId, userContext, {
             ignorarComprobanteNoEmitido: true,
             ignorarChipNoConsumido: true
         });
@@ -620,7 +647,7 @@ const reservarEmision = async (certificadoId, userContext, dependencies = {}, op
             });
         }
 
-        const configuracionEmisor = await nubefactConfigService.resolverParaPlanta(
+        configuracionEmisor ??= await nubefactConfigService.resolverParaPlanta(
             certificado.planta_key,
             client
         );
@@ -662,7 +689,8 @@ const reservarEmision = async (certificadoId, userContext, dependencies = {}, op
                 ? await correlativosNubefactService.reservarSiguienteDisponible({
                     ...argumentosCorrelativo,
                     provider: nubefact,
-                    credentials: configuracionEmisor.credentials
+                    credentials: configuracionEmisor.credentials,
+                    serieEsperadaId
                 }, client)
                 : await correlativosNubefactService.reservarSiguiente(argumentosCorrelativo, client);
             facturacion.serie = reservaCorrelativo.serie;
@@ -703,7 +731,7 @@ const reservarEmision = async (certificadoId, userContext, dependencies = {}, op
                             facturacion.id
                         ]
                     );
-                    const updatedFact = await client.query('SELECT * FROM fg_facturacion WHERE id = $1', [facturacion.id]);
+                    const updatedFact = await client.query('SELECT *, fecha_documento::text AS fecha_documento_iso FROM fg_facturacion WHERE id = $1', [facturacion.id]);
                     await client.query('COMMIT');
                     return { yaAceptada: true, facturacion: updatedFact.rows[0] };
                 }
@@ -776,7 +804,7 @@ const reservarEmision = async (certificadoId, userContext, dependencies = {}, op
                 entorno_facturador = $10, codigo_unico = $11,
                 usuario_modificacion = $12, fecha_modificacion = CURRENT_TIMESTAMP
                 ${columnasReservaV2}
-             WHERE id = $13 RETURNING *`,
+             WHERE id = $13 RETURNING *, fecha_documento::text AS fecha_documento_fiscal_dia`,
             [
                 facturacion.serie,
                 facturacion.numero,
@@ -830,6 +858,7 @@ const reservarEmision = async (certificadoId, userContext, dependencies = {}, op
              VALUES ($1, $2, 'PENDIENTE', $3::jsonb) RETURNING id`,
             [facturacion.id, intento, JSON.stringify(payload)]
         );
+        certService.exigirBorradorVigente(certificado);
         await client.query('COMMIT');
         return {
             yaAceptada: false,
@@ -1001,7 +1030,7 @@ async function persistirRespuestaNubeFact(reserva, resultadoEmision, recuperacio
     }
 
     const [final, cuotasFinales] = await Promise.all([
-        db.query('SELECT * FROM fg_facturacion WHERE id = $1', [reserva.facturacion.id]),
+        db.query('SELECT *, fecha_documento::text AS fecha_documento_iso FROM fg_facturacion WHERE id = $1', [reserva.facturacion.id]),
         db.query('SELECT * FROM fg_facturacion_cuota WHERE facturacion_id = $1 ORDER BY numero_cuota', [reserva.facturacion.id])
     ]);
     const facturacion = respuestaPublica(final.rows[0], cuotasFinales.rows);
@@ -1063,7 +1092,7 @@ exports.obtenerFacturacionOperacion = async (operacionId, userContext) => {
     const acceso = await validarAccesoPlanta(userContext.username, userContext.perfil_id, op.planta_key);
     if (!acceso) throw errorNegocio('PLANTA_NO_AUTORIZADA', 403);
 
-    const result = await db.query('SELECT * FROM fg_facturacion WHERE operacion_id = $1 AND certificado_id IS NULL', [operacionId]);
+    const result = await db.query('SELECT *, fecha_documento::text AS fecha_documento_iso FROM fg_facturacion WHERE operacion_id = $1 AND certificado_id IS NULL', [operacionId]);
     const cuotas = result.rowCount > 0
         ? await db.query('SELECT * FROM fg_facturacion_cuota WHERE facturacion_id = $1 ORDER BY numero_cuota', [result.rows[0].id])
         : { rows: [] };
@@ -1087,6 +1116,15 @@ exports.guardarFacturacionOperacion = async (operacionId, data, userContext, tra
         const opRes = await client.query('SELECT * FROM fg_operacion_comercial WHERE id=$1 FOR UPDATE', [operacionId]);
         if(!opRes.rowCount) throw errorNegocio('OPERACION_NOT_FOUND', 404);
         const op = opRes.rows[0];
+        if (userContext?.perfil_id) {
+            const acceso = await validarAccesoPlanta(userContext.username, userContext.perfil_id, op.planta_key);
+            if (!acceso) throw errorNegocio('PLANTA_NO_AUTORIZADA', 403);
+        }
+        const demoActivo = modoDemoCompartido() && integrationsConfig.nubefact.enabled;
+        const sedeDemo = demoActivo ? obtenerSedeDemo(op.planta_key) : null;
+        if (demoActivo) {
+            verificarDocumentoCompartido({ tipo_comprobante: normalizada.tipoComprobante, estado: 'BORRADOR' }, sedeDemo);
+        }
 
         const ordenRes = await client.query('SELECT * FROM fg_orden_pago WHERE operacion_id = $1', [operacionId]);
         if(!ordenRes.rowCount) throw errorNegocio('ORDEN_PAGO_FALTANTE', 409);
@@ -1114,10 +1152,10 @@ exports.guardarFacturacionOperacion = async (operacionId, data, userContext, tra
 
         const pagosPersistidos = await client.query(
             `SELECT p.tipocontado_key, p.tarjeta_key, p.modalidad_tarjeta, p.importe,
-                    t.nombre AS tarjeta_nombre, ef.nombre AS entidad_nombre
+                    t.nombre AS tarjeta_nombre, COALESCE(p.entidad_bancaria_nombre_snapshot, ef.nombre) AS entidad_nombre
              FROM fg_pago p
              LEFT JOIN tarjeta t ON t.key = p.tarjeta_key
-             LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key
+             LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key AND p.entidad_bancaria_nombre_snapshot IS NULL
              WHERE p.orden_pago_id = $1 AND p.estado = 'CAN'
              ORDER BY p.id ASC`,
             [orden.id]
@@ -1131,6 +1169,9 @@ exports.guardarFacturacionOperacion = async (operacionId, data, userContext, tra
             'SELECT * FROM fg_facturacion WHERE operacion_id = $1 AND certificado_id IS NULL FOR UPDATE',
             [operacionId]
         );
+        if (demoActivo && actual.rowCount > 0) {
+            verificarDocumentoCompartido(actual.rows[0], sedeDemo);
+        }
         if (actual.rowCount > 0 && ['PENDIENTE', 'PENDIENTE_SUNAT', 'ACEPTADO', 'ERROR', 'RECHAZADO'].includes(actual.rows[0].estado)) {
             const cuotas = await client.query('SELECT * FROM fg_facturacion_cuota WHERE facturacion_id = $1 ORDER BY numero_cuota', [actual.rows[0].id]);
             if (!transaccion) await client.query('COMMIT');
@@ -1234,6 +1275,7 @@ const validarCodigosSunatOperacion = (detalles = []) => {
 };
 
 const reservarEmisionOperacion = async (operacionId, userContext, opciones = {}, dependencies = {}) => {
+    validarConfiguracionDemo();
     const proveedor = dependencies.nubefactService || nubefactService;
     if (!proveedor.obtenerEstadoConfiguracion().enabled) throw errorNegocio('NUBEFACT_DESHABILITADO', 503);
     const client = await db.connect();
@@ -1250,6 +1292,21 @@ const reservarEmisionOperacion = async (operacionId, userContext, opciones = {},
         const factResult = await client.query('SELECT * FROM fg_facturacion WHERE operacion_id = $1 AND certificado_id IS NULL FOR UPDATE', [operacionId]);
         if (factResult.rowCount === 0) throw errorNegocio('FACTURACION_FALTANTE', 409);
         let facturacion = factResult.rows[0];
+        let configuracionEmisor = null;
+        let serieEsperadaId = null;
+        if (modoDemoCompartido()) {
+            const sedeDemo = obtenerSedeDemo(op.planta_key);
+            verificarDocumentoCompartido(facturacion, sedeDemo);
+            configuracionEmisor = await nubefactConfigService.resolverParaPlanta(op.planta_key, client);
+            const serie = await correlativosNubefactService.obtenerSeriePrevista({
+                plantaKey: op.planta_key,
+                empresaKey: configuracionEmisor.empresaKey,
+                tipoComprobante: facturacion.tipo_comprobante,
+                environment: 'DEMO'
+            }, client);
+            verificarDocumentoCompartido(facturacion, sedeDemo, configuracionEmisor, serie);
+            serieEsperadaId = sedeDemo ? sedeDemo.series[facturacion.tipo_comprobante] : String(serie.id);
+        }
 
         if (['ACEPTADO', 'PENDIENTE_SUNAT'].includes(facturacion.estado) || Boolean(facturacion.codigo_hash && facturacion.enlace_pdf)) {
             if (facturacion.estado === 'BORRADOR' && Boolean(facturacion.codigo_hash && facturacion.enlace_pdf)) {
@@ -1282,7 +1339,9 @@ const reservarEmisionOperacion = async (operacionId, userContext, opciones = {},
             }
         }
 
-        const configuracionEmisor = await nubefactConfigService.resolverParaPlanta(op.planta_key, client);
+        if (!configuracionEmisor) {
+            configuracionEmisor = await nubefactConfigService.resolverParaPlanta(op.planta_key, client);
+        }
         const erroresContrato = validarFacturacionNubefact(facturacion);
 
         // Block if SKU is missing
@@ -1321,7 +1380,8 @@ const reservarEmisionOperacion = async (operacionId, userContext, opciones = {},
                 ? await correlativosNubefactService.reservarSiguienteDisponible({
                     ...argumentosCorrelativo,
                     provider: proveedor,
-                    credentials: configuracionEmisor.credentials
+                    credentials: configuracionEmisor.credentials,
+                    serieEsperadaId
                 }, client)
                 : await correlativosNubefactService.reservarSiguiente(argumentosCorrelativo, client);
             facturacion.serie = reservaCorrelativo.serie;
@@ -1362,7 +1422,7 @@ const reservarEmisionOperacion = async (operacionId, userContext, opciones = {},
                             facturacion.id
                         ]
                     );
-                    const updatedFact = await client.query('SELECT * FROM fg_facturacion WHERE id = $1', [facturacion.id]);
+                    const updatedFact = await client.query('SELECT *, fecha_documento::text AS fecha_documento_iso FROM fg_facturacion WHERE id = $1', [facturacion.id]);
                     await client.query('COMMIT');
                     return { yaAceptada: true, facturacion: updatedFact.rows[0] };
                 }
@@ -1383,13 +1443,15 @@ const reservarEmisionOperacion = async (operacionId, userContext, opciones = {},
         const updated = await client.query(
             `UPDATE fg_facturacion SET
                 estado = 'PENDIENTE', serie = $1, numero = $2, nro_comprobante = $3,
+                fecha_documento = CASE WHEN COALESCE(intentos, 0) = 0 OR fecha_documento IS NULL
+                    THEN (clock_timestamp() AT TIME ZONE 'America/Lima')::date ELSE fecha_documento END,
                 intentos = $4, fecha_ultimo_intento = CURRENT_TIMESTAMP,
                 planta_key = $5, empresa_key = $6, ruc_emisor = $7,
                 razon_social_emisor = $8, direccion_emisor = $9,
                 entorno_facturador = $10, codigo_unico = $11,
                 usuario_modificacion = $12, fecha_modificacion = CURRENT_TIMESTAMP,
                 serie_comprobante_id = $13, fecha_reserva_correlativo = CURRENT_TIMESTAMP
-             WHERE id = $14 RETURNING *`,
+             WHERE id = $14 RETURNING *, fecha_documento::text AS fecha_documento_fiscal_dia`,
             [
                 facturacion.serie, facturacion.numero, facturacion.nro_comprobante, intento,
                 op.planta_key, configuracionEmisor.empresaKey, configuracionEmisor.rucEmisor,

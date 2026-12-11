@@ -22,7 +22,8 @@ const capturarSnapshotFacturacion = async ({
 }) => {
     const result = await queryable.query(`
         UPDATE fg_facturacion f
-        SET fecha_documento = COALESCE(f.fecha_documento, $3::date),
+        SET fecha_documento = CASE WHEN $3::date IS NOT NULL AND COALESCE(f.intentos, 0) = 0
+                                THEN $3::date ELSE COALESCE(f.fecha_documento, $3::date) END,
             sede_nombre_snapshot = COALESCE(f.sede_nombre_snapshot, p.nombre),
             sede_direccion_snapshot = COALESCE(f.sede_direccion_snapshot, p.direccion),
             sede_telefono_snapshot = COALESCE(f.sede_telefono_snapshot, p.telefono),

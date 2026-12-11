@@ -65,6 +65,8 @@ su línea y SQLSTATE, cerrar la transacción con `ROLLBACK` si la sesión sigue
 abierta, verificar el destino y repetir el archivo tras resolver la causa.
 Para bases ya instaladas, usar solo una migración incremental revisada.
 
+Las migraciones [013](migrations/013_fg_cuenta_bancaria.sql) y [014](migrations/014_fg_independencia_pagos.sql) deben aplicarse en orden antes de iniciar el backend actualizado, tanto en una instalación existente como en una instalación nueva basada en este consolidado. Consulte el [procedimiento de independencia bancaria](INDEPENDENCIA_BANCARIA_013_014.md).
+
 ## Datos maestros y habilitación
 
 | Área | Instalación inicial | Configuración por ambiente |
@@ -72,7 +74,7 @@ Para bases ya instaladas, usar solo una migración incremental revisada.
 | Acceso | Perfiles, permisos y asignaciones de la semilla versionada. Una cuenta técnica deshabilitada para atribución de la cortesía base. | Crear administradores identificables por el procedimiento autorizado, asignar sedes y revisar RBAC y MFA. |
 | Certificados | Tipos, códigos de tipo y ancho existentes en el catálogo operativo. | Configurar empresa, sedes, formatos vigentes, datos legales, talleres, servicios, tarifas y rangos oficiales de numeración. La clasificación inicial/anual se configura también en servicio y modalidad. |
 | Productos e inventario | Estructura vacía. | Revisar el [catálogo de 274 SKU](seeds/faregas_productos_20260819.json) e importar solo los aprobados para el destino. Vincular sedes, tarifas y tipos de inventario. Validar SPOT por SKU, unidad y afectación fiscal. |
-| Pago | Catálogos compartidos vacíos si se crearon en esta ejecución. | Provisionar moneda `sol`, formas de pago, tarjetas, entidad y cuenta de FAREGAS verificadas y los demás códigos que use el backend. La falta de la cuenta autorizada impide cargar maestros de pago. |
+| Pago | Los catálogos compartidos se usan como dependencias de solo lectura. | Validar la disponibilidad de moneda `sol`, formas de pago y tarjetas. Aplicar la 013 y registrar la cuenta bancaria propia aprobada. Su ausencia bloquea los maestros de pago. |
 | Facturación y correo | Tablas, series vacías y cola de contingencia vacía. | Configurar el emisor y las series oficiales por empresa y sede, validar su último número, gestionar secretos de NubeFact, custodia y correo por ambiente. |
 | Operación | Sin certificados, facturas, pagos, ventas, inventario operativo ni datos de prueba. | Mantener los entornos de prueba y producción separados. Validar el cron y sus políticas en un entorno aislado. |
 

@@ -807,6 +807,9 @@ exports.validarEmision = async (req, res) => {
         });
         res.json({ ok: true, data: result });
     } catch (error) {
+        if (error.code === 'BORRADOR_VENCIDO') {
+            return res.status(409).json({ ok: false, codigo: error.code, message: error.message });
+        }
         if (error.message === 'CERTIFICADO_NOT_FOUND' || error.message === 'PLANTA_NO_AUTORIZADA') {
             return res.status(403).json({ ok: false, message: 'No autorizado o no encontrado' });
         }
@@ -834,6 +837,9 @@ exports.emitir = async (req, res) => {
         });
         res.json({ ok: true, data: result });
     } catch (error) {
+        if (error.code === 'BORRADOR_VENCIDO') {
+            return res.status(409).json({ ok: false, codigo: error.code, message: error.message });
+        }
         if (error.message === 'CERTIFICADO_NOT_FOUND' || error.message === 'PLANTA_NO_AUTORIZADA') {
             return res.status(403).json({ ok: false, message: 'No autorizado o no encontrado' });
         }

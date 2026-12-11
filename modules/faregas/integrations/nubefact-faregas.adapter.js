@@ -463,7 +463,7 @@ const construirPayloadNubefact = ({
         cliente_email: facturacion.email || '',
         cliente_email_1: '',
         cliente_email_2: '',
-        fecha_de_emision: fechaDocumento(facturacion.fecha_documento) || fechaPeru(),
+        fecha_de_emision: fechaDocumento(facturacion.fecha_documento_fiscal_dia || facturacion.fecha_documento) || fechaPeru(),
         fecha_de_vencimiento: fechaDocumento(facturacion.fecha_vencimiento),
         moneda: 1,
         tipo_de_cambio: '',

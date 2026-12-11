@@ -12,6 +12,7 @@ const responderError = (res, error) => {
     ]);
     const status = error.statusCode || (erroresChip.has(error.code || error.message) ? 409 : 500);
     const messages = {
+        BORRADOR_VENCIDO: 'Borrador vencido. No se permite emitir certificados ni comprobantes',
         CERTIFICADO_NOT_FOUND: 'El certificado no existe.',
         FACTURACION_NO_ENCONTRADA: 'No existe facturación asociada al comprobante solicitado.',
         IDENTIFICADOR_INVALIDO: 'El identificador solicitado no es válido.',
@@ -150,6 +151,7 @@ exports.emitir = async (req, res) => {
         }));
         return res.json({ ok: true, data });
     } catch (error) {
+        if (error.code === 'BORRADOR_VENCIDO') return responderError(res, error);
         if (!error.diagnosticoContingencia && (config.contingencia?.habilitada || error.code === 'NUBEFACT_RECHAZADO')) {
             const diagnostico = diagnosticarErrorLocal(error);
             if (config.contingencia?.habilitada || diagnostico.categoria === 'LIMITE_DEMO_AGOTADO') {

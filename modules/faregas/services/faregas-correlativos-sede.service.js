@@ -1,4 +1,5 @@
 const db = require('../../../config/database');
+const { modoDemoCompartido, obtenerSedeDemo } = require('./faregas-nubefact-demo.policy');
 
 /**
  * CORRELATIVOS DE CERTIFICADO: INVENTARIO DE RANGOS POR SEDE.
@@ -535,6 +536,52 @@ const bloquearSede = async (client, plantaKey) => {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`corr_sede|${plantaKey}`]);
 };
 
+const seleccionarRangoConsumible = async (client, plantaKey) => {
+    const { rows } = await client.query(`
+        SELECT id, rango_inicio, numero_actual, rango_fin
+        FROM fg_correlativo_certificado_sede
+        WHERE planta_key = $1
+          AND estado = 'ACTIVO'
+          AND fecha_asignacion <= CURRENT_TIMESTAMP
+          AND numero_actual < rango_fin
+        ORDER BY fecha_asignacion ASC, rango_inicio ASC
+        LIMIT 1
+        FOR UPDATE
+    `, [plantaKey]);
+    return rows[0];
+};
+
+function validarRangoDemo(rango, rangoId) {
+    if (!rango || String(rango.id) !== rangoId) {
+        throw errorNegocio('RANGO_DEMO_NO_DISPONIBLE', 409);
+    }
+}
+
+// Invocar dentro de la transacción que ya bloqueó el borrador.
+exports.verificarRangoDemoCompartido = async (client, certificado) => {
+    if (!modoDemoCompartido()) return null;
+    const sede = String(certificado.planta_key);
+    const plan = obtenerSedeDemo(sede);
+    const tipoCodigo = String(certificado.tipo_codigo || '');
+    const rangoPlanId = plan ? plan.rangos[tipoCodigo] : null;
+    if ((plan && !rangoPlanId)
+        || (!plan && !['22', '41', '39'].includes(tipoCodigo))
+        || certificado.estado !== 'BORRADOR'
+        || certificado.numero_certificado) {
+        throw errorNegocio('CERTIFICADO_DEMO_NO_AUTORIZADO', 409);
+    }
+    const { rows } = await client.query('SELECT pg_catalog.current_database() AS base');
+    if (rows[0]?.base !== 'inspeccion') throw errorNegocio('BASE_DEMO_COMPARTIDA_INCORRECTA', 409);
+    await bloquearSede(client, sede);
+    const rangoActivo = await seleccionarRangoConsumible(client, sede);
+    if (!rangoActivo) {
+        throw errorNegocio('RANGO_DEMO_NO_DISPONIBLE', 409);
+    }
+    const rangoId = rangoPlanId || String(rangoActivo.id);
+    validarRangoDemo(rangoActivo, rangoId);
+    return rangoId;
+};
+
 /**
  * RESERVA EL NÚMERO DEFINITIVO. La única función de este servicio que consume.
  *
@@ -550,29 +597,21 @@ const bloquearSede = async (client, plantaKey) => {
  * Si la sede tiene inventario pero no tiene rango activo —porque se agotó y
  * todavía no se le asignó otro— NO consume nada y bloquea la emisión.
  */
-exports.consumirNumero = async (client, plantaKey) => {
+exports.consumirNumero = async (client, plantaKey, rangoDemoId = null) => {
     const total = (await client.query(
         'SELECT COUNT(*)::int n FROM fg_correlativo_certificado_sede WHERE planta_key = $1',
         [plantaKey])).rows[0].n;
-    if (total === 0) return { migrada: false };
+    if (total === 0) {
+        if (rangoDemoId) validarRangoDemo(null, rangoDemoId);
+        return { migrada: false };
+    }
 
     await bloquearSede(client, plantaKey);
 
     for (let intento = 0; intento < INTENTOS_CONSUMO; intento += 1) {
-        const { rows } = await client.query(`
-            SELECT id, rango_inicio, numero_actual, rango_fin
-            FROM fg_correlativo_certificado_sede
-            WHERE planta_key = $1
-              AND estado = 'ACTIVO'
-              AND fecha_asignacion <= CURRENT_TIMESTAMP
-              AND numero_actual < rango_fin
-            ORDER BY fecha_asignacion ASC, rango_inicio ASC
-            LIMIT 1
-            FOR UPDATE
-        `, [plantaKey]);
-        if (rows.length === 0) break;
-
-        const rango = rows[0];
+        const rango = await seleccionarRangoConsumible(client, plantaKey);
+        if (rangoDemoId) validarRangoDemo(rango, rangoDemoId);
+        if (!rango) break;
         const siguiente = numero(rango.numero_actual) + 1;
         const agotado = siguiente >= numero(rango.rango_fin);
         await client.query(`

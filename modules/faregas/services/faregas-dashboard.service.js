@@ -1911,7 +1911,7 @@ async function obtenerDetallePagos({ plantasAutorizadas, plantasFiltro, desde, h
             p.importe,
             p.tipocontado_key,
             p.tarjeta_key,
-            p.entidadfinanciera_key,
+            COALESCE(p.entidad_bancaria_key_snapshot, p.entidadfinanciera_key) AS entidadfinanciera_key,
             p.nrooperacionbanco AS nro_operacion,
             p.fechacreacion,
             p.estado,

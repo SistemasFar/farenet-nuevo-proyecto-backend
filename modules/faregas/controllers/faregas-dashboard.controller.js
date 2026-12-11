@@ -254,6 +254,35 @@ exports.obtenerReporteFinanciero = async (req, res) => {
     }
 };
 
+async function consultarVentasEmitidas(req, res, exportar) {
+    try {
+        const { plantasAutorizadas, plantasFiltro } = await resolverPlantasAutorizadas(req);
+        if (exportar && !tienePermisoFaregas(req.user?.faregas_permisos_efectivos, 'DASHBOARD_EXPORTAR')) {
+            return res.status(403).json({ success: false, message: 'No tiene permiso para exportar reportes del Dashboard.' });
+        }
+        const { desde, hasta, usuario } = req.query;
+        if (usuario != null && (typeof usuario !== 'string' || usuario.length > 128)) {
+            return res.status(400).json({ success: false, message: 'Usuario emisor inválido.' });
+        }
+        const { ventasEmitidas, metadatos, sedes } = await reporteFinancieroService.obtenerReporteFinanciero({
+            plantasAutorizadas, plantasFiltro, desde, hasta, username: req.user.username,
+            emisorUsuario: usuario, soloVentas: true
+        });
+        const { operaciones, ...resumen } = ventasEmitidas;
+        return res.json({ success: true, data: { ...resumen,
+            metadatos: { ...metadatos, usuarioEmisor: usuario || '',
+                empresas: [...new Set(sedes.map(sede => sede.empresa).filter(Boolean))],
+                sedes: sedes.map(sede => sede.planta_nombre || sede.planta_key)
+            }
+        } });
+    } catch (error) {
+        return manejarErrorDashboard(res, error, 'consultarVentasEmitidas');
+    }
+}
+
+exports.obtenerVentasEmitidas = (req, res) => consultarVentasEmitidas(req, res, false);
+exports.exportarVentasEmitidas = (req, res) => consultarVentasEmitidas(req, res, true);
+
 exports.obtenerDocumentosEmitidosExtendido = async (req, res) => {
     try {
         const { plantasAutorizadas, plantasFiltro } = await resolverPlantasAutorizadas(req);

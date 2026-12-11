@@ -28,6 +28,7 @@ const MENSAJES = {
     MODALIDAD_TARJETA_REQUERIDA: 'Seleccione si la tarjeta es de débito o crédito.',
     DATOS_BANCO_INCOMPLETOS: 'Complete la operación y la fecha del depósito bancario.',
     CUENTA_BANCARIA_INVALIDA: 'Sólo puede usarse la cuenta bancaria autorizada de FAREGAS.',
+    CUENTA_FAREGAS_NO_CONFIGURADA: 'Solicite a Sistemas configurar la cuenta bancaria autorizada de FAREGAS.',
     NUBEFACT_RECHAZADO: 'NubeFact rechazó el comprobante. La solicitud quedó guardada para revisión o reintento.',
     NUBEFACT_ERROR: 'No se pudo confirmar el comprobante con NubeFact. La solicitud quedó guardada para reintento.',
     PLANTA_NO_AUTORIZADA: 'No tiene acceso a la sede del certificado.',

@@ -37,6 +37,8 @@ router.use(verificarAccesoDashboard);
 router.use(middlewareValidarRangoFechasDashboard);
 
 router.get('/resumen', controller.obtenerResumen);
+router.get('/ventas-emitidas', controller.obtenerVentasEmitidas);
+router.get('/ventas-emitidas/exportacion', controller.exportarVentasEmitidas);
 router.get('/sedes', controller.obtenerSedes);
 router.get('/detalle/certificados', controller.obtenerCertificados);
 router.get('/detalle/duplicados', controller.obtenerDuplicados);

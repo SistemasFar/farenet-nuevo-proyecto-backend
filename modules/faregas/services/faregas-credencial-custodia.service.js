@@ -3,6 +3,41 @@ const crypto = require('crypto');
 const EXCLUDED_USERNAME = 'gibarra';
 const DEFAULT_ALGORITHM = 'aes-256-gcm';
 const DEFAULT_KEY_VERSION = 1;
+const RECOVERY_KEY_VERSION = 2;
+const recuperacionV2 = () => process.env.FAREGAS_CREDENTIAL_VAULT_RECOVERY_V2 === 'true';
+const legadoInmutable = () => recuperacionV2() && process.env.FAREGAS_CREDENTIAL_VAULT_V1_INMUTABLE === 'true';
+
+function errorCustodia(code, message, statusCode) {
+    return Object.assign(new Error(message), { code, statusCode });
+}
+
+// Solo se consulta la huella del resguardo, sin acceso a su material cifrado.
+const LEGADO_RESGUARDADO = `
+    (custodia.version_clave <> 1 OR EXISTS (
+        SELECT 1 FROM public.fg_credencial_custodia_v1_resguardo AS resguardo
+        WHERE resguardo.id = custodia.id
+          AND resguardo.huella = pg_catalog.sha256(pg_catalog.convert_to(
+              pg_catalog.jsonb_build_array(custodia.ciphertext, custodia.iv, custodia.tag,
+                  custodia.algoritmo, custodia.version_clave)::text, 'UTF8'))
+    ))
+`;
+
+function filtroEscrituraCustodia() {
+    if (!recuperacionV2()) return 'custodia.version_clave = 1';
+    if (legadoInmutable()) return 'custodia.version_clave = 2';
+    return 'custodia.version_clave IN (1, 2) AND ' + LEGADO_RESGUARDADO;
+}
+
+async function protegerUsuarioConLegado(client, username) {
+    if (!legadoInmutable()) return;
+    const res = await client.query(`
+        SELECT 1 FROM public.fg_credencial_custodia
+        WHERE LOWER(username) = LOWER($1) AND version_clave = 1
+        LIMIT 1
+    `, [username]);
+    if (res.rowCount > 0) throw errorCustodia('CUSTODIA_V1_INMUTABLE',
+        'La cuenta tiene custodia histórica V1 protegida. Esta operación requiere el procedimiento autorizado de custodia histórica.', 409);
+}
 
 // Rate limiting en memoria para revelación de contraseñas custodiadas
 // Máximo 5 consultas por minuto por administrador / IP
@@ -16,7 +51,7 @@ const revealHistory = new Map();
  */
 const obtenerClaveMaestra = () => {
     const rawKey = process.env.FAREGAS_CREDENTIAL_VAULT_KEY;
-    if (!rawKey || typeof rawKey !== 'string') {
+    if (typeof rawKey !== 'string' || !rawKey.trim()) {
         const err = new Error('La clave maestra de custodia (FAREGAS_CREDENTIAL_VAULT_KEY) no está configurada.');
         err.code = 'VAULT_KEY_MISSING';
         err.statusCode = 500;
@@ -24,6 +59,9 @@ const obtenerClaveMaestra = () => {
     }
 
     const trimmed = rawKey.trim();
+    if (recuperacionV2() && !/^[0-9a-f]{64}$/i.test(trimmed)) {
+        throw errorCustodia('VAULT_KEY_INVALID', 'La clave de recuperación debe tener 32 bytes en formato hexadecimal.', 503);
+    }
     let keyBuffer;
     if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
         keyBuffer = Buffer.from(trimmed, 'hex');
@@ -63,14 +101,21 @@ const cifrarPassword = (plaintext) => {
         iv: iv.toString('base64'),
         tag: tag.toString('base64'),
         algoritmo: DEFAULT_ALGORITHM,
-        versionClave: DEFAULT_KEY_VERSION
+        versionClave: recuperacionV2() ? RECOVERY_KEY_VERSION : DEFAULT_KEY_VERSION
     };
 };
 
 /**
  * Descifra la contraseña con AES-256-GCM y valida la etiqueta de autenticación.
  */
-const descifrarPassword = ({ ciphertext, iv, tag }) => {
+const descifrarPassword = ({ ciphertext, iv, tag, versionClave = DEFAULT_KEY_VERSION }) => {
+    if (versionClave === DEFAULT_KEY_VERSION && recuperacionV2()) {
+        throw errorCustodia('CREDENCIAL_NO_CUSTODIADA',
+            'La copia histórica requiere su clave original. Autorice un restablecimiento de contraseña para crear una custodia nueva.', 404);
+    }
+    if (versionClave !== (recuperacionV2() ? RECOVERY_KEY_VERSION : DEFAULT_KEY_VERSION)) {
+        throw errorCustodia('CREDENCIAL_NO_CUSTODIADA', 'La versión de esta custodia no está habilitada.', 404);
+    }
     if (!ciphertext || !iv || !tag) {
         throw new Error('Parámetros de descifrado incompletos (ciphertext, iv, tag requeridos).');
     }
@@ -128,10 +173,11 @@ const guardarEnCustodia = async (client, {
         throw err;
     }
 
+    await protegerUsuarioConLegado(client, cleanUsername);
     const datosCifrados = cifrarPassword(password);
 
-    await client.query(`
-        INSERT INTO public.fg_credencial_custodia (
+    const resultado = await client.query(`
+        INSERT INTO public.fg_credencial_custodia AS custodia (
             username, ciphertext, iv, tag, algoritmo, version_clave, origen,
             creado_por, fecha_creacion, fecha_actualizacion
         ) VALUES (
@@ -146,6 +192,7 @@ const guardarEnCustodia = async (client, {
             origen = EXCLUDED.origen,
             creado_por = EXCLUDED.creado_por,
             fecha_actualizacion = CURRENT_TIMESTAMP
+        WHERE ${filtroEscrituraCustodia()}
     `, [
         cleanUsername,
         datosCifrados.ciphertext,
@@ -156,6 +203,10 @@ const guardarEnCustodia = async (client, {
         origen,
         responsable
     ]);
+    if (resultado?.rowCount === 0) {
+        throw errorCustodia('CUSTODIA_RESGUARDO_REQUERIDO',
+            'No se pudo preservar la custodia anterior. Verifique el resguardo antes de cambiar la contraseña.', 409);
+    }
 };
 
 /**
@@ -164,10 +215,13 @@ const guardarEnCustodia = async (client, {
 const eliminarDeCustodia = async (client, username) => {
     const cleanUsername = String(username || '').trim().toLowerCase();
     if (!cleanUsername) return;
-    await client.query(
-        'DELETE FROM public.fg_credencial_custodia WHERE LOWER(username) = $1',
-        [cleanUsername]
-    );
+    // Si el usuario cambia su propia contraseña, una copia histórica sin
+    // resguardo permanece preservada y sigue sin poder revelarse en modo V2.
+    await client.query(`
+        DELETE FROM public.fg_credencial_custodia AS custodia
+        WHERE LOWER(username) = $1
+          AND ${filtroEscrituraCustodia()}
+    `, [cleanUsername]);
 };
 
 /**
@@ -236,7 +290,8 @@ const obtenerCredencialDescifrada = async (dbClient, username) => {
     const password = descifrarPassword({
         ciphertext: row.ciphertext,
         iv: row.iv,
-        tag: row.tag
+        tag: row.tag,
+        versionClave: row.version_clave
     });
 
     return {
@@ -276,6 +331,7 @@ module.exports = {
     descifrarPassword,
     asegurarTablaCustodia,
     guardarEnCustodia,
+    protegerUsuarioConLegado,
     eliminarDeCustodia,
     consultarEstadoCustodia,
     obtenerCredencialDescifrada,

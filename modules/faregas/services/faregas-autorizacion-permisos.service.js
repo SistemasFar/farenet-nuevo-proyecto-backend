@@ -16,7 +16,26 @@ const PERMISOS_ORDINARIOS_POR_SUBMODULO = Object.freeze({
     MENU_CONFIGURACION_TARIFAS: Object.freeze(['CONFIGURACION_TARIFAS']),
     MENU_CONFIGURACION_CORRELATIVOS: Object.freeze(['CONFIGURACION_SERIES']),
     MENU_CONFIGURACION_EMPRESAS: Object.freeze(['CONFIGURACION_EMPRESAS']),
+    MENU_DESCUENTOS: Object.freeze(['DESCUENTOS_ADMINISTRAR']),
 });
+
+const obtenerPermisosOrdinariosRevocables = (submodulosRevocados = [], permisosVigentes = []) => {
+    const revocados = Array.isArray(submodulosRevocados) ? submodulosRevocados : [];
+    const vigentes = permisosVigentes instanceof Set ? permisosVigentes : new Set(permisosVigentes || []);
+    const candidatos = new Set();
+    for (const submodulo of revocados) {
+        const ordinarios = PERMISOS_ORDINARIOS_POR_SUBMODULO[submodulo];
+        if (!ordinarios) continue;
+        for (const clave of ordinarios) candidatos.add(clave);
+    }
+    if (candidatos.size === 0) return [];
+    const respaldadosPorOtroSubmodulo = new Set();
+    for (const [submodulo, ordinarios] of Object.entries(PERMISOS_ORDINARIOS_POR_SUBMODULO)) {
+        if (!vigentes.has(submodulo)) continue;
+        for (const clave of ordinarios) respaldadosPorOtroSubmodulo.add(clave);
+    }
+    return [...candidatos].filter((clave) => !respaldadosPorOtroSubmodulo.has(clave));
+};
 
 const tienePermisoFaregas = (permisos, clave) => {
     const lista = permisos instanceof Set ? permisos : new Set(permisos || []);
@@ -53,5 +72,6 @@ async function cargarContextoPermisosFaregas(executor, username) {
 module.exports = {
     PERMISOS_ORDINARIOS_POR_SUBMODULO,
     cargarContextoPermisosFaregas,
+    obtenerPermisosOrdinariosRevocables,
     tienePermisoFaregas,
 };

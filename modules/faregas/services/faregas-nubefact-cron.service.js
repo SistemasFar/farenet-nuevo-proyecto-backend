@@ -1,5 +1,5 @@
 const db = require('../../../config/database');
-const nubefactService = require('../../../services/integrations/nubefact.service');
+const nubefactService = require('../integrations/nubefact-faregas.client');
 const nubefactConfigService = require('./faregas-nubefact-config.service');
 const integrationsConfig = require('../../../config/integrations.config');
 

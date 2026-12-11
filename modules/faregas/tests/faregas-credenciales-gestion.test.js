@@ -45,6 +45,37 @@ test('registrarActualizacionCredencial rechaza modificar cuenta protegida gibarr
     );
 });
 
+test('consulta V2 distingue custodia histórica, V2 y solo bcrypt, sin devolver secretos', async () => {
+    let version = 1;
+    const db = { query: async sql => {
+        if (sql.includes('FROM fg_usuario u')) return {
+            rowCount: 1, rows: [{ username: 'sintetico', estado: true, contrasenha: 'hash-sintetico' }]
+        };
+        if (sql.includes('fg_credencial_custodia') && version) return {
+            rowCount: 1, rows: [{ version_clave: version }]
+        };
+        return { rowCount: 0, rows: [] };
+    } };
+    process.env.FAREGAS_CREDENTIAL_VAULT_RECOVERY_V2 = 'true';
+    try {
+        const historica = await inventarioService.consultarCredencialAsignada('sintetico', db);
+        assert.equal(historica.puedeRevelar, false);
+        assert.equal(historica.versionClave, 1);
+        assert.match(historica.motivo, /restablecerla de forma segura/);
+        version = 2;
+        const nueva = await inventarioService.consultarCredencialAsignada('sintetico', db);
+        assert.equal(nueva.puedeRevelar, true);
+        assert.equal(nueva.password, undefined);
+        version = null;
+        const bcryptSolo = await inventarioService.consultarCredencialAsignada('sintetico', db);
+        assert.equal(bcryptSolo.custodiada, false);
+        assert.equal(bcryptSolo.puedeRevelar, false);
+        assert.equal(bcryptSolo.puedeRestablecer, true);
+    } finally {
+        delete process.env.FAREGAS_CREDENTIAL_VAULT_RECOVERY_V2;
+    }
+});
+
 test('consultarCredencialAsignada para jsturt consulta fuente dinámica en PostgreSQL y no depende de clave histórica', async () => {
     const fakeClient = {
         query: async (sql, params) => {
@@ -324,6 +355,7 @@ test('controller.generarCredencialTemporal responde 403 para gibarra y 200 con d
     try {
         // Caso gibarra
         const resGibarra = {
+            set() {},
             statusCode: 200,
             status(c) { this.statusCode = c; return this; },
             json(d) { this.data = d; return this; }
@@ -337,6 +369,8 @@ test('controller.generarCredencialTemporal responde 403 para gibarra y 200 con d
 
         // Caso usuario permitido
         const resUsuario = {
+            headers: {},
+            set(k, v) { this.headers[k] = v; },
             statusCode: 200,
             status(c) { this.statusCode = c; return this; },
             json(d) { this.data = d; return this; }
@@ -346,6 +380,7 @@ test('controller.generarCredencialTemporal responde 403 para gibarra y 200 con d
             user: { username: 'admin_operador' }
         }, resUsuario);
         assert.equal(resUsuario.statusCode, 200);
+        assert.match(resUsuario.headers['Cache-Control'], /no-store/);
         assert.equal(resUsuario.data.success, true);
         assert.equal(resUsuario.data.password, 'Fg7!TemporalTestClave#2026');
         assert.ok(eventoAudit);
@@ -363,6 +398,9 @@ test('controller.revelarCredencialCustodiada exige reautenticación, audita y en
     const originalValidar = authService.validarFaregas;
     const originalDescifrar = custodiaService.obtenerCredencialDescifrada;
     const originalAudit = auditoriaService.registrarEvento;
+    const mfaService = require('../services/faregas-mfa.service');
+    const originalMfa = mfaService.consultarEstadoMfa;
+    mfaService.consultarEstadoMfa = async () => ({ activo: false });
 
     let auditRegistrado = null;
     auditoriaService.registrarEvento = async (evt) => { auditRegistrado = evt; };
@@ -393,8 +431,8 @@ test('controller.revelarCredencialCustodiada exige reautenticación, audita y en
             user: { username: 'admin' },
             body: {}
         }, resSinPass);
-        assert.equal(resSinPass.statusCode, 400);
-        assert.equal(resSinPass.data.codigo, 'PASSWORD_ADMIN_REQUERIDA');
+        assert.equal(resSinPass.statusCode, 403);
+        assert.equal(resSinPass.data.codigo, 'REVELACION_SESION_NO_AUTORIZADA');
 
         // 3. Rechaza si passwordAdmin es incorrecta
         authService.validarFaregas = async () => ({ valido: false });
@@ -441,7 +479,7 @@ test('controller.revelarCredencialCustodiada exige reautenticación, audita y en
         assert.equal(auditRegistrado.evento, 'CREDENCIAL_REVELADA');
         assert.ok(!auditRegistrado.mensaje.includes('ClaveCustodiadaDescifrada#2026'), 'Auditoría nunca debe contener la clave en claro');
 
-        // 5. Autorización directa mediante sesión de administrador autenticado con permiso MENU_USUARIOS
+        // 5. El permiso administrativo solo no sustituye el segundo paso.
         const resSesion = {
             statusCode: 200,
             headers: {},
@@ -455,13 +493,87 @@ test('controller.revelarCredencialCustodiada exige reautenticación, audita y en
             body: {}
         }, resSesion);
 
-        assert.equal(resSesion.statusCode, 200);
-        assert.equal(resSesion.data.success, true);
-        assert.equal(resSesion.data.password, 'ClaveCustodiadaDescifrada#2026');
-        assert.equal(resSesion.data.metodoAutorizacion, 'SESION_ADMIN_MENU_USUARIOS');
+        assert.equal(resSesion.statusCode, 403);
+        assert.equal(resSesion.data.codigo, 'REVELACION_SESION_NO_AUTORIZADA');
+        assert.equal(resSesion.data.password, undefined);
+
+        auditoriaService.registrarEvento = async (_evento, opciones) => {
+            assert.equal(opciones.estricta, true);
+            throw Object.assign(new Error('Auditoría no disponible'), { code: 'AUDITORIA_REQUERIDA' });
+        };
+        await usuariosController.revelarCredencialCustodiada({
+            params: { username: 'testuser' },
+            user: { username: 'admin', permisos: ['MENU_USUARIOS'] },
+            body: { passwordAdmin: 'AutorizacionFixture' }
+        }, resSesion);
+        assert.equal(resSesion.statusCode, 503);
+        assert.equal(resSesion.data.password, undefined);
     } finally {
+        mfaService.consultarEstadoMfa = originalMfa;
         authService.validarFaregas = originalValidar;
         custodiaService.obtenerCredencialDescifrada = originalDescifrar;
         auditoriaService.registrarEvento = originalAudit;
+    }
+});
+
+test('revelación V2 entrega solo custodia recuperable y conserva la entrega única de temporales', async () => {
+    const custodia = require('../services/faregas-credencial-custodia.service');
+    const mfa = require('../services/faregas-mfa.service');
+    const originales = [dbMock.connect, custodia.consultarEstadoCustodia, custodia.obtenerCredencialDescifrada,
+        mfa.verificarPasoAutorizacion, auditoriaService.registrarEvento, custodia.verificarLimiteRevelaciones];
+    let origen = 'RESTABLECIMIENTO_TEMPORAL';
+    let versionClave = 2;
+    let descifrados = 0;
+    let consultas = [];
+    const cliente = { query: async sql => consultas.push(sql), release: () => {} };
+    dbMock.connect = async () => cliente;
+    custodia.consultarEstadoCustodia = async db => {
+        assert.equal(db, cliente);
+        return { custodiada: true, versionClave, origen };
+    };
+    custodia.obtenerCredencialDescifrada = async db => {
+        assert.equal(db, cliente);
+        descifrados++;
+        return { password: 'fixtureV2' };
+    };
+    mfa.verificarPasoAutorizacion = async () => ({ valido: true, metodo: 'TOTP' });
+    custodia.verificarLimiteRevelaciones = () => {};
+    auditoriaService.registrarEvento = async (_datos, opciones) => assert.equal(opciones.estricta, true);
+    const ejecutar = async ({ sesion = false, verificada = true, consultasEsperadas = true } = {}) => {
+        const res = { statusCode: 200, locals: { sesionAdministrativaVerificada: verificada },
+            status(code) { this.statusCode = code; return this; },
+            json(data) { this.data = data; return this; }, set() {} };
+        await usuariosController.revelarCredencialCustodiada({
+            params: { username: 'fixtureV2' }, user: { username: 'admin-fixture-v2' },
+            body: sesion ? {} : { codigoTotp: '000000' }
+        }, res);
+        assert.deepEqual(consultas, consultasEsperadas ? ['BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY', 'ROLLBACK'] : []);
+        consultas = [];
+        return res;
+    };
+    process.env.FAREGAS_CREDENTIAL_VAULT_RECOVERY_V2 = 'true';
+    const autorizadosAntes = process.env.FAREGAS_CUSTODIA_V2_REVELAR_SESION_USUARIOS;
+    process.env.FAREGAS_CUSTODIA_V2_REVELAR_SESION_USUARIOS = 'admin-fixture-v2';
+    try {
+        assert.equal((await ejecutar()).data.codigo, 'TEMPORAL_YA_ENTREGADA');
+        versionClave = 1;
+        assert.equal((await ejecutar()).data.codigo, 'CUSTODIA_NO_DISPONIBLE');
+        assert.equal(descifrados, 0);
+        versionClave = 2;
+        origen = 'CAMBIO_PASSWORD_ADMINISTRATIVO';
+        assert.equal((await ejecutar()).data.password, 'fixtureV2');
+        assert.equal((await ejecutar({ sesion: true, verificada: false, consultasEsperadas: false })).statusCode, 403);
+        const porSesion = await ejecutar({ sesion: true });
+        assert.equal(porSesion.data.password, 'fixtureV2');
+        assert.equal(porSesion.data.metodoAutorizacion, 'SESION_ADMINISTRATIVA');
+        process.env.FAREGAS_CUSTODIA_V2_REVELAR_SESION_USUARIOS = 'otro-admin';
+        assert.equal((await ejecutar({ sesion: true, consultasEsperadas: false })).statusCode, 403);
+        assert.equal(descifrados, 2);
+    } finally {
+        delete process.env.FAREGAS_CREDENTIAL_VAULT_RECOVERY_V2;
+        if (autorizadosAntes === undefined) delete process.env.FAREGAS_CUSTODIA_V2_REVELAR_SESION_USUARIOS;
+        else process.env.FAREGAS_CUSTODIA_V2_REVELAR_SESION_USUARIOS = autorizadosAntes;
+        [dbMock.connect, custodia.consultarEstadoCustodia, custodia.obtenerCredencialDescifrada,
+            mfa.verificarPasoAutorizacion, auditoriaService.registrarEvento, custodia.verificarLimiteRevelaciones] = originales;
     }
 });

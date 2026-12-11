@@ -7,17 +7,26 @@ const { crearMiddlewarePermisoFaregas } = require('../middlewares/faregas-permis
 
 router.use(authMiddleware.authFaregasMiddleware); // Aplicar auth a todas las rutas de descuentos
 
+// El permiso principal MENU_DESCUENTOS autoriza las operaciones ordinarias del
+// módulo (DESCUENTOS_ADMINISTRAR). Exigir ambos en allOf evita que una clave
+// histórica DESCUENTOS_ADMINISTRAR permita acceso directo a la API cuando
+// MENU_DESCUENTOS está deshabilitado en Editar Perfil.
 const requireAdministrar = crearMiddlewarePermisoFaregas(db, {
-    anyOf: ['DESCUENTOS_ADMINISTRAR'],
+    allOf: ['MENU_DESCUENTOS', 'DESCUENTOS_ADMINISTRAR'],
     message: 'No tiene permisos para administrar descuentos.'
 });
 
+const requireInicio = crearMiddlewarePermisoFaregas(db, {
+    anyOf: ['MENU_INICIO'],
+    message: 'No tiene permisos para gestionar descuentos en borradores de certificados.'
+});
+
 // Operativo - Nuevo Certificado
-router.post('/consultar', controller.consultarDescuento);
-router.get('/borradores/:certificadoId/disponibles', controller.listarDescuentosDisponibles);
-router.get('/borradores/:certificadoId', controller.obtenerDescuentoBorrador);
-router.put('/borradores/:certificadoId/aplicar', controller.aplicarDescuentoBorrador);
-router.delete('/borradores/:certificadoId/aplicar', controller.quitarDescuentoBorrador);
+router.post('/consultar', requireInicio, controller.consultarDescuento);
+router.get('/borradores/:certificadoId/disponibles', requireInicio, controller.listarDescuentosDisponibles);
+router.get('/borradores/:certificadoId', requireInicio, controller.obtenerDescuentoBorrador);
+router.put('/borradores/:certificadoId/aplicar', requireInicio, controller.aplicarDescuentoBorrador);
+router.delete('/borradores/:certificadoId/aplicar', requireInicio, controller.quitarDescuentoBorrador);
 
 router.get('/maestros', requireAdministrar, controller.obtenerMaestros);
 router.get('/', requireAdministrar, controller.listarDescuentos);

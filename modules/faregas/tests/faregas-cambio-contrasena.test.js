@@ -123,6 +123,80 @@ function createMockExecutor(initialState = {}) {
     return { executor, mockAuditoria };
 }
 
+test('política propia aprobada acepta cinco caracteres y protege permisos y MFA', async () => {
+    const { executor, mockAuditoria } = createMockExecutor();
+    const claveAnterior = 'PasswordActual2026**';
+    const aprobar = process.env.FAREGAS_PASSWORD_PROPIA_5_USUARIOS;
+    const consulta = executor.query.bind(executor);
+    let elegible = true;
+    executor.query = (sql, args) => sql.includes('AS password_propia_5')
+        ? Promise.resolve({ rows: [{ password_propia_5: elegible }] }) : consulta(sql, args);
+    const datos = { username: 'operador1', contrasenhaActual: claveAnterior, executor, auditoria: mockAuditoria };
+    const cambiar = (nueva, actual = datos.contrasenhaActual) => authService.cambiarContrasenhaUsuario({
+        ...datos, contrasenhaActual: actual, contrasenhaNueva: nueva, confirmarContrasenha: nueva
+    });
+    const politica = { codigo: 'POLITICA_PASSWORD_INVALIDA' };
+    try {
+        delete process.env.FAREGAS_PASSWORD_PROPIA_5_USUARIOS;
+        await assert.rejects(cambiar('abcde'), politica);
+        process.env.FAREGAS_PASSWORD_PROPIA_5_USUARIOS = 'operador1';
+        await assert.rejects(cambiar('abcd'), politica);
+        await assert.rejects(cambiar('abcde', 'incorrecta'), { codigo: 'PASSWORD_ACTUAL_INCORRECTA' });
+        elegible = false;
+        await assert.rejects(cambiar('abcde'), politica);
+        elegible = true;
+        executor.state.users.operador1.perfil_id = 'ADMINISTRADOR';
+        await assert.rejects(cambiar('abcde'), politica);
+        executor.state.users.operador1.perfil_id = 'OPERADOR';
+        await cambiar('abcde');
+        assert.equal(bcrypt.compareSync('abcde', executor.state.users.operador1.contrasenha), true);
+        assert.equal(bcrypt.compareSync(claveAnterior, executor.state.users.operador1.contrasenha), false);
+        assert.equal(executor.state.sessions[2].isactive, true);
+        assert.equal(executor.state.sessions[0].isactive, false);
+        assert.doesNotMatch(JSON.stringify(executor.state.auditLogs), /abcde|PasswordActual2026/);
+        const db = require('../../../config/database');
+        const queryOriginal = db.query;
+        db.query = executor.query;
+        try {
+            assert.equal((await authService.validarFaregas('operador1', 'abcde')).valido, true);
+            assert.equal((await authService.validarFaregas('operador1', claveAnterior)).valido, false);
+            elegible = false;
+            assert.equal((await authService.validarFaregas('operador1', 'abcde')).valido, false);
+        } finally { db.query = queryOriginal; }
+    } finally {
+        authService.limpiarIntentosFallidos('operador1');
+        if (aprobar === undefined) delete process.env.FAREGAS_PASSWORD_PROPIA_5_USUARIOS;
+        else process.env.FAREGAS_PASSWORD_PROPIA_5_USUARIOS = aprobar;
+    }
+});
+
+test('gibarra puede usar cinco caracteres solo con autorización explícita', async t => {
+    const anterior = process.env.FAREGAS_PASSWORD_PROPIA_5_USUARIOS;
+    t.after(() => {
+        if (anterior === undefined) delete process.env.FAREGAS_PASSWORD_PROPIA_5_USUARIOS;
+        else process.env.FAREGAS_PASSWORD_PROPIA_5_USUARIOS = anterior;
+    });
+    const actual = 'PasswordActual2026**';
+    const { executor, mockAuditoria } = createMockExecutor({ users: {
+        gibarra: { username: 'gibarra', perfil_id: 'ADMINISTRADOR', user_type: 'ADMIN', estado: true,
+            contrasenha: bcrypt.hashSync(actual, 10) }
+    } });
+    const cambiar = contrasenhaNueva => authService.cambiarContrasenhaUsuario({
+        username: 'gibarra', contrasenhaActual: actual, contrasenhaNueva,
+        confirmarContrasenha: contrasenhaNueva, executor, auditoria: mockAuditoria
+    });
+    delete process.env.FAREGAS_PASSWORD_PROPIA_5_USUARIOS;
+    await assert.rejects(cambiar('.....'), { codigo: 'POLITICA_PASSWORD_INVALIDA' });
+    process.env.FAREGAS_PASSWORD_PROPIA_5_USUARIOS = ' GIBARRA ';
+    await assert.rejects(cambiar('....'), { codigo: 'POLITICA_PASSWORD_INVALIDA' });
+    await cambiar('.....');
+    assert.equal(bcrypt.compareSync('.....', executor.state.users.gibarra.contrasenha), true);
+    const db = require('../../../config/database');
+    t.mock.method(db, 'query', executor.query.bind(executor));
+    assert.equal((await authService.validarFaregas('gibarra', '.....')).valido, true);
+    assert.equal((await authService.validarFaregas('gibarra', actual)).valido, false);
+});
+
 test('FAREGAS — Suite Completa de Cambio de Contraseña y Seguridad', async (suite) => {
 
     await suite.test('1. Contraseña actual correcta permite procesar la solicitud', async () => {
@@ -276,7 +350,7 @@ test('FAREGAS — Suite Completa de Cambio de Contraseña y Seguridad', async (s
                     auditoria: mockAuditoria
                 });
             },
-            { message: 'La nueva contraseña debe contener al menos una mayúscula, una minúscula y un número o símbolo.' }
+            { message: 'La nueva contraseña es demasiado predecible o trivial. Elija una más segura.' }
         );
 
         // 5.5 Contraseña que contiene el username

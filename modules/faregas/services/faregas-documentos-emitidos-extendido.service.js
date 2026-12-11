@@ -202,11 +202,11 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                 ) AS es_cortesia
             ) cortesia ON TRUE
             LEFT JOIN LATERAL (
-                SELECT (SELECT STRING_AGG(DISTINCT COALESCE(t.nombre, ef.nombre, p.tipocontado_key), ', ' ORDER BY COALESCE(t.nombre, ef.nombre, p.tipocontado_key))
+                SELECT (SELECT STRING_AGG(DISTINCT COALESCE(t.nombre, p.entidad_bancaria_nombre_snapshot, ef.nombre, p.tipocontado_key), ', ' ORDER BY COALESCE(t.nombre, p.entidad_bancaria_nombre_snapshot, ef.nombre, p.tipocontado_key))
                         FROM fg_pago p
                         JOIN fg_orden_pago op_pago ON op_pago.id = p.orden_pago_id
                         LEFT JOIN tarjeta t ON t.key = p.tarjeta_key
-                        LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key
+                        LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key AND p.entidad_bancaria_nombre_snapshot IS NULL
                         WHERE ((d.operacion_id IS NOT NULL AND op_pago.operacion_id = d.operacion_id)
                            OR (d.venta_id IS NOT NULL AND op_pago.venta_id = d.venta_id)
                            OR (d.certificado_id IS NOT NULL AND op_pago.certificado_id = d.certificado_id))
@@ -217,13 +217,13 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                             ELSE (SELECT COALESCE(STRING_AGG(tipo, ' + ' ORDER BY tipo), 'SIN IDENTIFICAR')
                                   FROM (SELECT DISTINCT
                                          CASE WHEN UPPER(COALESCE(p.tipocontado_key, '')) LIKE '%EFECTIVO%' THEN 'EFECTIVO'
-                                              WHEN UPPER(COALESCE(p.tipocontado_key, '')) LIKE '%BANCO%' OR UPPER(COALESCE(p.tipocontado_key, '')) LIKE '%TRANSFER%' OR COALESCE(ef.nombre, '') <> '' THEN 'BANCO'
+                                              WHEN UPPER(COALESCE(p.tipocontado_key, '')) LIKE '%BANCO%' OR UPPER(COALESCE(p.tipocontado_key, '')) LIKE '%TRANSFER%' OR COALESCE(p.entidad_bancaria_nombre_snapshot, ef.nombre, '') <> '' THEN 'BANCO'
                                               WHEN UPPER(COALESCE(p.tipocontado_key, '')) LIKE '%TARJETA%' OR COALESCE(t.nombre, '') <> '' THEN 'TARJETA'
                                               ELSE 'SIN IDENTIFICAR' END AS tipo
                                   FROM fg_pago p
                                   JOIN fg_orden_pago op_pago ON op_pago.id = p.orden_pago_id
                                   LEFT JOIN tarjeta t ON t.key = p.tarjeta_key
-                                  LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key
+                                  LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key AND p.entidad_bancaria_nombre_snapshot IS NULL
                                   WHERE ((d.operacion_id IS NOT NULL AND op_pago.operacion_id = d.operacion_id)
                                      OR (d.venta_id IS NOT NULL AND op_pago.venta_id = d.venta_id)
                                      OR (d.certificado_id IS NOT NULL AND op_pago.certificado_id = d.certificado_id))
@@ -243,12 +243,12 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                                               WHEN COALESCE(t.nombre, '') <> '' THEN UPPER(t.nombre)
                                               WHEN UPPER(COALESCE(p.modalidad_tarjeta, '')) <> '' THEN UPPER(p.modalidad_tarjeta)
                                               WHEN UPPER(COALESCE(p.tarjeta_key, '')) <> '' AND UPPER(COALESCE(p.tarjeta_key, '')) !~ '^[0-9]+$' THEN UPPER(p.tarjeta_key)
-                                              WHEN UPPER(COALESCE(p.tipocontado_key, '')) LIKE '%BANCO%' OR COALESCE(ef.nombre, '') <> '' THEN COALESCE(UPPER(ef.nombre), 'BANCO')
+                                              WHEN UPPER(COALESCE(p.tipocontado_key, '')) LIKE '%BANCO%' OR COALESCE(p.entidad_bancaria_nombre_snapshot, ef.nombre, '') <> '' THEN COALESCE(UPPER(COALESCE(p.entidad_bancaria_nombre_snapshot, ef.nombre)), 'BANCO')
                                               ELSE 'SIN IDENTIFICAR' END AS forma
                                   FROM fg_pago p
                                   JOIN fg_orden_pago op_pago ON op_pago.id = p.orden_pago_id
                                   LEFT JOIN tarjeta t ON t.key = p.tarjeta_key
-                                  LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key
+                                  LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key AND p.entidad_bancaria_nombre_snapshot IS NULL
                                   WHERE ((d.operacion_id IS NOT NULL AND op_pago.operacion_id = d.operacion_id)
                                      OR (d.venta_id IS NOT NULL AND op_pago.venta_id = d.venta_id)
                                      OR (d.certificado_id IS NOT NULL AND op_pago.certificado_id = d.certificado_id))

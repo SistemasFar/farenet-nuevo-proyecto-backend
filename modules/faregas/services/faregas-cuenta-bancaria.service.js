@@ -1,89 +1,45 @@
 const db = require('../../../config/database');
 
-// Esta cuenta pertenece exclusivamente al flujo FAREGAS. El identificador
-// usa un namespace propio para no colisionar con las cuentas legacy FARENET.
-const CUENTA_FAREGAS = Object.freeze({
-    key: 'FG_BBVA_00020564',
-    entidadFinancieraKey: '6',
-    entidad: 'BBVA CONTINENTAL',
-    numero: '0011-0397-0100020564',
-    numeroCorto: '0100020564',
-    cci: '011-397-000100020564-79',
-    monedaKey: 'sol',
-    empresaKey: 'FAREGAS'
-});
+const obtenerCuentaAutorizada = async (queryable) => {
+    try {
+        const { rows } = await queryable.query(`
+            SELECT key, entidad_key, entidad_nombre, numero, numero_corto, cci
+            FROM public.fg_cuenta_bancaria
+            WHERE empresa_key = 'FAREGAS' AND activo IS TRUE
+        `);
+        if (rows.length === 1) return rows[0];
+    } catch (error) {
+        if (error.code !== '42P01') throw error;
+    }
+    throw Object.assign(new Error('CUENTA_FAREGAS_NO_CONFIGURADA'), {
+        code: 'CUENTA_FAREGAS_NO_CONFIGURADA', statusCode: 503
+    });
+};
 
 const obtenerMaestrosPago = async (queryable = db) => {
-    const [formasPago, tarjetas, entidad, cuenta] = await Promise.all([
-        queryable.query('SELECT key, nombre FROM formapago ORDER BY nombre ASC'),
-        queryable.query('SELECT key, nombre FROM tarjeta ORDER BY nombre ASC'),
-        queryable.query(
-            'SELECT key, nombre FROM entidadfinanciera WHERE key = $1',
-            [CUENTA_FAREGAS.entidadFinancieraKey]
-        ),
-        queryable.query(
-            `SELECT key, nroctacorriente AS nombre, entidadfinanciera_key
-             FROM cuentacorriente
-             WHERE key = $1
-               AND entidadfinanciera_key = $2
-               AND nroctacorriente = $3
-               AND empresa_key = $4
-             LIMIT 1`,
-            [
-                CUENTA_FAREGAS.key,
-                CUENTA_FAREGAS.entidadFinancieraKey,
-                CUENTA_FAREGAS.numero,
-                CUENTA_FAREGAS.empresaKey
-            ]
-        )
-    ]);
-
-    if (entidad.rowCount === 0 || cuenta.rowCount === 0) {
-        throw new Error('CUENTA_FAREGAS_NO_CONFIGURADA');
-    }
-
+    const cuenta = await obtenerCuentaAutorizada(queryable);
+    const formasPago = await queryable.query('SELECT key, nombre FROM formapago ORDER BY nombre ASC');
+    const tarjetas = await queryable.query('SELECT key, nombre FROM tarjeta ORDER BY nombre ASC');
     return {
         formasPago: formasPago.rows,
         tarjetas: tarjetas.rows,
-        entidadesFinancieras: entidad.rows,
-        cuentasCorrientes: cuenta.rows,
+        entidadesFinancieras: [{ key: cuenta.entidad_key, nombre: cuenta.entidad_nombre }],
+        cuentasCorrientes: [{ key: cuenta.key, nombre: cuenta.numero, entidadfinanciera_key: cuenta.entidad_key }],
         cuentaFaregas: {
-            numero: CUENTA_FAREGAS.numeroCorto,
-            numeroCompleto: CUENTA_FAREGAS.numero,
-            cci: CUENTA_FAREGAS.cci,
-            entidad: CUENTA_FAREGAS.entidad
+            numero: cuenta.numero_corto,
+            numeroCompleto: cuenta.numero,
+            cci: cuenta.cci,
+            entidad: cuenta.entidad_nombre
         }
     };
 };
 
 const validarCuentaFaregas = async (queryable, cuentaCorrienteKey, entidadFinancieraKey) => {
-    if (
-        String(cuentaCorrienteKey || '') !== CUENTA_FAREGAS.key
-        || String(entidadFinancieraKey || '') !== CUENTA_FAREGAS.entidadFinancieraKey
-    ) {
+    const cuenta = await obtenerCuentaAutorizada(queryable);
+    if (String(cuentaCorrienteKey || '') !== cuenta.key || String(entidadFinancieraKey || '') !== cuenta.entidad_key) {
         throw new Error('CUENTA_BANCARIA_INVALIDA');
     }
-
-    const cuenta = await queryable.query(
-        `SELECT 1
-         FROM cuentacorriente
-         WHERE key = $1
-           AND entidadfinanciera_key = $2
-           AND nroctacorriente = $3
-           AND empresa_key = $4
-         LIMIT 1`,
-        [
-            CUENTA_FAREGAS.key,
-            CUENTA_FAREGAS.entidadFinancieraKey,
-            CUENTA_FAREGAS.numero,
-            CUENTA_FAREGAS.empresaKey
-        ]
-    );
-    if (cuenta.rowCount === 0) throw new Error('CUENTA_BANCARIA_INVALIDA');
+    return cuenta;
 };
 
-module.exports = {
-    CUENTA_FAREGAS,
-    obtenerMaestrosPago,
-    validarCuentaFaregas
-};
+module.exports = { obtenerMaestrosPago, validarCuentaFaregas };

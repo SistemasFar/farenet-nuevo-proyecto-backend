@@ -1,5 +1,6 @@
 const db = require('../../../config/database');
 const integrationsConfig = require('../../../config/integrations.config');
+const { obtenerCredenciales, emisionHabilitada } = require('./faregas-nubefact-demo.policy');
 const resumenTributarioService = require('./faregas-resumen-tributario.service');
 const nubefactConfigService = require('./faregas-nubefact-config.service');
 const { esRucValido } = require('./faregas-facturacion.rules');
@@ -74,7 +75,7 @@ const construirFase2 = ({ configuracion, esquema, catalogo, series, credenciales
     const seriesCompletas = esquema.seriesV2Aplicada
         && series.seriesBasicasRequeridas > 0
         && series.seriesBasicasFaltantes.length === 0;
-    const decisionTributaria = ['APLICA', 'NO_APLICA'].includes(configuracion.detractionDecision);
+    const decisionTributaria = ['POR_OPERACION', 'APLICA', 'NO_APLICA'].includes(configuracion.detractionDecision);
     const demoCompletada = pruebaDemo.aceptadasConArchivos > 0;
     const pasos = [
         pasoFase2(
@@ -234,7 +235,7 @@ const obtenerCredencialesAmbiente = async (queryable, plantaKey, entorno) => {
         ORDER BY e.key
     `, valores);
     const faltantes = result.rows.filter(row => {
-        const item = integrationsConfig.nubefact.obtenerCredenciales(row.credencial_clave, entorno);
+        const item = obtenerCredenciales(row.credencial_clave, entorno);
         return !(item.apiUrl && item.token
             && esRucValido(item.rucEmisor)
             && esRucValido(row.ruc_emisor)
@@ -260,8 +261,8 @@ const obtenerSeriesAmbiente = async (queryable, plantaKey, entorno, migracionV2A
         JOIN fg_empresa e ON e.key = p.empresa_key AND e.activo = TRUE
         CROSS JOIN (VALUES ('FACTURA'), ('BOLETA')) AS tipos(tipo_comprobante)
         LEFT JOIN fg_serie_comprobante s
-          ON s.planta_key = p.key
-         AND s.empresa_key = e.key
+          ON (($1 = 'DEMO' AND COALESCE(s.empresa_key, p.empresa_key) = e.key)
+              OR ($1 <> 'DEMO' AND s.planta_key = p.key AND s.empresa_key = e.key))
          AND s.tipo_comprobante = tipos.tipo_comprobante
          AND s.proveedor_emision = 'NUBEFACT'
          AND s.entorno_emision = $1
@@ -404,7 +405,7 @@ const construirChecksCertificado = ({ resumen, integracion, certificadoId = null
         'La decisión sobre detracción está registrada.', 'La decisión sobre detracción continúa pendiente.');
     agregar('MOTOR_CORRELATIVOS_V2', integrationsConfig.nubefact.correlativosV2Enabled,
         'El motor tributario V2 está habilitado.', 'El motor tributario V2 permanece deshabilitado.');
-    agregar('INTEGRACION', integrationsConfig.nubefact.enabled,
+    agregar('INTEGRACION', Boolean(integracion?.enabled ?? emisionHabilitada()),
         'La integración Nubefact está habilitada.', 'Nubefact está deshabilitado de forma segura.');
 
     for (const mensaje of resumen?.advertencias || []) {
@@ -466,7 +467,8 @@ exports.obtenerPanel = async ({ plantaKey = null } = {}, queryable = db) => {
             JOIN fg_empresa e ON e.key = p.empresa_key AND e.activo = TRUE
             CROSS JOIN (VALUES ('FACTURA'), ('BOLETA')) AS tipos(tipo_comprobante)
             LEFT JOIN fg_serie_comprobante s
-              ON s.planta_key = p.key
+              ON (($1 = 'DEMO' AND COALESCE(s.empresa_key, p.empresa_key) = e.key)
+                  OR ($1 <> 'DEMO' AND s.planta_key = p.key))
              AND s.tipo_comprobante = tipos.tipo_comprobante
              AND s.proveedor_emision = 'NUBEFACT'
              AND s.entorno_emision = $1
@@ -585,7 +587,7 @@ exports.obtenerPanel = async ({ plantaKey = null } = {}, queryable = db) => {
     const sb = seriesBasicasResult.rows[0] || {};
     const credencialesFaltantes = configuracionesCredenciales.rows
         .filter(row => {
-            const credentials = integrationsConfig.nubefact.obtenerCredenciales(row.credencial_clave, row.entorno);
+            const credentials = obtenerCredenciales(row.credencial_clave, row.entorno);
             return !(credentials.apiUrl && credentials.token
                 && credentials.rucEmisor === String(row.ruc_emisor || ''));
         })
@@ -619,9 +621,10 @@ exports.obtenerPanel = async ({ plantaKey = null } = {}, queryable = db) => {
         aceptadas: Number(pruebaDemoResult.rows[0]?.aceptadas || 0),
         aceptadasConArchivos: Number(pruebaDemoResult.rows[0]?.aceptadas_con_archivos || 0)
     };
+    const integracionHabilitada = emisionHabilitada();
     const configuracion = {
         environment: integrationsConfig.nubefact.environment,
-        enabled: integrationsConfig.nubefact.enabled,
+        enabled: integracionHabilitada,
         productionConfirmed: integrationsConfig.nubefact.productionConfirmed,
         correlativosV2Enabled: integrationsConfig.nubefact.correlativosV2Enabled,
         cronReconciliationEnabled: integrationsConfig.nubefact.cronReconciliationEnabled,
@@ -684,7 +687,7 @@ exports.obtenerPanel = async ({ plantaKey = null } = {}, queryable = db) => {
         bloqueos.push('La reconciliación automática de comprobantes pendientes está deshabilitada.');
     }
     if (integrationsConfig.nubefact.detractionDecision === 'PENDIENTE') bloqueos.push('La decisión sobre detracción está pendiente.');
-    if (!integrationsConfig.nubefact.enabled) bloqueos.push('Nubefact está deshabilitado.');
+    if (!integracionHabilitada) bloqueos.push('Nubefact está deshabilitado.');
     if (!chip.esquemaAplicado || !chip.configurado) bloqueos.push('El inventario de chips no está configurado para la sede.');
     else if (!chip.mappingFiscalCompleto) bloqueos.push('El chip no tiene un SKU fiscal demostrado y vinculado para la sede.');
     if (configuracionesCredenciales.rowCount === 0) {

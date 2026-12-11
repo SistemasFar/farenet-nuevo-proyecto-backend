@@ -1,7 +1,7 @@
 const db = require('../../../config/database');
 const { clasificarResultado } = require('./faregas-contingencia-errores');
 const { exigirVentanaDiaFiscal } = require('./faregas-fecha-fiscal-dia.service');
-const nubefactService = require('../../../services/integrations/nubefact.service');
+const nubefactService = require('../integrations/nubefact-faregas.client');
 const nubefactConfigService = require('./faregas-nubefact-config.service');
 const correlativosNubefactService = require('./faregas-correlativos-nubefact.service');
 const integrationsConfig = require('../../../config/integrations.config');
@@ -15,6 +15,35 @@ const {
     crearCodigoUnico
 } = require('../integrations/nubefact-faregas.adapter');
 const { esDocumentoBaseOperable } = require('./faregas-documento-tributario-policy');
+const {
+    modoDemoCompartido,
+    obtenerSedeDemo,
+    verificarDocumentoRelacionadoCompartido
+} = require('./faregas-nubefact-demo.policy');
+
+const validarContextoDemoRelacionado = async (executor, facturacion, configuracion = null, nota = null) => {
+    const sedeDemo = obtenerSedeDemo(facturacion.planta_key);
+    let serieBase = null;
+    let serieNota = null;
+    if (!sedeDemo && configuracion) {
+        serieBase = await correlativosNubefactService.obtenerSeriePrevista({
+            plantaKey: facturacion.planta_key,
+            empresaKey: configuracion.empresaKey,
+            tipoComprobante: facturacion.tipo_comprobante,
+            environment: 'DEMO'
+        }, executor);
+        if (nota) {
+            serieNota = await correlativosNubefactService.obtenerSeriePrevista({
+                plantaKey: facturacion.planta_key,
+                empresaKey: configuracion.empresaKey,
+                tipoComprobante: `NOTA_CREDITO_${facturacion.tipo_comprobante}`,
+                environment: 'DEMO'
+            }, executor);
+        }
+    }
+    verificarDocumentoRelacionadoCompartido(facturacion, sedeDemo, configuracion, { nota, serieBase, serieNota });
+    return sedeDemo;
+};
 const {
     resolverOperacionFiscal,
     RESULTADOS: RESULTADOS_RESOLUCION_FISCAL
@@ -348,6 +377,12 @@ const reservarNota = async (certificadoId, tipoEntrada, data, userContext, notaI
         await client.query('BEGIN');
         if (tipo === 'CREDITO') await validarPermisoNotaCredito(client, userContext);
         const facturacion = await validarAccesoFacturacion(client, certificadoId, userContext, true);
+        let sedeDemo = null;
+        if (modoDemoCompartido()) {
+            if (tipo !== 'CREDITO') throw errorNegocio('NUBEFACT_DEMO_DOCUMENTO_NO_AUTORIZADO', 503);
+            sedeDemo = obtenerSedeDemo(facturacion.planta_key);
+            verificarDocumentoRelacionadoCompartido(facturacion, sedeDemo);
+        }
         if (tipo === 'CREDITO' && !notaId) exigirVentanaDiaFiscal(facturacion.fecha_documento_fiscal_dia, 'NOTA_CREDITO');
         if (!esDocumentoBaseOperable(facturacion)) throw errorNegocio('COMPROBANTE_NO_ACEPTADO', 409);
         await validarSinAnulacionActiva(client, facturacion.id);
@@ -456,6 +491,15 @@ const reservarNota = async (certificadoId, tipoEntrada, data, userContext, notaI
                 await validarImporteAnulacionCertificado(client, facturacion, 'NOTA_CREDITO_ANULACION');
             }
             const configuracion = await nubefactConfigService.resolverParaPlanta(facturacion.planta_key, client);
+            if (modoDemoCompartido()) {
+                await validarContextoDemoRelacionado(client, facturacion, configuracion);
+                if (sedeDemo) {
+                    const tipoSerieNota = `NOTA_CREDITO_${facturacion.tipo_comprobante}`;
+                    if (!sedeDemo.series[tipoSerieNota]) {
+                        throw errorNegocio('NUBEFACT_DEMO_SEDE_NO_AUTORIZADA', 503);
+                    }
+                }
+            }
             const reserva = await reservarSerieNota(client, facturacion, tipo, configuracion);
             const insert = await client.query(`
                 INSERT INTO ${meta.tabla} (
@@ -543,6 +587,9 @@ const reservarNota = async (certificadoId, tipoEntrada, data, userContext, notaI
             await validarImporteAnulacionCertificado(client, facturacion, 'NOTA_CREDITO_ANULACION');
         }
         const configuracion = await nubefactConfigService.resolverParaPlanta(facturacion.planta_key, client);
+        if (modoDemoCompartido()) {
+            await validarContextoDemoRelacionado(client, facturacion, configuracion, nota);
+        }
         const intento = Number(nota.intentos || 0) + 1;
         const intentoAnterior = await client.query(`
             SELECT solicitud
@@ -807,6 +854,10 @@ const prepararConsultaNota = async (certificadoId, tipoEntrada, notaId, userCont
     const nota = result.rows[0];
     if (!nota.serie || nota.numero == null) throw errorNegocio('NOTA_SIN_NUMERO', 409);
     const configuracion = await nubefactConfigService.resolverParaPlanta(facturacion.planta_key);
+    if (modoDemoCompartido()) {
+        if (tipo !== 'CREDITO') throw errorNegocio('NUBEFACT_DEMO_DOCUMENTO_NO_AUTORIZADO', 503);
+        await validarContextoDemoRelacionado(db, facturacion, configuracion, nota);
+    }
     const payload = {
         tipoDeComprobante: meta.comprobante,
         serie: nota.serie,
@@ -856,7 +907,12 @@ exports.consultarNota = async (certificadoId, tipo, notaId, userContext, depende
 // numerada y conserva PENDIENTE cuando el proveedor sigue sin dar certeza.
 exports.reconciliarNotaPendiente = async (notaId, dependencies = {}) => {
     const result = await db.query(`
-        SELECT n.*, f.planta_key AS facturacion_planta_key
+        SELECT n.*, f.planta_key AS facturacion_planta_key,
+               f.entorno_facturador AS facturacion_entorno_facturador,
+               f.tipo_comprobante AS facturacion_tipo_comprobante,
+               f.serie_comprobante_id AS facturacion_serie_comprobante_id,
+               f.empresa_key AS facturacion_empresa_key,
+               f.ruc_emisor AS facturacion_ruc_emisor
         FROM fg_credito n
         JOIN fg_facturacion f ON f.id = n.facturacion_id
         WHERE n.id = $1
@@ -868,6 +924,16 @@ exports.reconciliarNotaPendiente = async (notaId, dependencies = {}) => {
 
     const plantaKey = nota.facturacion_planta_key || nota.planta_key;
     const configuracion = await nubefactConfigService.resolverParaPlanta(plantaKey);
+    if (modoDemoCompartido()) {
+        await validarContextoDemoRelacionado(db, {
+            planta_key: plantaKey,
+            entorno_facturador: nota.facturacion_entorno_facturador,
+            tipo_comprobante: nota.facturacion_tipo_comprobante,
+            serie_comprobante_id: nota.facturacion_serie_comprobante_id,
+            empresa_key: nota.facturacion_empresa_key,
+            ruc_emisor: nota.facturacion_ruc_emisor
+        }, configuracion, nota);
+    }
     const payload = { tipoDeComprobante: 3, serie: nota.serie, numero: nota.numero };
     const username = nota.usuario_modificacion || nota.usuario_creacion;
     const operacionId = await registrarOperacion(db, {
@@ -1062,6 +1128,9 @@ exports.consultarFacturacion = async (certificadoId, userContext, dependencies =
     const facturacion = await validarAccesoFacturacion(db, certificadoId, userContext);
     if (!facturacion.serie || facturacion.numero === null) throw errorNegocio('COMPROBANTE_SIN_NUMERO', 409);
     const configuracion = await nubefactConfigService.resolverParaPlanta(facturacion.planta_key);
+    if (modoDemoCompartido()) {
+        await validarContextoDemoRelacionado(db, facturacion, configuracion);
+    }
     const payload = {
         tipoDeComprobante: facturacion.tipo_comprobante === 'FACTURA' ? 1 : 2,
         serie: facturacion.serie,
@@ -1198,6 +1267,15 @@ const generarAnulacionConAcceso = async (referenciaId, data, userContext, depend
             throw errorNegocio('DOCUMENTO_NO_ANULABLE', 409, { resolucion });
         }
         const configuracion = await nubefactConfigService.resolverParaPlanta(facturacion.planta_key, client);
+        if (modoDemoCompartido()) {
+            if (objetivo.tipo === 'DEBITO') throw errorNegocio('NUBEFACT_DEMO_DOCUMENTO_NO_AUTORIZADO', 503);
+            await validarContextoDemoRelacionado(
+                client,
+                facturacion,
+                configuracion,
+                objetivo.tipo === 'CREDITO' ? objetivo.row : null
+            );
+        }
         const codigoUnico = crearCodigoUnico(objetivo.row.id, `FGA${objetivo.prefijo}`);
         const insert = await client.query(`
             INSERT INTO fg_documento_anulacion
@@ -1317,6 +1395,15 @@ const consultarAnulacionConAcceso = async (referenciaId, anulacionId, userContex
             ? await obtenerObjetivoAnulacion(db, facturacion, 'CREDITO', anulacion.credito_id)
             : await obtenerObjetivoAnulacion(db, facturacion, 'DEBITO', anulacion.debito_id);
     const configuracion = await nubefactConfigService.resolverParaPlanta(facturacion.planta_key);
+    if (modoDemoCompartido()) {
+        if (objetivo.tipo === 'DEBITO') throw errorNegocio('NUBEFACT_DEMO_DOCUMENTO_NO_AUTORIZADO', 503);
+        await validarContextoDemoRelacionado(
+            db,
+            facturacion,
+            configuracion,
+            objetivo.tipo === 'CREDITO' ? objetivo.row : null
+        );
+    }
     const payload = { tipoDeComprobante: objetivo.tipoComprobante, serie: objetivo.row.serie, numero: objetivo.row.numero };
     const operacionId = await registrarOperacion(db, {
         referencia: { anulacion_id: anulacion.id }, operacion: 'CONSULTAR_ANULACION',

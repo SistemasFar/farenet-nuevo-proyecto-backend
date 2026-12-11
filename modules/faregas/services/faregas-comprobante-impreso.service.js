@@ -346,7 +346,8 @@ function validarSnapshotObligatorio(facturacion, payloadFiscal) {
 
 async function obtenerDatosComprobanteImpreso(facturacionId) {
     const qFact = await db.query(
-        `SELECT f.*,
+        `SELECT f.*, f.fecha_documento::text AS fecha_documento_iso,
+                f.fecha_vencimiento::text AS fecha_vencimiento_iso,
                 c.numero_certificado, c.estado AS certificado_estado,
                 c.formato_datos_snapshot,
                 s.tipo_flujo AS servicio_tipo_flujo,
@@ -364,6 +365,8 @@ async function obtenerDatosComprobanteImpreso(facturacionId) {
     );
     if (qFact.rowCount === 0) throw new Error(`FACTURACION_NO_ENCONTRADA: ${facturacionId}.`);
     const f = qFact.rows[0];
+    f.fecha_documento = f.fecha_documento_iso ?? f.fecha_documento;
+    f.fecha_vencimiento = f.fecha_vencimiento_iso ?? f.fecha_vencimiento;
 
     const qIntento = await db.query(
         `SELECT solicitud
@@ -450,13 +453,13 @@ async function obtenerDatosComprobanteImpreso(facturacionId) {
         `SELECT p.tipocontado_key, p.tarjeta_key, p.modalidad_tarjeta AS tipo_tarjeta,
                 p.importe,
                 p.digitotarjeta, p.nrooperaciontarjeta,
-                p.entidadfinanciera_key, p.fechdeposito, p.nrooperacionbanco,
+                COALESCE(p.entidad_bancaria_key_snapshot, p.entidadfinanciera_key) AS entidadfinanciera_key, p.fechdeposito, p.nrooperacionbanco,
                 t.nombre AS tarjeta_nombre,
-                ef.nombre AS entidad_nombre
+                COALESCE(p.entidad_bancaria_nombre_snapshot, ef.nombre) AS entidad_nombre
          FROM fg_orden_pago op
          JOIN fg_pago p ON p.orden_pago_id = op.id AND p.estado = 'CAN'
          LEFT JOIN tarjeta t ON t.key = p.tarjeta_key
-         LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key
+         LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key AND p.entidad_bancaria_nombre_snapshot IS NULL
          WHERE ($1::bigint IS NOT NULL AND op.certificado_id = $1)
             OR ($2::bigint IS NOT NULL AND op.operacion_id = $2)
          ORDER BY p.id ASC`,

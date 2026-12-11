@@ -532,7 +532,7 @@ exports.obtenerDetalleVenta = async (operacionId, user) => {
                    op.importe_total, op.importe_pagado, op.saldo_pendiente,
                    op.moneda_key, op.formapago_key,
                    p.id AS pago_id, p.estado AS pago_estado, p.importe,
-                   p.tipocontado_key, p.tarjeta_key, p.entidadfinanciera_key,
+                   p.tipocontado_key, p.tarjeta_key, COALESCE(p.entidad_bancaria_key_snapshot, p.entidadfinanciera_key) AS entidadfinanciera_key,
                    p.nrooperacionbanco, p.nrooperaciontarjeta,
                    p.fechdeposito
               FROM fg_orden_pago op

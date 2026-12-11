@@ -3,6 +3,43 @@ const bcrypt = require('bcryptjs');
 const accesoSedesService = require('./faregas-acceso-sedes.service');
 const faregasAuditoriaService = require('./faregas-auditoria.service');
 
+// La lista autoriza cuentas ordinarias y, de forma explícita, la excepción de gibarra.
+const PERFILES_PASSWORD_PROPIA_5 = new Set(['OPERADOR', 'CAJERO', 'CERTIFICADOR']);
+const TIPOS_PASSWORD_PROPIA_5 = new Set(['USER', ...PERFILES_PASSWORD_PROPIA_5]);
+const PERMISOS_PASSWORD_PROPIA_5 = [
+    'MENU_INICIO', 'MENU_DASHBOARD', 'DASHBOARD_SEDE', 'MENU_CHIPS',
+    'MENU_CHIPS_INVENTARIO', 'MENU_CHIPS_VENTAS', 'CHIPS_VER', 'CHIPS_VENDER',
+    'MENU_FACTURACION', 'MENU_FACTURACION_CLIENTES', 'MENU_FACTURACION_COMPROBANTES',
+    'MENU_FACTURACION_PREPARACION', 'FAREGAS_SOLICITUD_CREAR', 'FAREGAS_SOLICITUD_VER'
+];
+
+function passwordPropia5Autorizada(username) {
+    const nombres = (process.env.FAREGAS_PASSWORD_PROPIA_5_USUARIOS || '').split(',');
+    const usuario = String(username || '').trim().toLowerCase();
+    return /^[a-z0-9._-]+$/.test(usuario)
+        && nombres.some(nombre => nombre.trim().toLowerCase() === usuario);
+}
+
+async function permitePasswordPropia5(executor, usuario) {
+    if (!passwordPropia5Autorizada(usuario.username)) return false;
+    if (String(usuario.username).trim().toLowerCase() === 'gibarra') return true;
+    if (!PERFILES_PASSWORD_PROPIA_5.has(String(usuario.perfil_id || '').trim().toUpperCase()) ||
+        !TIPOS_PASSWORD_PROPIA_5.has(String(usuario.user_type || '').trim().toUpperCase())) return false;
+
+    const { rows: [control] } = await executor.query(`
+        SELECT NOT EXISTS (
+            SELECT 1 FROM public.fg_perfil_permiso pp
+            JOIN public.fg_permiso p ON p.clave = pp.permiso_clave AND p.activo = TRUE
+            WHERE pp.perfil_clave = $2 AND NOT (pp.permiso_clave = ANY($3::text[]))
+        ) AND NOT EXISTS (
+            SELECT 1 FROM public.fg_usuario_mfa
+            WHERE LOWER(username) = LOWER($1) AND
+                (activo OR secreto_cifrado IS NOT NULL OR secreto_iv IS NOT NULL OR secreto_tag IS NOT NULL)
+        ) AS password_propia_5
+    `, [usuario.username, usuario.perfil_id, PERMISOS_PASSWORD_PROPIA_5]);
+    return control?.password_propia_5 === true;
+}
+
 const normalizarTexto = (valor) => {
     return String(valor || '').trim();
 };
@@ -45,6 +82,10 @@ exports.validarFaregas = async (username, password) => {
     const isMatch = validarPassword(cleanPassword, user.contrasenha);
     
     if (isMatch) {
+        // Si la cuenta deja de ser elegible, la excepción tampoco permite iniciar sesión.
+        if (passwordPropia5Autorizada(user.username)
+            && !validarPoliticaPassword(cleanPassword, user.username, { esAdmin: true }).valido
+            && !await permitePasswordPropia5(db, user)) return { valido: false };
         return {
             valido: true,
             user: {
@@ -66,8 +107,8 @@ exports.getPlantasPorUsuario = async (username, perfilId) => {
     });
 };
 
-exports.validarAccesoPlanta = async (username, perfilId, plantaKey) => {
-    return accesoSedesService.obtenerAccesoPlanta(db, {
+exports.validarAccesoPlanta = async (username, perfilId, plantaKey, queryable = db) => {
+    return accesoSedesService.obtenerAccesoPlanta(queryable, {
         username,
         perfilId,
         plantaKey
@@ -227,12 +268,6 @@ exports.cambiarContrasenhaUsuario = async ({
     // 1. Verificar bloqueo por fuerza bruta
     verificarBloqueoIntentos(cleanUsername);
 
-    // 2. Validar política de seguridad de la nueva contraseña
-    const chequeoPolitica = validarPoliticaPassword(cleanNueva, cleanUsername);
-    if (!chequeoPolitica.valido) {
-        throw errorNegocio('POLITICA_PASSWORD_INVALIDA', 400, chequeoPolitica.mensaje);
-    }
-
     const client = executor || await db.connect();
     const esTransaccionPropia = !executor;
 
@@ -245,6 +280,7 @@ exports.cambiarContrasenhaUsuario = async ({
             FROM fg_usuario
             WHERE TRIM(username) = $1
             LIMIT 1
+            FOR UPDATE
         `, [cleanUsername]);
 
         if (userRes.rowCount === 0) {
@@ -275,6 +311,19 @@ exports.cambiarContrasenhaUsuario = async ({
             });
 
             throw errorNegocio('PASSWORD_ACTUAL_INCORRECTA', 400, 'La contraseña actual es incorrecta.');
+        }
+
+        const simple = await permitePasswordPropia5(client, user);
+        if (simple && Array.from(cleanNueva).length < 5) {
+            throw errorNegocio('POLITICA_PASSWORD_INVALIDA', 400, 'La nueva contraseña debe tener al menos 5 caracteres.');
+        }
+        const chequeoPolitica = validarPoliticaPassword(cleanNueva, cleanUsername,
+            simple ? { minLongitud: 5, exigirComplejidad: false } : { esAdmin: true });
+        if (!chequeoPolitica.valido) {
+            throw errorNegocio('POLITICA_PASSWORD_INVALIDA', 400, chequeoPolitica.mensaje);
+        }
+        if (Buffer.byteLength(cleanNueva, 'utf8') > 72) {
+            throw errorNegocio('POLITICA_PASSWORD_INVALIDA', 400, 'La nueva contraseña no puede superar 72 bytes.');
         }
 
         // 5. Confirmar que la nueva contraseña sea diferente de la anterior

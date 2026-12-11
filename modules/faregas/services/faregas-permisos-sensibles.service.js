@@ -330,6 +330,7 @@ exports.aplicarPermisosSensibles = async ({
     executor = db,
     perfilClave,
     permisosSensibles,
+    revocarSensibles,
     actor,
     actorAutorizado = null,
     contexto = {},
@@ -350,7 +351,7 @@ exports.aplicarPermisosSensibles = async ({
     const actuales = actualesResult.rows.map((row) => row.permiso_clave);
     const actualesSet = new Set(actuales);
 
-    if (solicitados === undefined) {
+    if (solicitados === undefined && !revocarSensibles?.length) {
         return {
             perfil,
             otorgados: [],
@@ -362,7 +363,7 @@ exports.aplicarPermisosSensibles = async ({
 
     // Las claves sensibles deben existir y estar activas. Si falta un permiso
     // en el catálogo, el editor recibe un 400 claro en lugar de un error de FK.
-    if (solicitados.length > 0) {
+    if (solicitados?.length > 0) {
         const disponibles = await executor.query(`
             SELECT clave
             FROM fg_permiso
@@ -381,7 +382,10 @@ exports.aplicarPermisosSensibles = async ({
         }
     }
 
-    const objetivo = new Set(solicitados);
+    const objetivo = revocarSensibles === undefined
+        ? new Set(solicitados)
+        : new Set([...actuales, ...(solicitados || [])]);
+    for (const clave of revocarSensibles || []) objetivo.delete(clave);
     const otorgados = [...objetivo].filter((clave) => !actualesSet.has(clave));
     const revocados = [...actualesSet].filter((clave) => !objetivo.has(clave));
 

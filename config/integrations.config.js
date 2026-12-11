@@ -5,7 +5,7 @@
 const getBooleanEnv = (key, defaultValue = false) => {
   const val = process.env[key];
   if (val === undefined || val === null) return defaultValue;
-  return val.toString().toLowerCase() === 'true';
+  return val.toString().trim().toLowerCase() === 'true';
 };
 
 const getIntegerEnv = (key, defaultValue) => {

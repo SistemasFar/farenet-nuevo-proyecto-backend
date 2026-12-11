@@ -10,6 +10,7 @@ const leerId = (value) => {
 };
 
 const motivos = {
+    BORRADOR_VENCIDO: 'Borrador vencido. No se permite emitir certificados ni comprobantes',
     IDENTIFICADOR_INVALIDO: 'El número de registro es inválido. Abre el registro desde el listado de FAREGAS.',
     CONTINGENCIA_NO_HABILITADA: 'La emisión excepcional está desactivada en este entorno. Consulta con Sistemas si corresponde habilitarla en DEMO.',
     OPERADOR_CONTINGENCIA_NO_AUTORIZADO: 'Tu usuario no está autorizado para emitir en contingencia. Solicita a un operador autorizado que revise el borrador.',

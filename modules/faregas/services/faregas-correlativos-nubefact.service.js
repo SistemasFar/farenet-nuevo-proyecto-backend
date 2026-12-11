@@ -1,4 +1,10 @@
 const db = require('../../../config/database');
+const {
+    protegerEmisionDemo,
+    modoDemoCompartido,
+    obtenerSedeDemo,
+    empresasDemoAutorizadas
+} = require('./faregas-nubefact-demo.policy');
 const integrationsConfig = require('../../../config/integrations.config');
 const { validarCorrelativoDisponible } = require('./faregas-nubefact-correlativo-guard.service');
 
@@ -66,16 +72,26 @@ const consultarSerie = async ({ plantaKey, tipoComprobante, environment, empresa
     const empresaEmisora = String(empresaKey || '').trim();
     if (!empresaEmisora) throw errorCorrelativo('EMPRESA_EMISORA_SERIE_REQUERIDA');
 
-    // DEMO pertenece a la cuenta emisora efectiva: todas las sedes que usan el
-    // mismo alias comparten una única fila y un único contador. PRODUCCION se
-    // mantiene deliberadamente acotada a la planta propietaria.
+    // DEMO pertenece a la cuenta emisora efectiva (índice único
+    // uq_fg_serie_nubefact_demo_emisor_tipo): todas las sedes del emisor
+    // comparten una única fila y un único contador atómico por tipo documental
+    // (FFF1/BBB1). PRODUCCION se mantiene acotada a la planta propietaria.
     const demo = entorno === 'DEMO';
+    if (demo && modoDemoCompartido()) {
+        const sedePlan = obtenerSedeDemo(plantaKey);
+        const empresaAutorizada = sedePlan
+            ? sedePlan.empresa === empresaEmisora
+            : empresasDemoAutorizadas().includes(empresaEmisora.toUpperCase());
+        if (!empresaAutorizada) {
+            throw errorCorrelativo('EMPRESA_EMISORA_SERIE_NO_AUTORIZADA');
+        }
+    }
     const valores = demo
         ? [tipo, entorno, empresaEmisora]
         : [plantaKey, tipo, entorno, empresaEmisora];
     const alcance = demo
         ? 'COALESCE(s.empresa_key, p.empresa_key) = $3'
-        : 's.planta_key = $1 AND COALESCE(s.empresa_key, p.empresa_key) = $4';
+        : 's.planta_key = $1 AND COALESCE(s.empresa_key, p.empresa_key) = $4 AND p.empresa_key = $4';
     let result;
     try {
         result = await executor.query(`
@@ -130,13 +146,32 @@ exports.obtenerSeriePrevista = async ({ plantaKey, tipoComprobante, environment,
     const entorno = normalizarEntorno(environment);
     const serie = await consultarSerie({ plantaKey, tipoComprobante, environment: entorno, empresaKey }, executor);
     validarSerieOperativa(serie, entorno);
+    if (entorno === 'DEMO' && modoDemoCompartido()) {
+        const sedePlan = obtenerSedeDemo(plantaKey);
+        if (sedePlan) {
+            const esperada = sedePlan.series[serie.tipoComprobante];
+            if (!esperada || String(serie.id) !== esperada) {
+                throw errorCorrelativo('SERIE_DEMO_NO_AUTORIZADA');
+            }
+        }
+    }
     return serie;
 };
 
 exports.reservarSiguiente = async ({ plantaKey, tipoComprobante, environment, empresaKey = null }, executor = db) => {
     const entorno = normalizarEntorno(environment);
+    await protegerEmisionDemo(executor, entorno);
     const serie = await consultarSerie({ plantaKey, tipoComprobante, environment: entorno, empresaKey, bloquear: true }, executor);
     validarSerieOperativa(serie, entorno);
+    if (entorno === 'DEMO' && modoDemoCompartido()) {
+        const sedePlan = obtenerSedeDemo(plantaKey);
+        if (sedePlan) {
+            const esperada = sedePlan.series[serie.tipoComprobante];
+            if (!esperada || String(serie.id) !== esperada) {
+                throw errorCorrelativo('SERIE_DEMO_NO_AUTORIZADA');
+            }
+        }
+    }
     const numero = serie.ultimoNumero + 1;
     if (!Number.isSafeInteger(numero) || numero <= 0) {
         throw errorCorrelativo('CORRELATIVO_COMPROBANTE_INVALIDO');
@@ -165,9 +200,11 @@ exports.reservarSiguienteDisponible = async ({
     empresaKey = null,
     provider,
     credentials,
+    serieEsperadaId = null,
     maxCandidatos = 5
 }, executor = db) => {
     const entorno = normalizarEntorno(environment);
+    await protegerEmisionDemo(executor, entorno);
     const tipo = validarTipo(tipoComprobante);
     if (!['FACTURA', 'BOLETA'].includes(tipo)) {
         throw errorCorrelativo('TIPO_COMPROBANTE_NO_SOPORTADO_PARA_BUSQUEDA_SEGURA');
@@ -181,6 +218,9 @@ exports.reservarSiguienteDisponible = async ({
         bloquear: true
     }, executor);
     validarSerieOperativa(serie, entorno);
+    if (serieEsperadaId !== null && String(serie.id) !== String(serieEsperadaId)) {
+        throw errorCorrelativo('SERIE_DEMO_NO_AUTORIZADA');
+    }
 
     for (let intento = 1; intento <= limite; intento += 1) {
         const numero = serie.ultimoNumero + intento;
