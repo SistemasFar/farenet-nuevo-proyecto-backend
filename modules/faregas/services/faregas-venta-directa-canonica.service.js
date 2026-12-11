@@ -13,6 +13,7 @@ const {
 } = require('./faregas-chips-fiscal.rules');
 const inventarioCantidadService = require('./faregas-inventario-cantidad.service');
 const { validarCuentaFaregas } = require('./faregas-cuenta-bancaria.service');
+const { registrarConfirmacion, errorCaja } = require('./faregas-caja.service');
 const { evaluarDetraccion } = require('./faregas-detracciones.service');
 const { validarTelefonoVentaChips } = require('./faregas-telefono-venta-chips.rules');
 
@@ -183,6 +184,7 @@ const crearVentaDirecta = async (payload, userContext) => {
     }
 
     const pagos = normalizarPagos(payload.pagosAgregados || []);
+    if (pagos.length && payload.recepcionConfirmada !== true) throw errorCaja('COBRO_REQUIERE_CONFIRMACION');
     if (condicionPago === 'CREDITO' && pagos.length) throw new Error('CREDITO_NO_ADMITE_PAGOS');
     const client = await db.connect();
 
@@ -393,7 +395,7 @@ const crearVentaDirecta = async (payload, userContext) => {
         for (const pago of pagos) {
             const calculoPago = calcularBaseIgv(pago.importe);
             const cuenta = cuentasPorPago.get(pago);
-            await client.query(`
+            const insertado = await client.query(`
                 INSERT INTO fg_pago (
                     baseimponible, digitotarjeta, estado, fechacreacion, fechdeposito,
                     igv, importe, nrooperacionbanco, nrooperaciontarjeta,
@@ -401,6 +403,7 @@ const crearVentaDirecta = async (payload, userContext) => {
                     entidad_bancaria_key_snapshot, moneda_key, tarjeta_key, tipocontado_key,
                     entidad_bancaria_nombre_snapshot
                 ) VALUES ($1, $2, 'CAN', CURRENT_TIMESTAMP, $3, $4, $5, $6, $7, FALSE, $8, $9, $10, 'sol', $11, $12, $13)
+                RETURNING id
             `, [
                 calculoPago.base,
                 pago.tipo === 'tarjeta' ? pago.digitosTarjeta || null : null,
@@ -416,6 +419,8 @@ const crearVentaDirecta = async (payload, userContext) => {
                 pago.tipo,
                 cuenta?.entidad_nombre ?? null
             ]);
+            await registrarConfirmacion(client, insertado.rows[0].id, plantaKey,
+                pago.importe, userContext.username, 'VENTA_DIRECTA', pago.tipo === 'banco' ? pago.fechaDeposito : null);
         }
 
         if (tieneChips) {

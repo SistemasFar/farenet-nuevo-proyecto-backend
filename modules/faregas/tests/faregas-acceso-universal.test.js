@@ -5,6 +5,7 @@ const row=()=>({certificado_id:10,certificado_estado:'EMITIDO',numero_certificad
 const result=(rows=[])=>({rows,rowCount:rows.length});
 const fake={query:async(sql,args=[])=>{sql=typeof sql==='string'?sql:sql.text;queries.push({sql,args});
  if(/^(BEGIN|COMMIT|ROLLBACK)/.test(sql))return result();
+ if(sql.includes('LEFT JOIN fg_usuario_sesion'))return result([{username:'test',perfil_id:perfil,estado:activo,isactive:true,session_planta_key:'98',access_expires_utc:new Date(Date.now()+60000)}]);
  if(/FROM (?:public\.)?fg_usuario\b/.test(sql))return result([{username:'test',perfil_id:perfil,estado:activo}]);
  if(/SELECT TRUE AS acceso_global/.test(sql))return result();
  if(/FROM (?:public\.)?fg_perfil_permiso/.test(sql)){let filas=[...permisos,...(global?['DASHBOARD_GLOBAL']:[])].map(permiso_clave=>({permiso_clave}));const requerido=sql.match(/permiso_clave\s*=\s*'([^']+)'/i)?.[1];if(requerido)filas=filas.filter(f=>f.permiso_clave===requerido);return result(filas);}
@@ -23,7 +24,7 @@ stub('../services/faregas-certificados.service',{obtenerSnapshotCompletoCertific
 const {resolverPlantasAutorizadas}=require('../services/faregas-dashboard-acceso.service');
 const {crearServicio}=require('../services/faregas-solicitudes-operacion.service')._private;
 let workerCalls=0;const solicitudes=crearServicio(fake,{notasCreditoWorker:new Proxy({}, {get:()=>()=>{workerCalls++;throw Error('NO DOCUMENTOS FISCALES');}})});
-const req=(query={})=>({user:{username:'test',perfil_id:'ANTIGUO',faregas_flow:'authenticated',planta_key:'98'},query});
+const req=(query={})=>({user:{username:'test',perfil_id:'ANTIGUO',faregas_flow:'authenticated',planta_key:'98',session_jti:'sesion-qa'},query});
 const reset=()=>{perfil='OPERADOR';activo=true;global=false;permisos=[];sedes=['98'];queries=[];workerCalls=0;};
 test('lectura básica y solicitud pendiente universales, sin aprobación ni emisión',async t=>{
  for(const nombre of ['OPERADOR','CONTADOR','SISTEMAS'])await t.test(nombre,async()=>{reset();perfil=nombre;permisos=['MENU_DASHBOARD'];
@@ -55,7 +56,7 @@ stub('../services/faregas-reporte-financiero.service',{obtenerReporteFinanciero:
 }});
 const express=require('express');const jwt=require('jsonwebtoken');
 test('API Dashboard: 200 por perfil, 401 sin sesión, 403 inactivo/ajeno/exportación',async()=>{reset();const app=express();app.use('/dashboard',require('../routes/faregas-dashboard.routes'));const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
- try {const base=`http://127.0.0.1:${server.address().port}/dashboard`;const token=jwt.sign(req().user,process.env.JWT_SECRET_FAREGAS);const get=(path,auth=true)=>fetch(base+path,{headers:auth?{Authorization:`Bearer ${token}`}:{}});
+ try {const base=`http://127.0.0.1:${server.address().port}/dashboard`;const token=jwt.sign(req().user,process.env.JWT_SECRET_FAREGAS,{expiresIn:'1h'});const get=(path,auth=true)=>fetch(base+path,{headers:auth?{Authorization:`Bearer ${token}`}:{}});
  assert.equal((await get('/resumen')).status,403);
  for(const nombre of ['CONTADOR','OPERADOR','SISTEMAS']){perfil=nombre;permisos=['MENU_DASHBOARD'];const res=await get('/resumen');assert.equal(res.status,200);assert.deepEqual(filtros.plantasFiltro,['98']);}
  assert.equal((await get('/resumen',false)).status,401);activo=false;assert.equal((await get('/resumen')).status,403);activo=true;
@@ -88,7 +89,7 @@ test('API certificados usa el perfil vigente de PostgreSQL cuando el JWT está d
  const app=express();app.use('/certificados',require('../routes/faregas-certificados.routes'));
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  try{
-  const staleToken=jwt.sign({...req().user,perfil_id:'OPERADOR'},process.env.JWT_SECRET_FAREGAS);
+  const staleToken=jwt.sign({...req().user,perfil_id:'OPERADOR'},process.env.JWT_SECRET_FAREGAS,{expiresIn:'1h'});
   const response=await fetch(`http://127.0.0.1:${server.address().port}/certificados/tipos`,{headers:{Authorization:`Bearer ${staleToken}`}});
   const responseText=await response.text();
   assert.equal(response.status,200,responseText);assert.deepEqual(JSON.parse(responseText),{perfilId:'CONTADOR'});
@@ -126,7 +127,7 @@ test('API HTTP de chips permite las operaciones ordinarias del submódulo y cons
  const app=express();app.use(express.json());app.use('/chips',require('../routes/faregas-chips.routes'));
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  try{
-  const token=jwt.sign(req().user,process.env.JWT_SECRET_FAREGAS);
+  const token=jwt.sign(req().user,process.env.JWT_SECRET_FAREGAS,{expiresIn:'1h'});
   const base=`http://127.0.0.1:${server.address().port}/chips`;
   const get=path=>fetch(base+path,{headers:{Authorization:`Bearer ${token}`}});
   const post=path=>fetch(base+path,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:'{}'});
@@ -152,7 +153,7 @@ test('catálogos frontend/backend reconocen las mismas claves obsoletas',()=>{
 test('API solicitudes: perfiles activos crean pendiente; sin sesión/inactivo/sede ajena quedan bloqueados',async()=>{
  reset();const audit=[];stub('../services/faregas-auditoria.service',{contextoRequest:(_req,data)=>data,registrarEvento:async data=>audit.push(data)});
  const app=express();app.use(express.json());app.use('/solicitudes',require('../routes/faregas-solicitudes-operacion.routes'));const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
- try{const token=jwt.sign(req().user,process.env.JWT_SECRET_FAREGAS);const base=`http://127.0.0.1:${server.address().port}/solicitudes`;
+ try{const token=jwt.sign(req().user,process.env.JWT_SECRET_FAREGAS,{expiresIn:'1h'});const base=`http://127.0.0.1:${server.address().port}/solicitudes`;
  const post=(auth=true)=>fetch(base,{method:'POST',headers:{'Content-Type':'application/json',...(auth?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify({certificadoId:10,tipoOperacion:'EMITIR_NOTA_CREDITO',motivo:'Sustento de prueba',datosPropuestos:{motivoCodigo:'01'},idempotenciaClave:require('node:crypto').randomUUID()})});
  for(const nombre of ['OPERADOR','CONTADOR','SISTEMAS']){perfil=nombre;const response=await post();assert.equal(response.status,201);assert.equal((await response.json()).data.estado,'PENDIENTE_APROBACION');}
  assert.equal(audit.length,3);assert.ok(audit.every(x=>x.evento==='SOLICITUD_CREADA'));assert.equal(workerCalls,0);

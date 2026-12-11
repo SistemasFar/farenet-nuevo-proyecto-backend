@@ -1,4 +1,5 @@
 const db = require('../../../config/database');
+const { obtenerResumenCaja } = require('./faregas-caja-resumen.service');
 const usuarioPerfilRepository = require('./faregas-usuario-perfil.repository');
 const { esDocumentoBaseOperable } = require('./faregas-documento-tributario-policy');
 const { validarRangoFechasDashboard } = require('./faregas-dashboard-fechas.service');
@@ -218,7 +219,7 @@ async function obtenerResumenDashboard({ plantasAutorizadas, plantasFiltro, desd
         kpisDuplicadosActual,
         kpisDuplicadosAnterior,
         serieDuplicados,
-        distribucionDuplicados
+        distribucionDuplicados, caja, cajaAnterior
     ] = await Promise.all([
         consultarKpisPeriodo(plantas, inicioActual, finActual, tipoCertificado),
         consultarKpisPeriodo(plantas, inicioAnterior, finAnterior, tipoCertificado),
@@ -235,7 +236,9 @@ async function obtenerResumenDashboard({ plantasAutorizadas, plantasFiltro, desd
         consultarKpisDuplicadosPeriodo(plantas, inicioActual, finActual, tipoDuplicadoAplicado),
         consultarKpisDuplicadosPeriodo(plantas, inicioAnterior, finAnterior, tipoDuplicadoAplicado),
         consultarSerieDuplicados(plantas, inicioActual, finActual, tipoDuplicadoAplicado),
-        consultarDistribucionDuplicados(plantas, inicioActual, finActual, tipoDuplicadoAplicado)
+        consultarDistribucionDuplicados(plantas, inicioActual, finActual, tipoDuplicadoAplicado),
+        obtenerResumenCaja(plantas, inicioActual, finActual),
+        obtenerResumenCaja(plantas, inicioAnterior, finAnterior)
     ]);
 
     return {
@@ -248,6 +251,7 @@ async function obtenerResumenDashboard({ plantasAutorizadas, plantasFiltro, desd
             finAnterior
         },
         plantasConsultadas: plantas,
+        caja,
         kpis: {
             ventaOperativaGenerada: {
                 actual: kpisActual.ventaOperativaGenerada,
@@ -259,7 +263,7 @@ async function obtenerResumenDashboard({ plantasAutorizadas, plantasFiltro, desd
                 actual: kpisActual.ventaPagada,
                 anterior: kpisAnterior.ventaPagada,
                 ...calcularVariacion(kpisActual.ventaPagada, kpisAnterior.ventaPagada),
-                tooltip: 'Suma de operaciones comerciales en estado PAGADO y FACTURADO.'
+                tooltip: 'Valor comercial de operaciones pagadas o facturadas. El dinero confirmado se contabiliza en Cobros brutos.'
             },
             ventaBruta: {
                 actual: productoId && kpisProdActual ? kpisProdActual.ventaBruta : kpisActual.ventaBruta,
@@ -273,21 +277,21 @@ async function obtenerResumenDashboard({ plantasAutorizadas, plantasFiltro, desd
                     : 'Importe final de operaciones más el monto de descuentos APLICADOS vinculados.'
             },
             ventaNeta: {
-                actual: productoId && kpisProdActual ? kpisProdActual.ventaNeta : kpisActual.ventaNeta,
-                anterior: productoId && kpisProdAnterior ? kpisProdAnterior.ventaNeta : kpisAnterior.ventaNeta,
+                actual: productoId && kpisProdActual ? kpisProdActual.ventaNeta : caja.ventasNetas,
+                anterior: productoId && kpisProdAnterior ? kpisProdAnterior.ventaNeta : cajaAnterior.ventasNetas,
                 ...calcularVariacion(
-                    productoId && kpisProdActual ? kpisProdActual.ventaNeta : kpisActual.ventaNeta,
-                    productoId && kpisProdAnterior ? kpisProdAnterior.ventaNeta : kpisAnterior.ventaNeta
+                    productoId && kpisProdActual ? kpisProdActual.ventaNeta : caja.ventasNetas,
+                    productoId && kpisProdAnterior ? kpisProdAnterior.ventaNeta : cajaAnterior.ventasNetas
                 ),
                 tooltip: productoId
                     ? 'Venta neta atribuible exclusivamente al producto seleccionado (venta operativa − notas de crédito + notas de débito proporcionales).'
-                    : 'Venta de operaciones menos notas de crédito aceptadas más notas de débito aceptadas.'
+                    : 'Comprobantes aceptados menos notas de crédito y bajas fiscales aplicables en el período.'
             },
             totalCobrado: {
-                actual: kpisActual.totalCobrado,
-                anterior: kpisAnterior.totalCobrado,
-                ...calcularVariacion(kpisActual.totalCobrado, kpisAnterior.totalCobrado),
-                tooltip: 'Suma de pagos registrados en fg_pago con estado CAN (cancelado/efectivo).'
+                actual: caja.cobrosBrutos,
+                anterior: cajaAnterior.cobrosBrutos,
+                ...calcularVariacion(caja.cobrosBrutos, cajaAnterior.cobrosBrutos),
+                tooltip: 'Dinero recibido con confirmación registrada en el período.'
             },
             saldoPendiente: {
                 actual: kpisActual.saldoPendiente,
@@ -709,13 +713,13 @@ async function consultarKpisDuplicadosPeriodo(plantas, inicio, fin, tipoDuplicad
               AND oc.fecha_creacion < $3::timestamptz
         ),
         cobros AS (
-            SELECT COALESCE(SUM(p.importe), 0) AS total
+            SELECT COALESCE(SUM(p.importe_confirmado), 0) AS total
             FROM duplicados_base db
             JOIN fg_orden_pago op ON op.operacion_id = db.operacion_id
-            JOIN fg_pago p ON p.orden_pago_id = op.id
-            WHERE p.estado = 'CAN'
-              AND p.fechacreacion >= $2::timestamptz
-              AND p.fechacreacion < $3::timestamptz
+            JOIN fg_pago_caja p ON p.orden_pago_id = op.id
+            WHERE p.planta_caja_key = ANY($1::varchar[])
+              AND p.fecha_efectiva >= $2::timestamptz
+              AND p.fecha_efectiva < $3::timestamptz
         ),
         saldos AS (
             SELECT COALESCE(SUM(op.saldo_pendiente), 0) AS total
@@ -871,15 +875,15 @@ async function consultarKpisPeriodo(plantas, inicio, fin, tipoCertificado) {
         ),
         pagos_reales AS (
             SELECT 
-                COALESCE(SUM(p.importe), 0) AS total_cobrado
-            FROM fg_pago p
+                COALESCE(SUM(p.importe_confirmado), 0) AS total_cobrado
+            FROM fg_pago_caja p
             JOIN fg_orden_pago op ON op.id = p.orden_pago_id
             WHERE (
                 EXISTS (SELECT 1 FROM fg_operacion_comercial oc WHERE oc.id = op.operacion_id AND oc.planta_key = ANY($1::varchar[]))
                 OR EXISTS (SELECT 1 FROM fg_certificado c WHERE c.id = op.certificado_id AND c.planta_key = ANY($1::varchar[]))
             )
-            AND p.estado = 'CAN'
-            AND p.fechacreacion >= $2::timestamptz AND p.fechacreacion < $3::timestamptz
+            AND p.planta_caja_key = ANY($1::varchar[])
+            AND p.fecha_efectiva >= $2::timestamptz AND p.fecha_efectiva < $3::timestamptz
         ),
         saldos AS (
             SELECT 
@@ -1163,16 +1167,12 @@ async function consultarDistribucionPagos(plantas, inicio, fin) {
     const query = `
         SELECT 
             p.tipocontado_key AS medio,
-            COALESCE(SUM(p.importe), 0) AS total,
+            COALESCE(SUM(p.importe_confirmado), 0) AS total,
             COUNT(p.id) AS cantidad
-        FROM fg_pago p
+        FROM fg_pago_caja p
         JOIN fg_orden_pago op ON op.id = p.orden_pago_id
-        WHERE (
-            EXISTS (SELECT 1 FROM fg_operacion_comercial oc WHERE oc.id = op.operacion_id AND oc.planta_key = ANY($1::varchar[]))
-            OR EXISTS (SELECT 1 FROM fg_certificado c WHERE c.id = op.certificado_id AND c.planta_key = ANY($1::varchar[]))
-        )
-        AND p.estado = 'CAN'
-        AND p.fechacreacion >= $2::timestamptz AND p.fechacreacion < $3::timestamptz
+        WHERE p.planta_caja_key = ANY($1::varchar[])
+        AND p.fecha_efectiva >= $2::timestamptz AND p.fecha_efectiva < $3::timestamptz
         GROUP BY p.tipocontado_key
         ORDER BY total DESC
     `;
@@ -1309,7 +1309,7 @@ async function obtenerDetalleSedes({ plantasAutorizadas, desde, hasta, tipoCerti
         LEFT JOIN (
             SELECT 
                 COALESCE(c.planta_key, oc.planta_key) AS planta_key,
-                SUM(pg.importe * CASE
+                SUM(pg.importe_confirmado * CASE
                     WHEN $5::bigint IS NOT NULL AND COALESCE(oc.importe_total, 0) > 0 THEN
                         COALESCE((
                             SELECT SUM(od.importe_total)
@@ -1320,12 +1320,12 @@ async function obtenerDetalleSedes({ plantasAutorizadas, desde, hasta, tipoCerti
                         ), 0) / oc.importe_total
                     ELSE 1
                 END) AS total_cobrado
-            FROM fg_pago pg
+            FROM fg_pago_caja pg
             JOIN fg_orden_pago op ON op.id = pg.orden_pago_id
             LEFT JOIN fg_certificado c ON c.id = op.certificado_id
             LEFT JOIN fg_operacion_comercial oc ON oc.id = op.operacion_id
-            WHERE pg.estado = 'CAN'
-              AND pg.fechacreacion >= $2::timestamptz AND pg.fechacreacion < $3::timestamptz
+            WHERE pg.planta_caja_key = ANY($1::varchar[])
+              AND pg.fecha_efectiva >= $2::timestamptz AND pg.fecha_efectiva < $3::timestamptz
               AND (
                   ($5::bigint IS NULL AND $4::varchar IS NULL)
                   OR ($5::bigint IS NOT NULL AND EXISTS (
@@ -1415,13 +1415,13 @@ async function obtenerDetalleSedes({ plantasAutorizadas, desde, hasta, tipoCerti
             GROUP BY d.planta_key
         ) ventas_duplicados ON ventas_duplicados.planta_key = p.key
         LEFT JOIN (
-            SELECT d.planta_key, COALESCE(SUM(pg.importe), 0) AS total
+            SELECT d.planta_key, COALESCE(SUM(pg.importe_confirmado), 0) AS total
             FROM fg_certificado_duplicado d
             JOIN fg_orden_pago op ON op.operacion_id = d.operacion_id
-            JOIN fg_pago pg ON pg.orden_pago_id = op.id
-            WHERE pg.estado = 'CAN'
-              AND pg.fechacreacion >= $2::timestamptz
-              AND pg.fechacreacion < $3::timestamptz
+            JOIN fg_pago_caja pg ON pg.orden_pago_id = op.id
+            WHERE pg.planta_caja_key = ANY($1::varchar[])
+              AND pg.fecha_efectiva >= $2::timestamptz
+              AND pg.fecha_efectiva < $3::timestamptz
               AND ($6::varchar IS NULL OR ${sqlCategoriaDuplicado('d')} = $6::varchar)
             GROUP BY d.planta_key
         ) cobros_duplicados ON cobros_duplicados.planta_key = p.key
@@ -1889,16 +1889,12 @@ async function obtenerDetallePagos({ plantasAutorizadas, plantasFiltro, desde, h
 
     const countQuery = `
         SELECT COUNT(p.id) AS total
-        FROM fg_pago p
+        FROM fg_pago_caja p
         JOIN fg_orden_pago op ON op.id = p.orden_pago_id
         LEFT JOIN fg_certificado c ON c.id = op.certificado_id
         LEFT JOIN fg_operacion_comercial oc ON oc.id = op.operacion_id
-        WHERE (
-            (oc.planta_key IS NOT NULL AND oc.planta_key = ANY($1::varchar[]))
-            OR (c.planta_key IS NOT NULL AND c.planta_key = ANY($1::varchar[]))
-        )
-        AND p.estado = 'CAN'
-        AND p.fechacreacion >= $2::timestamptz AND p.fechacreacion < $3::timestamptz
+        WHERE p.planta_caja_key = ANY($1::varchar[])
+        AND p.fecha_efectiva >= $2::timestamptz AND p.fecha_efectiva < $3::timestamptz
         ${whereExtra}
     `;
     const countRes = await db.query(countQuery, params);
@@ -1908,27 +1904,23 @@ async function obtenerDetallePagos({ plantasAutorizadas, plantasFiltro, desde, h
         SELECT 
             p.id,
             p.orden_pago_id,
-            p.importe,
+            p.importe_confirmado AS importe,
             p.tipocontado_key,
             p.tarjeta_key,
             COALESCE(p.entidad_bancaria_key_snapshot, p.entidadfinanciera_key) AS entidadfinanciera_key,
-            p.nrooperacionbanco AS nro_operacion,
-            p.fechacreacion,
-            p.estado,
-            op.usuariocreacion_username AS registrado_por,
-            COALESCE(c.planta_key, oc.planta_key) AS planta_key,
+            COALESCE(p.nrooperacionbanco,p.nrooperaciontarjeta) AS nro_operacion,
+            p.fecha_efectiva AS fechacreacion,
+            p.estado, c.estado AS estado_certificado,
+            p.confirmado_por AS registrado_por,
+            p.planta_caja_key AS planta_key,
             pl.nombre AS planta_nombre
-        FROM fg_pago p
+        FROM fg_pago_caja p
         JOIN fg_orden_pago op ON op.id = p.orden_pago_id
         LEFT JOIN fg_certificado c ON c.id = op.certificado_id
         LEFT JOIN fg_operacion_comercial oc ON oc.id = op.operacion_id
-        LEFT JOIN fg_planta pl ON pl.key = COALESCE(c.planta_key, oc.planta_key)
-        WHERE (
-            (oc.planta_key IS NOT NULL AND oc.planta_key = ANY($1::varchar[]))
-            OR (c.planta_key IS NOT NULL AND c.planta_key = ANY($1::varchar[]))
-        )
-        AND p.estado = 'CAN'
-        AND p.fechacreacion >= $2::timestamptz AND p.fechacreacion < $3::timestamptz
+        LEFT JOIN fg_planta pl ON pl.key = p.planta_caja_key
+        WHERE p.planta_caja_key = ANY($1::varchar[])
+        AND p.fecha_efectiva >= $2::timestamptz AND p.fecha_efectiva < $3::timestamptz
         ${whereExtra}
         ORDER BY p.id DESC
         LIMIT $${params.length + 1} OFFSET $${params.length + 2}
@@ -1947,6 +1939,7 @@ async function obtenerDetallePagos({ plantasAutorizadas, plantasFiltro, desde, h
             nroOperacion: r.nro_operacion,
             fechaCreacion: r.fechacreacion,
             estado: r.estado,
+            estadoCertificado: r.estado_certificado,
             registradoPor: r.registrado_por || 'Sistema',
             plantaKey: r.planta_key,
             plantaNombre: r.planta_nombre || r.planta_key

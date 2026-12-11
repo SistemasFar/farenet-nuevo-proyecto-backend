@@ -58,6 +58,9 @@ const ejecutarMiddlewaresRuta = async (router, method, routePath, { token, perfi
 
     const originalQuery = db.query;
     db.query = async (sql, params) => {
+        if (sql.includes('LEFT JOIN fg_usuario_sesion')) {
+            return resultado([{ username: params[0], perfil_id: perfilDb, estado: true, isactive: true, revoked_at_utc: null, session_planta_key: '98', access_expires_utc: new Date(Date.now() + 60000) }]);
+        }
         if (/FROM (?:public\.)?fg_usuario/i.test(sql)) {
             return resultado([{ username: params[0], perfil_id: perfilDb, estado: true }]);
         }
@@ -100,7 +103,7 @@ const ejecutarMiddlewaresRuta = async (router, method, routePath, { token, perfi
 };
 
 const firmarToken = (username, perfilId, permisosToken = []) => jwt.sign(
-    { username, perfil_id: perfilId, planta_key: '98', permisos: permisosToken, faregas_flow: 'authenticated' },
+    { username, perfil_id: perfilId, planta_key: '98', session_jti: 'sesion-qa', permisos: permisosToken, faregas_flow: 'authenticated' },
     process.env.JWT_SECRET_FAREGAS,
     { expiresIn: '1h' }
 );

@@ -574,6 +574,7 @@ test('FAREGAS — Suite Completa de Cambio de Contraseña y Seguridad', async (s
                 username: 'operador1',
                 perfil_id: 'OPERADOR',
                 session_jti: 'session-revocada-999',
+                planta_key: '98',
                 faregas_flow: 'authenticated'
             },
             JWT_SECRET_TEST,
@@ -585,12 +586,8 @@ test('FAREGAS — Suite Completa de Cambio de Contraseña y Seguridad', async (s
 
         // Mock temporal del pool de db para esta prueba
         realDb.query = async (sql, params) => {
-            if (sql.includes('FROM fg_usuario WHERE')) {
-                return { rowCount: 1, rows: [{ estado: true, perfil_id: 'OPERADOR' }] };
-            }
-            if (sql.includes('FROM fg_usuario_sesion WHERE')) {
-                // Simula sesión encontrada pero ya inactiva / revocada
-                return { rowCount: 1, rows: [{ isactive: false }] };
+            if (sql.includes('LEFT JOIN fg_usuario_sesion')) {
+                return { rowCount: 1, rows: [{ username: params[0], estado: true, perfil_id: 'OPERADOR', isactive: false }] };
             }
             return { rowCount: 0, rows: [] };
         };

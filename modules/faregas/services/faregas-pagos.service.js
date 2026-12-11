@@ -1,4 +1,6 @@
 const { resolverClasificacion } = require('./faregas-spot-clasificacion.service');
+const { createHash } = require('node:crypto');
+const { registrarConfirmacion, errorCaja } = require('./faregas-caja.service');
 const db = require('../../../config/database');
 const faregasAuthService = require('./faregas-auth.service');
 const tarifasService = require('./faregas-tarifas.service');
@@ -31,7 +33,8 @@ const obtenerCertificado = async (queryable, certificadoId, userContext, bloquea
     const acceso = await faregasAuthService.validarAccesoPlanta(
         userContext.username,
         userContext.perfil_id,
-        certificado.planta_key
+        certificado.planta_key,
+        queryable
     );
     if (!acceso) throw new Error('PLANTA_NO_AUTORIZADA');
     return certificado;
@@ -274,7 +277,7 @@ const construirParametrosCondicionFacturacion = (facturacionId, periodoCredito, 
     username
 ];
 
-const insertarPagosNuevosSinAlterarExistentes = async (client, ordenId, pagos, digitosHistoricos) => {
+const insertarPagosNuevosSinAlterarExistentes = async (client, ordenId, pagos, digitosHistoricos, confirmacion = null) => {
     const existentesResult = await client.query(
         `SELECT id, importe, estado, tipocontado_key, tarjeta_key, modalidad_tarjeta,
                 nrooperacionbanco, nrooperaciontarjeta,
@@ -291,7 +294,8 @@ const insertarPagosNuevosSinAlterarExistentes = async (client, ordenId, pagos, d
     const efectivoSolicitado = pagos
         .filter((pago) => String(pago.tipo || '').toLowerCase() === 'efectivo')
         .reduce((total, pago) => total + Number(pago.importe || 0), 0);
-    if (efectivosPersistidos > 0 && Math.abs(redondear(efectivosPersistidos) - redondear(efectivoSolicitado)) > 0.009) {
+    if (efectivosPersistidos > 0 && (redondear(efectivoSolicitado - efectivosPersistidos) < 0
+        || (!confirmacion && Math.abs(redondear(efectivosPersistidos) - redondear(efectivoSolicitado)) > 0.009))) {
         throw new Error('PAGOS_EXISTENTES_NO_MODIFICABLES');
     }
     const solicitadosPorFirma = new Map();
@@ -321,9 +325,8 @@ const insertarPagosNuevosSinAlterarExistentes = async (client, ordenId, pagos, d
 
     // El efectivo se agrupa por importe y no entra en las firmas de tarjeta/banco.
     // Persistirlo sólo si aún no existe: el reintento conserva la fila original.
-    const efectivoNuevo = efectivosPersistidos === 0
-        ? pagos.filter((pago) => pago.tipo === 'efectivo')
-        : [];
+    const adicionalEfectivo = redondear(efectivoSolicitado - efectivosPersistidos);
+    const efectivoNuevo = adicionalEfectivo > 0 ? [{ tipo: 'efectivo', importe: adicionalEfectivo }] : [];
     const nuevos = [...efectivoNuevo, ...[...porFirmaSolicitada.values()].flat()];
     for (const pago of nuevos) {
         const cuenta = pago.tipo === 'banco'
@@ -331,7 +334,7 @@ const insertarPagosNuevosSinAlterarExistentes = async (client, ordenId, pagos, d
             : null;
         const base = redondear(pago.importe / 1.18);
         const igv = redondear(pago.importe - base);
-        await client.query(`
+        const insertado = await client.query(`
             INSERT INTO fg_pago (
                 baseimponible, digitotarjeta, estado, fechacreacion, fechdeposito,
                 igv, importe, nrooperacionbanco, nrooperaciontarjeta, sendedtooffisis,
@@ -340,7 +343,7 @@ const insertarPagosNuevosSinAlterarExistentes = async (client, ordenId, pagos, d
             ) VALUES (
                 $1, $2, 'CAN', CURRENT_TIMESTAMP, $3, $4, $5, $6, $7, false,
                 $8, $9, $10, 'sol', $11, $12, $13, $14
-            )
+            ) RETURNING id
         `, [
             base,
             pago.tipo === 'tarjeta' ? tomarDigitosHistoricos(digitosHistoricos, pago) : null,
@@ -357,6 +360,10 @@ const insertarPagosNuevosSinAlterarExistentes = async (client, ordenId, pagos, d
             pago.tipo === 'tarjeta' ? pago.modalidadTarjeta : null,
             cuenta?.entidad_nombre ?? null
         ]);
+        if (confirmacion) {
+            await registrarConfirmacion(client, insertado.rows[0].id, confirmacion.plantaKey,
+                pago.importe, confirmacion.username, confirmacion.origen, pago.tipo === 'banco' ? pago.fechaDeposito : null);
+        }
     }
 };
 
@@ -385,6 +392,7 @@ exports.guardarPagosOperacion = async (operacionId, data, userContext, transacci
         if (Math.abs(Number(operacion.importe_total) - importeSolicitado) > 0.009) throw new Error('IMPORTE_NO_COINCIDE');
 
         const pagos = normalizarPagos(data.pagos);
+        if (pagos.length && data.recepcionConfirmada !== true) throw errorCaja('COBRO_REQUIERE_CONFIRMACION');
         const periodoCredito = normalizarPeriodoCredito(data);
         validarCreditoSinPagos(periodoCredito, pagos);
         for (const pago of pagos) await validarReferenciaPago(client, pago);
@@ -428,7 +436,9 @@ exports.guardarPagosOperacion = async (operacionId, data, userContext, transacci
         if (totalPagado - Number(orden.importe_total) > 0.009) throw new Error('PAGO_EXCEDE_TOTAL');
 
         const digitosHistoricos = await obtenerDigitosHistoricos(client, orden.id);
-        await insertarPagosNuevosSinAlterarExistentes(client, orden.id, pagos, digitosHistoricos);
+        await insertarPagosNuevosSinAlterarExistentes(client, orden.id, pagos, digitosHistoricos, {
+            plantaKey: operacion.planta_key, username: userContext.username, origen: 'OPERACION'
+        });
 
         const saldo = redondear(Number(orden.importe_total) - totalPagado);
         const estado = saldo === 0 ? 'PAGADO' : 'PENDIENTE';
@@ -483,18 +493,87 @@ const obtenerResumenComercial = async (queryable, certificado) => {
     };
 };
 
-exports.guardarPagos = async (certificadoId, data, userContext) => {
+const serializarPreparacion = pagos => normalizarPagos(pagos).map(pago => ({
+    tipo: pago.tipo,
+    importe: pago.importe,
+    tarjetaKey: String(pago.tarjetaKey || '').slice(0, 20),
+    modalidadTarjeta: pago.modalidadTarjeta || null,
+    nroOperacion: String(pago.nroOperacion || '').slice(0, 75),
+    cuentaCorrienteKey: String(pago.cuentaCorrienteKey || '').slice(0, 20),
+    entidadFinancieraKey: String(pago.entidadFinancieraKey || '').slice(0, 20),
+    fechaDeposito: String(pago.fechaDeposito || '').slice(0, 10)
+}));
+
+async function validarVersionCobros(client, certificadoId, esperados) {
+    if (!Array.isArray(esperados) || esperados.some(id => !/^[1-9]\d{0,18}$/.test(String(id)))) {
+        throw errorCaja('COBRO_CONFIRMACION_INVALIDA', 400);
+    }
+    const actuales = await client.query(`
+        SELECT p.id FROM fg_pago p JOIN fg_orden_pago o ON o.id = p.orden_pago_id
+        WHERE o.certificado_id = $1 AND p.estado = 'CAN'
+    `, [certificadoId]);
+    if (JSON.stringify(actuales.rows.map(x => String(x.id)).sort()) !== JSON.stringify(esperados.map(String).sort())) {
+        throw errorCaja('COBRO_ESTADO_DESACTUALIZADO');
+    }
+}
+
+exports.guardarPagos = async (certificadoId, data, userContext, confirmacion = false) => {
     const client = await db.connect();
     try {
         await client.query('BEGIN');
         const certificado = await obtenerCertificado(client, certificadoId, userContext, true);
-        if (certificado.estado !== 'BORRADOR') throw new Error('CERTIFICADO_NO_EDITABLE');
+        if (!confirmacion && certificado.estado !== 'BORRADOR') throw new Error('CERTIFICADO_NO_EDITABLE');
 
         const importeSolicitado = redondear(data.importeTotal);
         if (!Number.isFinite(importeSolicitado) || importeSolicitado < 0) throw new Error('IMPORTE_TOTAL_INVALIDO');
         const pagos = normalizarPagos(data.pagos);
         const periodoCredito = normalizarPeriodoCredito(data);
         validarCreditoSinPagos(periodoCredito, pagos);
+        const datosPreparados = {
+            ...periodoCredito,
+            pagos: serializarPreparacion(Array.isArray(data.pagosPreparados) ? data.pagosPreparados : data.pagos)
+        };
+
+        let huella;
+        if (confirmacion) {
+            if (data.recepcionConfirmada !== true || !pagos.length
+                || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(data.idempotencia || ''))
+                || !Array.isArray(data.pagosConfirmadosIds)
+                || data.pagosConfirmadosIds.some(id => !/^[1-9]\d{0,18}$/.test(String(id)))) {
+                throw errorCaja('COBRO_CONFIRMACION_INVALIDA', 400);
+            }
+            huella = createHash('sha256').update(JSON.stringify({
+                importeSolicitado, periodoCredito, tipoComprobante: data.tipoComprobante || null,
+                pagos: serializarPreparacion(pagos), anteriores: data.pagosConfirmadosIds.map(String).sort()
+            })).digest('hex');
+            const previa = await client.query(
+                'SELECT huella, usuario FROM fg_pago_confirmacion_solicitud WHERE certificado_id=$1 AND id=$2',
+                [certificadoId, data.idempotencia]
+            );
+            if (previa.rowCount) {
+                if (previa.rows[0].huella !== huella || previa.rows[0].usuario !== userContext.username) {
+                    throw errorCaja('COBRO_IDEMPOTENCIA_CONFLICTO');
+                }
+                const resultado = await consultarPagosCertificado(client, certificado);
+                await client.query('COMMIT');
+                return resultado;
+            }
+            if (certificado.estado !== 'BORRADOR') throw new Error('CERTIFICADO_NO_EDITABLE');
+            await validarVersionCobros(client, certificadoId, data.pagosConfirmadosIds);
+        } else if (pagos.length || datosPreparados.pagos.length) {
+            if (data.pagosConfirmadosIds !== undefined) {
+                await validarVersionCobros(client, certificadoId, data.pagosConfirmadosIds);
+            }
+            await client.query(`
+                INSERT INTO fg_pago_preparacion(certificado_id,datos,actualizado_por)
+                VALUES ($1,$2::jsonb,$3)
+                ON CONFLICT (certificado_id) DO UPDATE SET datos=EXCLUDED.datos,
+                    actualizado_por=EXCLUDED.actualizado_por, actualizado_en=clock_timestamp()
+            `, [certificadoId, JSON.stringify(datosPreparados), userContext.username]);
+            const resultado = await consultarPagosCertificado(client, certificado);
+            await client.query('COMMIT');
+            return resultado;
+        }
 
         // La cortesía debe existir como reserva persistida antes de validar el pago cero.
         const reservaDescuento = await client.query(`
@@ -644,7 +723,9 @@ exports.guardarPagos = async (certificadoId, data, userContext) => {
         if (totalPagado - totalExigibleCaja > 0.009) throw new Error('PAGO_EXCEDE_TOTAL');
 
         const digitosHistoricos = await obtenerDigitosHistoricos(client, orden.id);
-        await insertarPagosNuevosSinAlterarExistentes(client, orden.id, pagos, digitosHistoricos);
+        await insertarPagosNuevosSinAlterarExistentes(client, orden.id, pagos, digitosHistoricos, confirmacion ? {
+            plantaKey: certificado.planta_key, username: userContext.username, origen: 'CERTIFICADO'
+        } : null);
 
         const saldo = esCortesia ? 0 : redondear(Math.max(0, totalExigibleCaja - totalPagado));
         const estado = esCortesia || saldo === 0 ? 'PAGADO' : 'PENDIENTE';
@@ -691,6 +772,12 @@ exports.guardarPagos = async (certificadoId, data, userContext) => {
 
         const pagosGuardados = await exports.listarPagosPorOrden(orden.id, client);
         const resumenComercial = await obtenerResumenComercial(client, certificado);
+        await client.query('DELETE FROM fg_pago_preparacion WHERE certificado_id=$1', [certificadoId]);
+        if (confirmacion) {
+            await client.query(`
+                INSERT INTO fg_pago_confirmacion_solicitud(certificado_id,id,huella,usuario) VALUES ($1,$2,$3,$4)
+            `, [certificadoId, data.idempotencia, huella, userContext.username]);
+        }
         await client.query('COMMIT');
         return {
             orden: ordenActualizada.rows[0],
@@ -742,14 +829,15 @@ exports.obtenerPagosOperacion = async (operacionId, userContext) => {
     return { orden, pagos: await exports.listarPagosPorOrden(orden.id), importeTotal: Number(orden.importe_total) };
 };
 
-exports.obtenerPagos = async (certificadoId, userContext) => {
-    const certificado = await obtenerCertificado(db, certificadoId, userContext);
-    const ordenResult = await db.query('SELECT * FROM fg_orden_pago WHERE certificado_id = $1', [certificadoId]);
+const consultarPagosCertificado = async (queryable, certificado) => {
+    const ordenResult = await queryable.query('SELECT * FROM fg_orden_pago WHERE certificado_id = $1', [certificado.id]);
+    const preparacion = (await queryable.query('SELECT datos FROM fg_pago_preparacion WHERE certificado_id=$1', [certificado.id])).rows[0]?.datos;
     if (ordenResult.rowCount === 0) {
-        const resumenComercial = await obtenerResumenComercial(db, certificado);
+        const resumenComercial = await obtenerResumenComercial(queryable, certificado);
         return {
             orden: null,
             pagos: [],
+            pagosPreparados: preparacion?.pagos || [],
             importeTotal: resumenComercial.precioCertificado || certificado.tarifa_codigo
                 ? resumenComercial.importeTotal
                 : null,
@@ -762,14 +850,19 @@ exports.obtenerPagos = async (certificadoId, userContext) => {
     const orden = ordenResult.rows[0];
     return {
         orden,
-        pagos: await exports.listarPagosPorOrden(orden.id),
+        pagos: await exports.listarPagosPorOrden(orden.id, queryable),
+        pagosPreparados: preparacion?.pagos || [],
         importeTotal: Number(orden.importe_total),
         condicionPago: String(orden.formapago_key || '').toLowerCase() === 'credito' ? 'CREDITO' : 'CONTADO',
         fechaInicioCredito: orden.fecha_inicio_credito || null,
         fechaVencimientoCredito: orden.fecha_vencimiento_credito || null,
-        resumenComercial: await obtenerResumenComercial(db, certificado)
+        resumenComercial: await obtenerResumenComercial(queryable, certificado)
     };
 };
+
+exports.obtenerPagos = async (certificadoId, userContext) => consultarPagosCertificado(
+    db, await obtenerCertificado(db, certificadoId, userContext)
+);
 
 exports._private = {
     obtenerResumenComercial,

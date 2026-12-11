@@ -6,7 +6,9 @@ test('el backend aplica sede/rango y devuelve relaciones comerciales para el con
     const servicePath = require.resolve('../services/faregas-reporte-financiero.service');
     const calls = [];
     require.cache[databasePath] = { id: databasePath, filename: databasePath, loaded: true, exports: {
-        query: async (sql, params) => { calls.push({ sql, params }); return { rows: [], rowCount: 0 }; }
+        query: async (sql, params) => { calls.push({ sql, params }); return sql.includes("AS ventas_netas")
+            ? { rows: [{ brutos: 100, devoluciones: 30, ventas_netas: 80, saldo_a_favor: 10, historicos_pendientes: 25, cantidad_historicos_pendientes: 1 }], rowCount: 1 }
+            : { rows: [], rowCount: 0 }; }
     } };
     delete require.cache[servicePath];
     const service = require(servicePath);
@@ -15,7 +17,9 @@ test('el backend aplica sede/rango y devuelve relaciones comerciales para el con
         desde: '2026-10-08', hasta: '2026-11-06', username: 'tester'
     });
     const mainCalls = calls.filter((c) => !c.sql.includes('information_schema'));
-    assert.equal(mainCalls.length, 9);
+    assert.equal(mainCalls.length, 13);
+    assert.ok(mainCalls.some((call) => /SELECT id FROM fg_certificado[\s\S]+estado = 'EMITIDO'/.test(call.sql)));
+    assert.deepEqual(result.caja, { cobrosBrutos: 100, devoluciones: 30, cobrosNetos: 70, ventasNetas: 80, saldoAFavor: 10, historicosPendientes: 25, cantidadHistoricosPendientes: 1 });
     mainCalls.forEach((call) => assert.deepEqual(call.params[0], ['98']));
     assert.match(mainCalls[0].sql, /oc\.fecha_creacion >= \$2::timestamptz/);
     assert.match(mainCalls[1].sql, /fg_operacion_detalle_chip/);

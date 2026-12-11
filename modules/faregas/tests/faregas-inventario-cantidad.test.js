@@ -144,6 +144,7 @@ test('la venta canónica por cantidad persiste operación, detalle y pago en una
             if (sql.includes('INSERT INTO fg_operacion_comercial')) return { rowCount: 1, rows: [{ id: '88' }] };
             if (sql.includes('INSERT INTO fg_operacion_detalle (')) return { rowCount: 1, rows: [{ id: '501' }] };
             if (sql.includes('INSERT INTO fg_orden_pago')) return { rowCount: 1, rows: [{ id: '999' }] };
+            if (sql.includes('INSERT INTO fg_pago (')) return { rowCount: 1, rows: [{ id: '501' }] };
             return { rowCount: 1, rows: [] };
         },
         release() { this.released = true; }
@@ -168,6 +169,7 @@ test('la venta canónica por cantidad persiste operación, detalle y pago en una
             nroDocumento: '12345678',
             nombreRazonSocial: 'Cliente de prueba aislada',
             telefono: '912345678',
+            recepcionConfirmada: true,
             pagosAgregados: [{ tipo: 'EFECTIVO', importe: 1260 }]
         }, { username: 'emisor', perfil_id: 'EMISOR', planta_key: '160' });
 
@@ -182,6 +184,7 @@ test('la venta canónica por cantidad persiste operación, detalle y pago en una
         assert.equal(detalle.values[2], 100);
         const pago = consultas.find(({ sql }) => sql.includes('INSERT INTO fg_pago'));
         assert.equal(pago.values[4], 1260);
+        assert.ok(consultas.some(({ sql, values }) => sql.includes("INSERT INTO fg_pago_confirmacion") && values[0] === "501"));
         assert.equal(salidasInventario.length, 1);
         assert.equal(salidasInventario[0].detalle.cantidad, 100);
         assert.ok(consultas.some(({ sql }) => sql === 'COMMIT'));

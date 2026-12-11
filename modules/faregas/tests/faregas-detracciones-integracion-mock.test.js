@@ -445,7 +445,8 @@ describe('Integración simulada SPOT FAREGAS (sin PostgreSQL ni NubeFact)', () =
                 if (statement.startsWith('INSERT INTO FG_OPERACION_DETALLE (')) return { rowCount: 1, rows: [{ id: ++detalleId }] };
                 if (statement.startsWith('INSERT INTO FG_OPERACION_DETALLE_CHIP')) return { rowCount: 1, rows: [] };
                 if (statement.startsWith('INSERT INTO FG_ORDEN_PAGO')) return { rowCount: 1, rows: [{ id: 800 }] };
-                if (statement.startsWith('INSERT INTO FG_PAGO')) return { rowCount: 1, rows: [] };
+                if (statement.startsWith('INSERT INTO FG_PAGO_CONFIRMACION')) return { rowCount: 1, rows: [] };
+                if (statement.startsWith('INSERT INTO FG_PAGO (')) return { rowCount: 1, rows: [{ id: 900 }] };
                 if (statement.startsWith('UPDATE FG_CHIP')) return { rowCount: 1, rows: [{ id: ++chipId }] };
                 if (statement.startsWith('INSERT INTO FG_CHIP_MOVIMIENTO')) return { rowCount: 1, rows: [] };
                 throw new Error(`Consulta no prevista en la venta simulada: ${statement}`);
@@ -458,7 +459,7 @@ describe('Integración simulada SPOT FAREGAS (sin PostgreSQL ni NubeFact)', () =
             const resultado = await ventaDirectaService.crearVentaDirecta({
                 tipoComprobante: 'FACTURA', tipoDocumentoCliente: 'RUC', nroDocumento: '20100070970',
                 nombreRazonSocial: 'Cliente Prueba', direccion: 'Surco', telefono: '987654321',
-                condicionPago: 'CONTADO', chips: numeros,
+                condicionPago: 'CONTADO', chips: numeros, recepcionConfirmada: true,
                 pagosAgregados: [{ tipo: 'efectivo', importe: 1080 }]
             }, { username: 'test', perfil_id: 'TEST', planta_key: '98' });
 
@@ -470,6 +471,7 @@ describe('Integración simulada SPOT FAREGAS (sin PostgreSQL ni NubeFact)', () =
             assert.equal(llamadas.includes('COMMIT'), true);
             assert.equal(llamadas.includes('ROLLBACK'), false);
             assert.equal(llamadas.filter((sql) => sql.startsWith('UPDATE FG_CHIP')).length, 6);
+            assert.equal(llamadas.filter((sql) => sql.startsWith('INSERT INTO FG_PAGO_CONFIRMACION')).length, 1);
         } finally {
             authService.validarAccesoPlanta = validarAccesoOriginal;
             db.connect = conectarOriginal;
@@ -511,7 +513,7 @@ describe('Integración simulada SPOT FAREGAS (sin PostgreSQL ni NubeFact)', () =
             await assert.rejects(
                 ventaDirectaService.crearVentaDirecta({
                     tipoComprobante: 'FACTURA', tipoDocumentoCliente: 'RUC', nroDocumento: '20100070970',
-                    nombreRazonSocial: 'CLIENTE PRUEBA', condicionPago: 'CONTADO', chips: numeros,
+                    nombreRazonSocial: 'CLIENTE PRUEBA', condicionPago: 'CONTADO', chips: numeros, recepcionConfirmada: true,
                     pagosAgregados: [{ tipo: 'efectivo', importe: 1080 }]
                 }, { username: 'test', perfil_id: 'TEST', planta_key: '98' }),
                 (error) => error.code === 'CLASIFICACION_SPOT_NO_VERIFICADA'

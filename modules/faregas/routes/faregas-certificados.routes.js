@@ -8,47 +8,11 @@ const facturacionController = require('../controllers/faregas-facturacion.contro
 const documentosElectronicosController = require('../controllers/faregas-documentos-electronicos.controller');
 const facturacionAdminController = require('../controllers/faregas-facturacion-admin.controller');
 const nubefactReadinessController = require('../controllers/faregas-nubefact-readiness.controller');
-const jwt = require('jsonwebtoken');
+const { authFaregasMiddleware } = require('../middlewares/faregas-auth.middleware');
 const db = require('../../../config/database');
 const { crearMiddlewarePermisoFaregas } = require('../middlewares/faregas-permisos.middleware');
 
-const JWT_SECRET_FAREGAS = process.env.JWT_SECRET_FAREGAS;
-
-const authMiddleware = async (req, res, next) => {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return res.status(401).json({ message: 'Token requerido' });
-    }
-    const token = authHeader.split(' ')[1];
-    try {
-        const decoded = jwt.verify(token, JWT_SECRET_FAREGAS);
-        if (decoded.faregas_flow !== 'authenticated') {
-            return res.status(403).json({ message: 'Flujo inválido' });
-        }
-        
-        const userDb = await db.query(
-            'SELECT estado, perfil_id FROM fg_usuario WHERE username = $1 LIMIT 1', 
-            [decoded.username]
-        );
-        
-        if (userDb.rowCount === 0) {
-            return res.status(401).json({ message: 'Usuario no existe' });
-        }
-        if (!userDb.rows[0].estado) {
-            return res.status(403).json({ message: 'Usuario inactivo' });
-        }
-        
-        // El perfil puede haberse actualizado mientras la sesión seguía activa.
-        // Usar el valor verificado en PostgreSQL evita evaluar permisos de planta
-        // con un perfil obsoleto incluido en el JWT.
-        req.user = { ...decoded, perfil_id: userDb.rows[0].perfil_id };
-        next();
-    } catch (e) {
-        return res.status(401).json({ message: 'Token inválido o expirado' });
-    }
-};
-
-router.use(authMiddleware);
+router.use(authFaregasMiddleware);
 
 const permisoInicio = crearMiddlewarePermisoFaregas(db, {
     anyOf: ['MENU_INICIO'],
@@ -142,6 +106,7 @@ router.get('/borradores/:id/conformidad', controller.obtenerConformidad);
 // PAGOS
 router.get('/borradores/:id/pagos', pagosController.obtenerPagos);
 router.put('/borradores/:id/pagos', pagosController.guardarPagos);
+router.post('/borradores/:id/pagos/confirmar', pagosController.confirmarCobros);
 
 // FACTURACION ELECTRONICA
 router.get('/facturacion/admin/documentos', facturacionAdminMiddleware, facturacionAdminController.listar);

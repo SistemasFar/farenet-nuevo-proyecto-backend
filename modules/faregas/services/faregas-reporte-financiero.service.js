@@ -20,9 +20,10 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
 
     const filtroEmision = "f.fecha_documento BETWEEN $4::date AND $5::date AND f.estado <> 'BORRADOR'";
     const params = [plantas, inicioActual, finActual, fechaDesde, fechaHasta];
+    const cajaService = soloVentas ? null : require('./faregas-caja-resumen.service');
     const detalle = (sql, valores) => soloVentas ? { rows: [] } : db.query(sql, valores);
 
-    const [operaciones, lineas, directas, comprobantes, ordenes, pagos, descuentos, ajustes, emisor, certificadosEmitidos] = await Promise.all([
+    const [operaciones, lineas, directas, comprobantes, ordenes, pagos, descuentos, ajustes, emisor, caja, devoluciones, historicosPendientes, certificadosEmitidos] = await Promise.all([
         db.query(`SELECT oc.id, oc.planta_key, pl.nombre AS planta_nombre, oc.fecha_creacion, oc.estado, oc.placa,
                          oc.base_imponible, oc.igv, oc.importe_total, oc.nombre_cliente_snapshot,
                          oc.tipo_documento_cliente_snapshot, oc.documento_cliente_snapshot, oc.usuario_creacion,
@@ -267,26 +268,25 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                              OR (op.venta_id IS NOT NULL AND f.venta_id = op.venta_id)
                              OR (op.certificado_id IS NOT NULL AND f.certificado_id = op.certificado_id))
                            AND ${filtroEmision})
-                     ${soloVentas ? '' : `OR EXISTS (SELECT 1 FROM fg_pago pago_periodo WHERE pago_periodo.orden_pago_id = op.id
-                                AND pago_periodo.fechacreacion >= $2::timestamptz AND pago_periodo.fechacreacion < $3::timestamptz
+                     ${soloVentas ? '' : `OR EXISTS (SELECT 1 FROM fg_pago_caja pago_periodo WHERE pago_periodo.orden_pago_id = op.id
+                                AND pago_periodo.fecha_efectiva >= $2::timestamptz AND pago_periodo.fecha_efectiva < $3::timestamptz
                                 AND (oc.planta_key = ANY($1::varchar[]) OR v.planta_key = ANY($1::varchar[]) OR cert.planta_key = ANY($1::varchar[])))`})
                   ORDER BY op.id`, params),
-        detalle(`SELECT p.id, p.orden_pago_id, p.fechacreacion, p.importe, p.estado, p.tipocontado_key,
+        detalle(`SELECT p.id, p.orden_pago_id, p.fecha_efectiva AS fechacreacion, p.importe_confirmado AS importe, p.estado, p.tipocontado_key,
                          COALESCE(p.entidad_bancaria_nombre_snapshot, ef.nombre, p.entidadfinanciera_key) AS entidad_financiera,
                          COALESCE(t.nombre, p.tarjeta_key) AS tipo_tarjeta, p.nrooperacionbanco, p.nrooperaciontarjeta,
-                         op.operacion_id, op.venta_id, op.certificado_id, op.usuariocreacion_username,
-                         (p.fechacreacion >= $2::timestamptz AND p.fechacreacion < $3::timestamptz) AS en_periodo,
-                         COALESCE(oc.planta_key, v.planta_key, cert.planta_key) AS planta_key, COALESCE(pl.nombre, cert_pl.nombre) AS planta_nombre
-                  FROM fg_pago p JOIN fg_orden_pago op ON op.id = p.orden_pago_id
+                         op.operacion_id, op.venta_id, op.certificado_id, p.confirmado_por AS usuariocreacion_username,
+                         (p.fecha_efectiva >= $2::timestamptz AND p.fecha_efectiva < $3::timestamptz) AS en_periodo,
+                         p.planta_caja_key AS planta_key, pl.nombre AS planta_nombre
+                  FROM fg_pago_caja p JOIN fg_orden_pago op ON op.id = p.orden_pago_id
                   LEFT JOIN fg_operacion_comercial oc ON oc.id = op.operacion_id
                   LEFT JOIN fg_venta v ON v.id = op.venta_id
                   LEFT JOIN fg_certificado cert ON cert.id = op.certificado_id
                   LEFT JOIN tarjeta t ON t.key = p.tarjeta_key
                   LEFT JOIN entidadfinanciera ef ON ef.key = p.entidadfinanciera_key AND p.entidad_bancaria_nombre_snapshot IS NULL
-                  LEFT JOIN fg_planta pl ON pl.key = COALESCE(oc.planta_key, v.planta_key)
-                  LEFT JOIN fg_planta cert_pl ON cert_pl.key = cert.planta_key
-                  WHERE COALESCE(oc.planta_key, v.planta_key, cert.planta_key) = ANY($1::varchar[])
-                    AND ((p.fechacreacion >= $2::timestamptz AND p.fechacreacion < $3::timestamptz)
+                  LEFT JOIN fg_planta pl ON pl.key = p.planta_caja_key
+                  WHERE p.planta_caja_key = ANY($1::varchar[])
+                    AND ((p.fecha_efectiva >= $2::timestamptz AND p.fecha_efectiva < $3::timestamptz)
                       OR (oc.fecha_creacion >= $2::timestamptz AND oc.fecha_creacion < $3::timestamptz)
                       OR (cert.fecha_creacion >= $2::timestamptz AND cert.fecha_creacion < $3::timestamptz)
                       OR (v.creado_en >= $2::timestamptz AND v.creado_en < $3::timestamptz))
@@ -344,6 +344,9 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
         db.query(`SELECT p.key AS planta_key, p.nombre AS planta_nombre, e.nombre AS empresa
                   FROM fg_planta p LEFT JOIN fg_empresa e ON e.key = p.empresa_key
                   WHERE p.key = ANY($1::varchar[]) ORDER BY p.nombre, p.key`, [plantas]),
+        cajaService?.obtenerResumenCaja(plantas, inicioActual, finActual),
+        cajaService?.listarDevoluciones(plantas, inicioActual, finActual),
+        cajaService?.listarHistoricosPendientes(plantas, inicioActual, finActual),
         db.query(`SELECT id FROM fg_certificado WHERE planta_key = ANY($1::varchar[])
                   AND estado = 'EMITIDO' AND NULLIF(BTRIM(numero_certificado), '') IS NOT NULL
                   AND fecha_emision BETWEEN $2::date AND $3::date`, [plantas, fechaDesde, fechaHasta])
@@ -356,7 +359,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
         },
         operaciones: operaciones.rows, lineas: lineas.rows, ventasDirectas: directas.rows,
         comprobantes: comprobantes.rows, ordenes: ordenes.rows, pagos: pagos.rows,
-        descuentos: descuentos.rows, ajustes: ajustes.rows, sedes: emisor.rows,
+        descuentos: descuentos.rows, ajustes: ajustes.rows, sedes: emisor.rows, caja, devoluciones, historicosPendientes,
         certificadosEmitidos: certificadosEmitidos.rows
     };
     datos.ventasEmitidas = calcularVentasEmitidas(datos, emisorUsuario);

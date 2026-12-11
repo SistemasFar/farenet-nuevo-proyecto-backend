@@ -611,6 +611,7 @@ exports.procesar = async (duplicadoId, payload, userContext, dependencies = {}) 
                     duplicado.operacion_id,
                     {
                         importeTotal: PRECIO_DUPLICADO, pagos: pagosPayload, condicionPago: plan.condicionPago,
+                        recepcionConfirmada: payload.recepcionConfirmada === true,
                         fechaInicioCredito: plan.fechaInicioCredito, fechaVencimientoCredito: plan.fechaVencimiento
                     },
                     userContext, client

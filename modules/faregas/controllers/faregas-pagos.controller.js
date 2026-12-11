@@ -4,6 +4,22 @@ const cuentaBancariaService = require('../services/faregas-cuenta-bancaria.servi
 
 const responderError = (res, error) => {
     const errores = {
+        COBRO_REQUIERE_CONFIRMACION: [409, 'Confirma que el dinero fue recibido antes de registrar el cobro.'],
+        COBRO_CONFIRMACION_INVALIDA: [400, 'Falta la confirmación de recepción o la identificación de la solicitud.'],
+        COBRO_IDEMPOTENCIA_CONFLICTO: [409, 'La solicitud ya se utilizó con otros datos. Recarga el pago antes de continuar.'],
+        COBRO_ESTADO_DESACTUALIZADO: [409, 'Otro usuario cambió los pagos de este borrador. Recarga la pantalla antes de confirmar.'],
+        DEVOLUCION_DATOS_INVALIDOS: [400, 'Indica la fecha efectiva, la autorización, una referencia y los pagos a los que corresponde el reintegro.'],
+        IMPORTE_DEVOLUCION_INVALIDO: [400, 'El importe del reintegro debe ser positivo y tener hasta dos decimales.'],
+        DEVOLUCION_PAGO_DUPLICADO: [400, 'Cada pago original debe aparecer una sola vez por reintegro.'],
+        DEVOLUCION_NO_AUTORIZADA: [403, 'Tu perfil no tiene permiso vigente para confirmar devoluciones.'],
+        DEVOLUCION_NC_NO_ELEGIBLE: [409, 'La nota de crédito debe estar aceptada y corresponder a la orden y sede indicadas.'],
+        DEVOLUCION_SUPERA_NOTA_CREDITO: [409, 'El importe acumulado de las devoluciones supera el total de la nota de crédito.'],
+        DEVOLUCION_PAGO_NO_CONFIRMADO: [409, 'Algún pago no fue confirmado en caja o no corresponde a la orden y sede indicadas.'],
+        DEVOLUCION_ANTERIOR_AL_COBRO: [409, 'La fecha de reintegro debe ser igual o posterior a la del cobro original.'],
+        DEVOLUCION_SUPERA_PAGO: [409, 'El importe solicitado supera el saldo por devolver de un pago original.'],
+        DEVOLUCION_REFERENCIA_DUPLICADA: [409, 'Esta referencia de reintegro ya existe para la sede. Consulta el registro antes de repetir.'],
+        DEVOLUCION_IDEMPOTENCIA_CONFLICTO: [409, 'Esta solicitud ya se registró con otros datos o con otro usuario.'],
+        ORDEN_PAGO_FALTANTE: [404, 'No se encontró la orden de pago indicada.'],
         CERTIFICADO_NOT_FOUND: [404, 'El certificado indicado no existe.'],
         PLANTA_NO_AUTORIZADA: [403, 'No tiene acceso a la planta de este certificado.'],
         CERTIFICADO_NO_EDITABLE: [409, 'El certificado ya no se encuentra en estado BORRADOR.'],
@@ -104,18 +120,39 @@ exports.guardarPagos = async (req, res) => {
         await auditoriaService.registrarEventoCertificado(auditoriaService.contextoRequest(req, {
             certificado_id: Number(req.params.id),
             categoria: 'PAGO',
-            evento: 'PAGOS_GUARDADOS',
+            evento: 'PAGO_PREPARADO',
             entidad: 'fg_orden_pago',
             entidad_id: data?.orden?.id || null,
-            mensaje: 'Se registraron los medios de pago del certificado.',
+            mensaje: 'Se prepararon los datos de pago del certificado.',
             paso: 'PAGO',
             datos: {
-                cantidadPagos: Array.isArray(data?.pagos) ? data.pagos.length : 0,
+                cantidadPreparados: Array.isArray(data?.pagosPreparados) ? data.pagosPreparados.length : 0,
                 importePagado: data?.orden?.importe_pagado || 0,
                 saldoPendiente: data?.orden?.saldo_pendiente || 0,
                 estadoOrden: data?.orden?.estado || null
             }
         }));
+        return res.status(200).json({ ok: true, data });
+    } catch (error) {
+        return responderError(res, error);
+    }
+};
+
+exports.confirmarCobros = async (req, res) => {
+    try {
+        if (!Array.isArray(req.body?.pagos)) {
+            return res.status(400).json({ ok: false, code: 'PAGOS_INVALIDOS' });
+        }
+        const data = await pagosService.guardarPagos(req.params.id, req.body, req.user, true);
+        return res.status(200).json({ ok: true, data });
+    } catch (error) {
+        return responderError(res, error);
+    }
+};
+
+exports.confirmarDevolucion = async (req, res) => {
+    try {
+        const data = await require('../services/faregas-caja.service').confirmarDevolucion(req.body, req.user);
         return res.status(200).json({ ok: true, data });
     } catch (error) {
         return responderError(res, error);

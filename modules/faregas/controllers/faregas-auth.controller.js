@@ -235,45 +235,13 @@ exports.confirmarPlanta = async (req, res) => {
 
 exports.cambiarPlanta = async (req, res) => {
     const { plantaKey } = req.body;
-    const authHeader = req.headers.authorization;
+    const { username, perfil_id: currentPerfilId, user_type: userType } = req.user;
 
     if (!plantaKey) {
         return res.status(400).json({ message: "La planta es requerida." });
     }
 
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return res.status(401).json({ message: "Token requerido." });
-    }
-
-    const token = authHeader.split(' ')[1];
-
     try {
-        const decoded = jwt.verify(token, JWT_SECRET_FAREGAS);
-
-        if (decoded.faregas_flow !== 'authenticated') {
-            return res.status(401).json({ message: "Token inválido para esta operación." });
-        }
-
-        const { username, perfil_id } = decoded;
-
-        // Necesitamos leer usuario directamente
-        const db = require('../../../config/database');
-        const userDb = await db.query('SELECT * FROM fg_usuario WHERE username=$1 AND estado=true LIMIT 1', [username]);
-        if(userDb.rowCount === 0) {
-            await faregasAuditoriaService.registrarEvento({
-                username: username,
-                evento: 'CAMBIO_PLANTA',
-                exitoso: false,
-                mensaje: 'Usuario inválido o inactivo',
-                planta_key: plantaKey,
-                ip_direccion: req.headers['x-forwarded-for'] || req.connection.remoteAddress,
-                user_agent: req.headers['user-agent']
-            });
-            return res.status(401).json({ message: "Usuario inválido o inactivo." });
-        }
-        
-        const currentPerfilId = userDb.rows[0].perfil_id;
-
         const planta = await faregasAuthService.validarAccesoPlanta(username, currentPerfilId, plantaKey);
         
         if (!planta) {
@@ -300,7 +268,7 @@ exports.cambiarPlanta = async (req, res) => {
             {
                 username: username,
                 perfil_id: currentPerfilId,
-                user_type: userDb.rows[0].user_type,
+                user_type: userType,
                 session_jti: sesion.session_jti,
                 planta_key: planta.key,
                 permisos: permisos,
@@ -324,7 +292,7 @@ exports.cambiarPlanta = async (req, res) => {
             user: {
                 username: username,
                 perfil_id: currentPerfilId,
-                user_type: userDb.rows[0].user_type,
+                user_type: userType,
                 permisos: permisos
             },
             plantaSeleccionada: planta,
@@ -336,13 +304,8 @@ exports.cambiarPlanta = async (req, res) => {
     } catch (error) {
         console.error("Error en cambiarPlanta FAREGAS:", error);
         
-        let auditUsername = null;
-        if (token) {
-            try { const dec = jwt.decode(token); if (dec && dec.username) auditUsername = dec.username; } catch(e){}
-        }
-
         await faregasAuditoriaService.registrarEvento({
-            username: auditUsername,
+            username,
             evento: 'CAMBIO_PLANTA',
             exitoso: false,
             mensaje: error.message || 'Token inválido o expirado',

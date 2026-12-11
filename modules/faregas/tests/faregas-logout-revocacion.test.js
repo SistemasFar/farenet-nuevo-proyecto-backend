@@ -69,12 +69,9 @@ test('Logout & Revocación: middleware rechaza con 401 un token con sesión revo
     const db = require('../../../config/database');
     const origQuery = db.query;
     db.query = async (sql, params) => {
-        if (sql.includes('FROM fg_usuario WHERE username')) {
-            return { rowCount: 1, rows: [{ estado: true, perfil_id: 'CAJERO' }] };
-        }
-        if (sql.includes('FROM fg_usuario_sesion WHERE session_jti')) {
-            // Sesión inactiva / revocada
-            return { rowCount: 1, rows: [{ isactive: false }] };
+        if (sql.includes('LEFT JOIN fg_usuario_sesion')) {
+            assert.deepEqual(params, ['cajero_norte', 'jti-revocado-999']);
+            return { rowCount: 1, rows: [{ username: params[0], estado: true, perfil_id: 'CAJERO', isactive: false }] };
         }
         return { rowCount: 0, rows: [] };
     };
@@ -115,11 +112,9 @@ test('Logout & Revocación: middleware permite acceso con sesión activa (isacti
     const db = require('../../../config/database');
     const origQuery = db.query;
     db.query = async (sql, params) => {
-        if (sql.includes('FROM fg_usuario WHERE username')) {
-            return { rowCount: 1, rows: [{ estado: true, perfil_id: 'OPERADOR' }] };
-        }
-        if (sql.includes('FROM fg_usuario_sesion WHERE session_jti')) {
-            return { rowCount: 1, rows: [{ isactive: true }] };
+        if (sql.includes('LEFT JOIN fg_usuario_sesion')) {
+            return { rowCount: 1, rows: [{ username: params[0], estado: true, perfil_id: 'OPERADOR',
+                isactive: true, session_planta_key: 'PL-01', access_expires_utc: new Date(Date.now() + 60000) }] };
         }
         return { rowCount: 0, rows: [] };
     };
@@ -198,6 +193,7 @@ test('Logout & Revocación: usuario desactivado es bloqueado con 403 independien
             username: 'usuario_bloqueado',
             perfil_id: 'OPERADOR',
             session_jti: 'jti-bloqueado',
+            planta_key: 'PL-01',
             faregas_flow: 'authenticated'
         },
         JWT_SECRET,
@@ -217,7 +213,7 @@ test('Logout & Revocación: usuario desactivado es bloqueado con 403 independien
     const db = require('../../../config/database');
     const origQuery = db.query;
     db.query = async (sql) => {
-        if (sql.includes('FROM fg_usuario WHERE username')) {
+        if (sql.includes('LEFT JOIN fg_usuario_sesion')) {
             return { rowCount: 1, rows: [{ estado: false, perfil_id: 'OPERADOR' }] };
         }
         return { rowCount: 0, rows: [] };
