@@ -34,6 +34,18 @@ La línea base guardó 198 archivos del backend y 142 del frontend que estaban e
 | Contacto por sede | Sin migración | Incorporada y probada |
 | Cinco correcciones finales | Sin migración | Incorporadas y probadas |
 
+### Regla de la versión más reciente
+
+Kelly indicó que, entre dos versiones de un archivo, vale la de fecha más reciente. Se comparó cada repositorio con las demás carpetas del proyecto, las carpetas de entregas compartidas y los 94 ZIP que contienen.
+
+**No hizo falta reemplazar ningún archivo.** Los repositorios ya tenían la versión más nueva:
+
+- De 602 archivos de FAREGAS encontrados en entregas y ZIP, 445 son iguales al repositorio y 6 son la versión anterior a las cinco correcciones.
+- Otros 151 son distintos. En 150, el repositorio es más reciente.
+- El restante es `faregas-reporte-financiero.service.js`, del paquete `FAREGAS_CORRECCIONES_INTEGRALES` del 16/12, que figura 39 minutos más nuevo. Es la misma lógica: el paquete se armó ese día copiando dentro `faregas-ventas-emitidas.service.js`. Se conservó el repositorio, que tiene los dos archivos separados.
+- Las copias en `FAREGAS SEPARACION QA`, `FARENET SISTEMA NUEVO` y `scratch` son todas más antiguas.
+- Ninguna rama tiene commits que falten en `test_final`.
+
 ### Lo que no se pudo comprobar
 
 - **No se leyó el servidor de AWS.** La comparación usa los paquetes instalados y sus reportes.
