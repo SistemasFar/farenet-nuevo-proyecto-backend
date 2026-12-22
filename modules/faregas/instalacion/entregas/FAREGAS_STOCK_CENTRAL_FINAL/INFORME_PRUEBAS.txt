@@ -1,0 +1,63 @@
+FAREGAS_STOCK_CENTRAL_FINAL
+Informe de auditoría y pruebas, 22/12/2026
+Código: ramas test y test_final, backend 9686700, frontend 95da443.
+Laboratorio: PostgreSQL 17.12 local, Node 22 y Chromium. No se usaron datos de producción ni se envió nada a NubeFact.
+
+CAUSA PRINCIPAL
+La recepción por sede (chips y correlativos) creaba stock por su cuenta. No consultaba ni descontaba el Almacén central, y nada en la
+base lo impedía. Por eso SURCO aceptó 999 chips. Ahora la recepción por sede y la distribución desde el central son la misma operación.
+
+CASO SURCO
+Con las cifras que usted indicó: 1202 físicos = 1199 pendientes + 3 identificados, y 1199 = 200 + 999. Al revertir los 999 quedarían
+203 físicos y 200 pendientes. Es un cálculo: no se consultó la base de AWS. El paso "Diagnosticar" de INSTALACION.txt confirma la cifra y
+lista cualquier otro ingreso sin origen, en todas las sedes. No se cambió ningún saldo.
+
+INCONSISTENCIAS EN CHIPS Y SU CORRECCIÓN
+1. La recepción por sede no miraba el central. -> Descuenta del central y suma en la sede en una sola transacción, con bloqueo.
+2. La base aceptaba ingresos directos. -> La migración 021 los rechaza, incluso desde la cuenta dueña de las tablas.
+3. Había una ruta que creaba productos por cantidad sin control de repetición. -> Retirada (responde 410).
+4. Quedaban servicios antiguos que creaban chips con código. -> Retirados.
+5. Una distribución equivocada no se podía deshacer. -> Se anula; el stock vuelve al central y quedan los dos movimientos.
+6. La transferencia no comprobaba si la sede de destino admite stock. -> Lo comprueba.
+7. El Kardex mostraba las diferencias como "Saldo inicial" y las ocultaba. -> El diagnóstico las identifica una por una.
+
+INCONSISTENCIAS EN CORRELATIVOS, HOJAS Y STICKERS
+1. La recepción por sede creaba números, hojas y stickers. -> Solo recibe lo que el central tiene de ese DG y de ese recurso.
+2. Corregir una recepción podía ampliar el rango o los stickers. -> Solo se corrigen fecha, documento y observación.
+3. Un ajuste de entrada creaba hojas o stickers. -> Un ajuste solo descuenta.
+4. Regularizar un mixto aceptaba hojas y stickers nuevos y números repetidos entre tipos. -> Solo reparte lo que la sede ya tenía.
+5. Anular una recepción venida del central perdía el material. -> Vuelve al central. También en el reinicio controlado.
+6. Las hojas y stickers distribuidos sin números no se podían deshacer. -> Se pueden anular.
+7. Rutas antiguas creaban rangos. -> Responden 410.
+8. Las pantallas no mostraban lo disponible ni limitaban la cantidad. -> Lo muestran, limitan y apagan el botón.
+
+PRUEBAS OBLIGATORIAS (PostgreSQL 17, por la API y con SQL directo): 17 de 17
+- Central con 100: 101 y 999 rechazados. Recibir 30 deja 70 en el central y 30 pendientes. Consolidar no aumenta el stock físico.
+- Central en cero: sin recepciones. Transferencia entre sedes: descuenta el origen. Ventas: siguen funcionando.
+- DG-22, DG-39 y DG-41, y números, hojas y stickers: saldos separados. Rangos fuera del central, repetidos o solapados: rechazados.
+- Diez personas a la vez, reintentos con la misma solicitud, fallo a la mitad, permisos y sedes: sin duplicados ni operaciones a medias.
+- Recepción de 999 sin origen: se detecta, se revierte con autorización y conserva la auditoría.
+
+REGRESIÓN
+- PostgreSQL 17: almacén central 15/15 y 5/5, correlativos 32/32, 10/10, 11/11 y 6/6, chips 11/11 y 1/1, esquela 17/17, anulación de ventas 6/6,
+  correcciones 14/14 y 7/7, contacto 12/12, usuarios 6/6, propietario 1/1, contingencia (integración) 9/9.
+- Fallan igual que antes de estos cambios: cortesia-transaccion, spot-cierre, perfiles-dashboard, usuarios-integridad y contingencia.pg.
+  Las causas están en 09_PRUEBAS.
+- Backend sin base: 489 pruebas, 459 aprobadas, 29 omitidas, 1 fallida que necesita base. Frontend: 901 pruebas, 897 aprobadas y 4 fallidas.
+  Son las mismas de la versión de partida.
+- SQL maestro: crea la base desde cero (99 tablas), repetirlo no cambia nada y reconoce una base ya migrada.
+- La versión anterior del código sigue vendiendo y emitiendo con la 021 puesta. Por eso el código se puede revertir sin tocar la base.
+- Navegador con PostgreSQL: chips con central 0 (botón apagado), 101 y 999 (apagado), 30 aceptado; correlativos DG-41 1001-1050, con 1099, 999 hojas,
+  un sticker inexistente y otro DG rechazados, y 1001-1030 aceptado.
+
+INSTALADOR (simulado en Linux con PowerShell 7.4)
+- Se niega a instalar sin la 021, sin autorización, con archivos alterados, con otra versión instalada o si ya está instalado.
+- Migración con respaldo comprobado, instalación 15/15, verificación, diagnóstico y reversión de los 999.
+- Si la versión nueva no arranca, restaura sola la anterior. Revertir deja los archivos idénticos a los de partida.
+
+LÍMITES
+- El instalador no se ejecutó en Windows PowerShell 5.1 ni en la EC2. El servicio, la tarea programada y la conexión RDS se simularon.
+- La reversión solo procede si la sede conserva pendientes al menos esos chips. Si una parte se consolidó, vendió o transfirió, se detiene.
+- No todo ingreso sin origen es un error: antes del Almacén central las sedes recibían directo. Decida con el conteo físico.
+- No hay transferencia de correlativos entre sedes: se anula la recepción sin uso y se distribuye a la otra sede.
+- Emitir sin hojas suficientes no se bloquea cuando la hoja no es obligatoria en ese tipo. Es una configuración existente.

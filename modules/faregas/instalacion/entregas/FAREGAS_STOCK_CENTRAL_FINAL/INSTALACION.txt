@@ -1,0 +1,55 @@
+FAREGAS_STOCK_CENTRAL_FINAL
+Base exigida: FAREGAS_CORRECCIONES_ESQUELA_KARDEX_PERFILES_FINAL instalado (index 88C753C3...). Si la base no coincide, no se modifica nada.
+Trae la migracion 021. Se aplica desde este mismo instalador, sin pgAdmin. El orden es: primero la base, despues el codigo.
+
+QUE CAMBIA
+- Una sede solo recibe stock del Almacen central. Lo que entra en la sede sale del central en la misma operacion.
+  Vale para chips, correlativos, hojas y stickers. Lo exigen las pantallas, la API y la base de datos.
+- Las pantallas muestran lo disponible en el central, no dejan pasar de esa cantidad y apagan el boton si no hay saldo.
+- Una distribucion equivocada se puede deshacer: el material vuelve al central y quedan los dos movimientos.
+- Backend: 15 archivos. Ninguno nuevo.
+
+QUE NO CAMBIA
+- Ningun saldo, movimiento, certificado, venta ni permiso existente. La recepcion de 999 chips de SURCO sigue ahi hasta que usted
+  autorice su reversion (abajo).
+- NubeFact, credenciales, series, IIS, FARENET, FARECOM y la instancia. Solo se detiene el Node del puerto 3001 durante la instalacion.
+
+PASOS (PowerShell como administrador en la EC2, en la carpeta donde copio el ZIP)
+1. Verificar la huella del ZIP; debe ser igual al archivo .sha256 entregado:
+   (Get-FileHash .\FAREGAS_STOCK_CENTRAL_FINAL.zip -Algorithm SHA256).Hash
+2. Extraer y entrar en la carpeta:
+   Expand-Archive .\FAREGAS_STOCK_CENTRAL_FINAL.zip -DestinationPath C:\FAREGAS\INSTALL\STOCK_CENTRAL
+   Set-Location C:\FAREGAS\INSTALL\STOCK_CENTRAL
+   Get-ChildItem -Recurse | Unblock-File
+3. Prevalidar el codigo (solo lectura). Debe terminar en PREVALIDACION_APROBADA. Es normal que avise que falta la migracion 021:
+   .\Administrar-StockCentral.ps1 -Accion Prevalidar
+4. Prevalidar la base (solo lectura). Debe terminar en PREVIA_021_APROBADA 11/11:
+   .\Administrar-StockCentral.ps1 -Accion PrevalidarBase
+   Los pasos de base piden en una ventana la cuenta duena de las tablas fg_, no la de la aplicacion. No se guarda ni se muestra.
+5. Aplicar la migracion, sin nadie operando. Antes respalda en C:\FAREGAS\INSTALL\SQL021 las tablas que toca y comprueba la copia:
+   .\Administrar-StockCentral.ps1 -Accion MigrarBase -Autorizacion AUTORIZO_SQL_021_FAREGAS
+   Debe terminar en VERIFICACION_021_APROBADA 9/9. Si falla, la base queda como estaba.
+   Desde este momento y hasta el paso 6, recibir directo en una sede da error. Vender y emitir sigue funcionando.
+6. Instalar el codigo (respaldo automatico en C:\FAREGAS\INSTALL\STOCK_CENTRAL_RESPALDOS\<Id>):
+   $id = Get-Date -Format yyyyMMdd-HHmmss
+   .\Administrar-StockCentral.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_STOCK_CENTRAL
+   Si algo falla durante la instalacion, el script restaura solo la version anterior.
+7. Verificar. Debe mostrar FAREGAS_STOCK_CENTRAL_VERIFICADO 15/15:
+   .\Administrar-StockCentral.ps1 -Accion Verificar
+8. En el navegador, Ctrl+F5.
+
+STOCK QUE ENTRO SIN SALIR DEL CENTRAL (SURCO Y OTRAS SEDES)
+A. Diagnostico, solo lectura. Lista cada recepcion sin origen, con su sede, usuario, fecha, cantidad y solicitud. Guarda una copia en
+   C:\FAREGAS\INSTALL\SQL021:
+   .\Administrar-StockCentral.ps1 -Accion Diagnosticar
+   No todo lo que aparece es un error: antes de existir el Almacen central las sedes recibian directo. Compare con el conteo fisico.
+B. Reversion de UNA recepcion, solo con la autorizacion de Kelly. No borra nada: agrega un movimiento contrario, con motivo y auditoria.
+   Exige la solicitud y la cantidad exactas del diagnostico, y que la sede tenga todavia esa cantidad pendiente de consolidar:
+   .\Administrar-StockCentral.ps1 -Accion RevertirRecepcion -Solicitud <solicitud> -Cantidad 999 -Motivo "Cantidad digitada por error" -Autoriza "Kelly" -Autorizacion AUTORIZO_REVERTIR_RECEPCION_021
+
+ROLLBACK DEL CODIGO (con el mismo Id)
+   .\Administrar-StockCentral.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_STOCK_CENTRAL
+   La migracion 021 puede quedar: la version anterior vende y emite con ella.
+ROLLBACK DE LA BASE (solo despues del anterior y si hace falta)
+   .\Administrar-StockCentral.ps1 -Accion RetirarBase -Autorizacion AUTORIZO_RETIRAR_SQL_021
+   Vuelve a la estructura de la 020. Se niega si ya hay devoluciones o reversiones registradas, para no perderlas.
