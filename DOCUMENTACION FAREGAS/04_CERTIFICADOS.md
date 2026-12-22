@@ -1,0 +1,74 @@
+# Certificados
+
+## Tipos
+
+| Tipo | Código DG del número |
+|---|---|
+| GNV | 22 |
+| Conformidad | 39 |
+| GLP | 41 |
+
+Las inspecciones de taller son una modalidad de GNV o GLP y usan los números de ese tipo. Los códigos T1 y T2 siguen en el catálogo, pero no se emite con ellos.
+
+## Emisión normal
+
+| Paso | Qué ocurre | Tablas |
+|---|---|---|
+| 1. Datos iniciales | Se elige el tipo y nace un borrador | `fg_certificado` |
+| 2. Pago | Se preparan y confirman los pagos. **Al cobrar se reserva un número** del rango de la sede | `fg_orden_pago`, `fg_pago`, `fg_correlativo_reserva` |
+| 3. Vehículo | Placa, ficha técnica y propietarios | `fg_certificado_vehiculo`, `fg_certificado_titular` |
+| 4. Facturación | Datos del comprobante | `fg_facturacion` |
+| 5. Vista previa | Se revisa el documento | |
+| 6. Emisión | Se emite el comprobante y, si es válido, el certificado recibe su número | `fg_certificado`, `fg_correlativo_movimiento`, `fg_chip` |
+
+Reglas:
+
+- **Un borrador vence a las 24 horas.** Después no permite emitir ni facturar.
+- El número definitivo se asigna al emitir, no al cobrar. La reserva solo asegura que habrá uno.
+- El certificado, su chip, la hoja y el sticker se descuentan en la misma transacción. Si algo falla, no se descuenta nada.
+- Si el comprobante fue aceptado y el certificado falló, se reintenta solo el certificado. No se cobra ni se factura otra vez.
+- El propietario principal puede registrarse solo con nombre. El documento es obligatorio para facturar.
+
+La placa se busca primero en `fg_vehiculo`, después en certificados anteriores y al final en FARENET.
+
+Al emitir, el asistente cierra el borrador: descarta los guardados automáticos pendientes y **Ir a Inicio** sale sin guardar. Si al salir el servidor responde 409, la pantalla consulta el estado real antes de mostrar un error.
+
+## Rectificación
+
+Corrige un certificado emitido. Entrega un **número nuevo** y el anterior queda reemplazado en `fg_certificado_reemplazo`. No cambia pagos, comprobante ni fecha de emisión. Guarda la versión anterior con su PDF en `fg_certificado_version`.
+
+Se pide en Solicitudes administrativas. Ejecutarla exige `FAREGAS_CERTIFICADO_RECTIFICAR_EJECUTAR`.
+
+## Duplicado
+
+Se cobra y factura aparte (`fg_certificado_duplicado`). Aparta el número al cobrar y lo asigna cuando el comprobante es válido. El certificado conserva su registro y cambia de número, igual que en la rectificación.
+
+## Certificación por esquela
+
+Es para un vehículo observado o desaprobado que vuelve después de subsanar. Su operación original ya se cobró, así que se emite un certificado nuevo **sin cobro ni comprobante nuevos**.
+
+1. Se busca la operación original: un certificado emitido, o un borrador cobrado que no llegó a emitirse.
+2. El backend comprueba que su comprobante siga vigente: sin baja, sin nota de crédito total y cobrado por completo.
+3. Se crea el borrador con referencia `ESQ-000001` y se adjunta el sustento, de hasta 10 MB.
+4. Al emitir usa número, hoja y sticker nuevos. **No consume otro chip.**
+5. El certificado original queda como **Reemplazado**. Los dos se enlazan entre sí.
+
+El backend decide por la relación guardada en `fg_certificado_esquela`, nunca por lo que envíe la pantalla. Los cuatro permisos `FAREGAS_ESQUELA_*` separan registrar, emitir, ver documentos y ver historial.
+
+El certificado reemplazado **no admite anulación ni nota de crédito**, porque su comprobante sostiene al nuevo. La regla está en un solo lugar, `exigirNoReemplazado`, y la usan las solicitudes, su aprobación y ejecución, la emisión directa y la cola de notas. Responde 409 `CERTIFICADO_REEMPLAZADO_POR_ESQUELA`. Un intento de esquela en borrador, desaprobado o anulado no bloquea nada. Sus documentos y su historial se siguen consultando.
+
+## Formatos e impresión
+
+Los diseños están en `templates/` y se ajustan en **Configuración > Formatos**. Cada formato tiene versiones y el certificado recuerda con cuál se emitió, de modo que cambiar un diseño no altera los anteriores. El PDF se genera con Chrome o Edge instalado en el servidor.
+
+## Dónde está el código
+
+| Tema | Archivo en `modules/faregas/services/` |
+|---|---|
+| Borradores y emisión | `faregas-certificados.service.js` |
+| Esquela | `faregas-certificado-esquela.service.js` |
+| Cambio de número | `faregas-certificado-reemplazo.service.js` |
+| Rectificación y duplicado | `faregas-rectificaciones.service.js`, `faregas-duplicados.service.js` |
+| Formatos y PDF | `faregas-formatos*.js`, `faregas-certificado-pdf.service.js`, `faregas-pdf-generator.service.js` |
+
+En el frontend: `views/NuevoCertificado` y `views/Inicio`.

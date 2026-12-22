@@ -1,0 +1,41 @@
+# Errores conocidos
+
+El código aparece en la respuesta de la API, en la pestaña Red del navegador. Los errores internos traen también una `referencia` que permite ubicarlos en el registro del servidor.
+
+## Mensajes frecuentes
+
+| Código | Causa | Solución |
+|---|---|---|
+| `BORRADOR_VENCIDO` | Pasaron 24 horas | Crear otro expediente. Si estaba cobrado, puede sustentar una esquela |
+| `CUENTA_FAREGAS_NO_CONFIGURADA` | No hay cuenta bancaria activa, o falta la migración 013 | Registrar la cuenta con la plantilla `013_alta_y_rotacion_…` |
+| `PERMISOS_PERFIL_FUERA_DE_ALCANCE` | Quien edita no tiene el permiso que quiere dar | Que lo haga alguien que lo tenga, o el DBA la primera vez |
+| `SALDO_INSUFICIENTE` | No quedan números, hojas o stickers libres | Revisar saldo y reservas. Distribuir más |
+| `ALMACEN_CENTRAL_NO_INSTALADO` | Falta la migración 020 | Instalarla |
+| `ESQUELA_NO_INSTALADA` | Falta la migración 019 | Instalarla |
+| `SEDE_ALMACEN_CHIP_NO_HABILITADA` | La sede no maneja chips | Usar COLINA, SURCO o SURQUILLO |
+| `IDEMPOTENCIA_CONFLICTO` | La misma solicitud llegó con datos distintos | Recargar y registrar de nuevo |
+| `CERTIFICADO_REEMPLAZADO_POR_ESQUELA` | Se intentó anular o acreditar un certificado reemplazado | No corresponde. El comprobante sostiene al certificado nuevo |
+| `PLAZO_ANULACION_VENCIDO` | Pasaron 24 horas desde la emisión | Evaluar nota de crédito |
+| `CERTIFICADO_IMPORTE_CERO_NO_ANULABLE` | El certificado fue de cortesía | No admite anulación |
+| `NUBEFACT_DEMO_*` | El perfil DEMO no está completo o la sede no está autorizada | Revisar las variables DEMO |
+| `MOTOR_PDF_NO_DISPONIBLE` | No encuentra Chrome ni Edge | Instalarlo o definir `CHROME_BIN` |
+| `MEDIO_PAGO_RETIRADO` | Se usó Cuponidad o Pago Web | Elegir otro medio |
+
+## Problemas ya resueltos
+
+| Problema | Causa | Corrección |
+|---|---|---|
+| Un pago guardado contaba como cobrado | El autoguardado registraba ingresos | Migración 015: preparar y confirmar son pasos distintos |
+| Error 409 al emitir en DEMO | La sede no tenía rango activo para ese tipo | Activación automática al registrar la recepción |
+| Error 409 al pulsar Ir a Inicio después de emitir | El guardado automático trataba de editar un certificado ya emitido | El asistente cierra el borrador al emitir |
+| Chips de 40 dígitos rechazados | La columna era corta | Migración 017 |
+| Falla al instalar la 017 y la 018 desde pgAdmin | Diferencias de fin de línea y edición del archivo | Ejecutores `sql017.cjs` y `sql018.cjs`, que comprueban la huella |
+| El teléfono de los comprobantes era siempre el mismo | Se tomaba de la empresa | Contacto por sede |
+| La caída de una conexión cerraba el backend | Evento de error sin atender | `config/database.js` |
+| El SQL maestro parecía distinto de una base igual | PostgreSQL escribe los `CHECK` de dos formas equivalentes | El inventario las unifica antes de comparar |
+
+## Pendientes conocidos
+
+- `GET /api/faregas/dashboard/documentos-emitidos-extendido` sin fechas responde 500 en lugar de 400. La pantalla siempre las envía.
+- Las rutas de `/api/maestros` y `/api/externos` no exigen sesión. Ver [Seguridad](03_SEGURIDAD_Y_PERMISOS.md#puntos-que-conviene-revisar).
+- Pruebas desactualizadas: ver [Pruebas](09_PRUEBAS.md).
