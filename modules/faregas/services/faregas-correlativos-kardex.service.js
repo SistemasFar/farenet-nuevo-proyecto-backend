@@ -109,7 +109,8 @@ const MENSAJES = Object.freeze({
     MOVIMIENTO_CENTRAL_INCOMPLETO: 'El movimiento no se completó y no se registró. Vuelve a intentarlo.',
     AJUSTE_NO_SUMA_STOCK: 'Un ajuste no puede aumentar el stock de una sede. Registra el material en el Almacén central y recíbelo desde allí.',
     MODELO_ANTERIOR_RETIRADO: 'Este registro ya no está disponible. Los rangos nuevos entran por el Almacén central.',
-    RANGO_EN_ALMACEN_CENTRAL: 'El rango incluye números que están en el Almacén central. Distribúyelos desde allí a la sede.'
+    RANGO_EN_ALMACEN_CENTRAL: 'El rango incluye números que están en el Almacén central. Distribúyelos desde allí a la sede.',
+    RANGO_RESERVADO_RECTIFICACION: 'El rango incluye números apartados para una rectificación de correlativos en curso.'
 });
 
 const errorNegocio = (codigo, statusCode = 409, detalles = null) => Object.assign(new Error(codigo), {
@@ -310,13 +311,15 @@ const evaluarAlertas = async (client, plantaKey, serie, { repuestos = [], propag
 
 /** Devuelve null si la clave ya existía: repetir una solicitud no vuelve a mover el saldo. */
 const insertarMovimiento = async (client, m) => {
+    // La columna de la rectificación existe desde la migración 022: solo se nombra cuando hace falta.
+    const rectifica = Boolean(m.rectificacionId);
     const { rows } = await client.query(`
         INSERT INTO fg_correlativo_movimiento (clave, planta_key, serie, recurso, tipo, entrada, salida, rango_id, certificado_id,
-            numero_desde, numero_hasta, movimiento_origen_id, documento, motivo, usuario, reemplazo_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id, saldo_anterior, saldo_posterior
+            numero_desde, numero_hasta, movimiento_origen_id, documento, motivo, usuario, reemplazo_id${rectifica ? ', rectificacion_id' : ''})
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16${rectifica ? ',$17' : ''}) RETURNING id, saldo_anterior, saldo_posterior
     `, [m.clave, m.plantaKey, m.serie, m.recurso, m.tipo, m.entrada || 0, m.salida || 0, m.rangoId || null, m.certificadoId || null,
         m.desde ?? null, m.hasta ?? null, m.origenId || null, texto(m.documento, 100), texto(m.motivo, 500), m.usuario,
-        m.reemplazoId || null]);
+        m.reemplazoId || null, ...(rectifica ? [m.rectificacionId] : [])]);
     return rows[0] || null;
 };
 
@@ -819,12 +822,28 @@ const cantidadFisica = (valor) => {
     return cantidad;
 };
 
-/** Con la serie bloqueada en exclusiva no puede haber otra emisión ni otro registro del mismo DG en curso. */
-const validarNumerosLibres = async (client, codigoDg, inicio, fin) => {
-    const { rows: [{ central }] } = await client.query("SELECT to_regclass('public.fg_almacen_central_tramo') IS NOT NULL AS central");
+/**
+ * Con la serie bloqueada en exclusiva no puede haber otra emisión ni otro registro del mismo DG en curso.
+ * `rectificacion` describe lo que una rectificación va a retirar, para validar sus números corregidos antes de retirarlo:
+ * { id, desde, hasta, rangos } = la propia operación, sus números originales y los rangos de sede que quedarán anulados.
+ */
+const validarNumerosLibres = async (client, codigoDg, inicio, fin, rectificacion = {}) => {
+    const { rows: [{ central, rectifica }] } = await client.query(`SELECT to_regclass('public.fg_almacen_central_tramo') IS NOT NULL AS central,
+        to_regclass('public.fg_correlativo_rectificacion') IS NOT NULL AS rectifica`);
+    if (rectifica) {
+        const { rows: apartados } = await client.query(`SELECT nuevo_desde, nuevo_hasta FROM fg_correlativo_rectificacion
+            WHERE serie = $1 AND estado = 'EN_PROCESO' AND nuevo_desde <= $3 AND nuevo_hasta >= $2 AND id <> $4 LIMIT 5`,
+        [codigoDg, inicio, fin, rectificacion.id || 0]);
+        if (apartados.length) {
+            throw errorNegocio('RANGO_RESERVADO_RECTIFICACION', 409, { conflictos: apartados.map((r) => ({
+                desde: Number(r.nuevo_desde), hasta: Number(r.nuevo_hasta), serie: codigoDg })) });
+        }
+    }
     if (central) {
         const { rows: guardados } = await client.query(`SELECT numero_desde, numero_hasta FROM fg_almacen_central_tramo
-            WHERE serie = $1 AND numero_desde <= $3 AND numero_hasta >= $2 ORDER BY numero_desde LIMIT 5`, [codigoDg, inicio, fin]);
+            WHERE serie = $1 AND numero_desde <= $3 AND numero_hasta >= $2
+              AND NOT COALESCE(greatest(numero_desde, $2) >= $4::bigint AND least(numero_hasta, $3) <= $5::bigint, false)
+            ORDER BY numero_desde LIMIT 5`, [codigoDg, inicio, fin, rectificacion.desde ?? null, rectificacion.hasta ?? null]);
         if (guardados.length) {
             throw errorNegocio('RANGO_EN_ALMACEN_CENTRAL', 409, { conflictos: guardados.map((r) => ({
                 sede: 'Almacén central', desde: Number(r.numero_desde), hasta: Number(r.numero_hasta), serie: codigoDg })) });
@@ -835,7 +854,8 @@ const validarNumerosLibres = async (client, codigoDg, inicio, fin) => {
         FROM fg_correlativo_certificado_sede r LEFT JOIN fg_planta p ON p.key = r.planta_key
         WHERE r.rango_inicio <= $3 AND r.rango_fin >= $2
           AND ((r.codigo_dg = $1 AND r.estado <> 'ANULADO') OR (r.codigo_dg IS NULL AND r.estado = 'ACTIVO'))
-        ORDER BY r.rango_inicio LIMIT 5`, [codigoDg, inicio, fin]);
+          AND NOT (r.id = ANY($4::bigint[]))
+        ORDER BY r.rango_inicio LIMIT 5`, [codigoDg, inicio, fin, rectificacion.rangos || []]);
     if (cruces.length) {
         throw errorNegocio('RANGO_SE_SOLAPA', 409, { conflictos: cruces.map((r) => ({
             desde: Number(r.rango_inicio), hasta: Number(r.rango_fin), serie: r.codigo_dg || MIXTO })) });

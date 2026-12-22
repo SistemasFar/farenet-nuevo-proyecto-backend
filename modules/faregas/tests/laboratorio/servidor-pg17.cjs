@@ -57,7 +57,8 @@ function pasosDelEsquema() {
     return [
         leer(path.join(BACKEND, 'database/MIGRACION_SCRIPT.sql')), migracion('013_fg_cuenta_bancaria_minima_fase1'), ...fase2,
         ...['015_fg_confirmacion_y_devolucion_caja', '016_fg_kardex_correlativos', '017_fg_reemplazos_archivo_chips',
-            '018_fg_chip_inventario_pendiente', '019_fg_certificacion_esquela', '020_fg_almacen_central', '021_fg_stock_solo_central'].map(migracion)
+            '018_fg_chip_inventario_pendiente', '019_fg_certificacion_esquela', '020_fg_almacen_central', '021_fg_stock_solo_central',
+            '022_fg_rectificacion_correlativos'].map(migracion)
     ];
 }
 

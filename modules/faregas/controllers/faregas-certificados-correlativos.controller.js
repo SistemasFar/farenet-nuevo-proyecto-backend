@@ -3,6 +3,7 @@ const sedeRangos = require('../services/faregas-correlativos-sede.service');
 const kardex = require('../services/faregas-correlativos-kardex.service');
 const consultas = require('../services/faregas-correlativos-consultas.service');
 const almacenCentral = require('../services/faregas-almacen-central.service');
+const rectificacion = require('../services/faregas-correlativos-rectificacion.service');
 const reemplazos = require('../services/faregas-certificado-reemplazo.service');
 const auditoriaService = require('../services/faregas-auditoria.service');
 const { obtenerPlantasAutorizadas } = require('../services/faregas-acceso-sedes.service');
@@ -24,7 +25,7 @@ const auditarConfiguracion = (req, detalle) => auditoriaService.registrarEvento(
 const responderErrorCorrelativo = (res, error) => {
     const codigo = error.code || error.message;
     const status = error.statusCode || error.status || 500;
-    if (status >= 500 && !['KARDEX_NO_INSTALADO', 'ALMACEN_CENTRAL_NO_INSTALADO'].includes(codigo)) {
+    if (status >= 500 && !['KARDEX_NO_INSTALADO', 'ALMACEN_CENTRAL_NO_INSTALADO', 'RECTIFICACION_NO_INSTALADA'].includes(codigo)) {
         console.error('[FAREGAS] Error de correlativos:', error);
         return res.status(500).json({ ok: false, codigo: 'ERROR_INTERNO', message: 'No se pudo completar la operación. Vuelve a intentarlo.' });
     }
@@ -78,7 +79,9 @@ exports.catalogo = ruta(async (req, res) => {
         permisos: Object.fromEntries(Object.entries(kardex.PERMISOS)
             .map(([accion, clave]) => [accion, tienePermisoFaregas(contexto.permisos, clave)])),
         central: { instalado: instalado && await almacenCentral.instalado(), ...Object.fromEntries(Object.entries(almacenCentral.PERMISOS)
-            .map(([accion, clave]) => [accion, tienePermisoFaregas(contexto.permisos, clave)])) }
+            .map(([accion, clave]) => [accion, tienePermisoFaregas(contexto.permisos, clave)])) },
+        rectificacion: { instalado: instalado && await rectificacion.instalado(),
+            permitido: tienePermisoFaregas(contexto.permisos, rectificacion.PERMISO) }
     } });
 });
 

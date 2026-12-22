@@ -6,6 +6,8 @@ const correlativosController = require('../controllers/faregas-certificados-corr
 const { PERMISOS: PERMISOS_CORRELATIVOS } = require('../services/faregas-correlativos-kardex.service');
 const almacenCentralController = require('../controllers/faregas-almacen-central.controller');
 const { PERMISOS: PERMISOS_CENTRAL } = require('../services/faregas-almacen-central.service');
+const rectificacionCorrelativosController = require('../controllers/faregas-correlativos-rectificacion.controller');
+const { PERMISO: PERMISO_RECTIFICAR } = require('../services/faregas-correlativos-rectificacion.service');
 const { PERMISO_ACCESO_GLOBAL_SEDES } = require('../services/faregas-acceso-sedes.service');
 const pagosController = require('../controllers/faregas-pagos.controller');
 const facturacionController = require('../controllers/faregas-facturacion.controller');
@@ -41,6 +43,10 @@ const permisoCentral = (...acciones) => [permisoCorrelativosConfiguracion, crear
     allOf: acciones.map((accion) => PERMISOS_CENTRAL[accion]),
     message: 'No tiene permiso para esta operación del Almacén central.'
 })];
+const permisoRectificar = [permisoCorrelativosConfiguracion, crearMiddlewarePermisoFaregas(db, {
+    allOf: [PERMISO_RECTIFICAR],
+    message: 'No tiene permiso para rectificar correlativos.'
+})];
 const permisoTodasLasSedes = crearMiddlewarePermisoFaregas(db, {
     allOf: [PERMISO_ACCESO_GLOBAL_SEDES],
     message: 'Esta operación abarca todas las sedes y requiere acceso global.'
@@ -50,6 +56,12 @@ const permisoTodasLasSedes = crearMiddlewarePermisoFaregas(db, {
 const facturacionAdminMiddleware = crearMiddlewarePermisoFaregas(db, {
     anyOf: ['MENU_FACTURACION_COMPROBANTES'],
     message: 'No tiene permiso para consultar comprobantes.'
+});
+
+// El archivo del comprobante lo abren las mismas pantallas que ya muestran su enlace; la sede se valida en el servicio.
+const permisoArchivoComprobante = crearMiddlewarePermisoFaregas(db, {
+    anyOf: ['MENU_INICIO', 'MENU_FACTURACION_COMPROBANTES', 'MENU_CHIPS_VENTAS', 'FAREGAS_SOLICITUD_VER'],
+    message: 'No tiene permiso para descargar comprobantes.'
 });
 
 // Borradores y su facturación pertenecen al flujo Inicio. Los controles
@@ -109,6 +121,11 @@ router.get('/correlativos-sede/almacen-central/movimientos', permisoCentral('ver
 router.post('/correlativos-sede/almacen-central/recepciones', permisoCentral('ver', 'recibir'), almacenCentralController.recibir);
 router.post('/correlativos-sede/almacen-central/recepciones/:solicitud/anular', permisoCentral('ver', 'recibir'), almacenCentralController.anularRecepcion);
 router.post('/correlativos-sede/almacen-central/distribuciones', permisoCentral('ver', 'distribuir'), almacenCentralController.distribuir);
+router.get('/correlativos-sede/rectificaciones', permisoRectificar, rectificacionCorrelativosController.listar);
+router.post('/correlativos-sede/rectificaciones/vista-previa', permisoRectificar, rectificacionCorrelativosController.vistaPrevia);
+router.post('/correlativos-sede/rectificaciones', permisoRectificar, rectificacionCorrelativosController.iniciar);
+router.get('/correlativos-sede/rectificaciones/:id', permisoRectificar, rectificacionCorrelativosController.detalle);
+router.post('/correlativos-sede/rectificaciones/:id/procesar', permisoRectificar, rectificacionCorrelativosController.procesar);
 router.get('/correlativos-sede/central-disponible', permisoCorrelativosConfiguracion, almacenCentralController.disponible);
 router.get('/correlativos-sede/catalogo', permisoCorrelativosConfiguracion, correlativosController.catalogo);
 router.get('/correlativos-sede/disponibilidad', permisoCorrelativosConfiguracion, correlativosController.disponibilidad);
@@ -215,6 +232,8 @@ router.get('/borradores/:id/facturacion/pdf', facturacionController.descargarPdf
 router.get('/borradores/:id/facturacion/pdf-nubefact', facturacionController.descargarPdfNubefact);
 router.get('/borradores/:id/facturacion/html', facturacionController.obtenerHtmlFaregas);
 router.post('/borradores/:id/facturacion/regenerar-pdf', facturacionController.regenerarPdfFaregas);
+router.get('/facturacion/documentos/:origen/:documentoId/:formato', permisoArchivoComprobante,
+    documentosElectronicosController.descargarDocumentoElectronico);
 router.get('/facturacion/:facturacionId/pdf', facturacionAdminMiddleware, facturacionController.descargarPdfFaregasPorFacturacionId);
 router.post('/facturacion/:facturacionId/regenerar-pdf', facturacionAdminMiddleware, facturacionController.regenerarPdfFaregasPorFacturacionId);
 

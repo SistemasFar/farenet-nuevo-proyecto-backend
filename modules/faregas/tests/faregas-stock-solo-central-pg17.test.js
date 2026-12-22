@@ -24,6 +24,7 @@ const { Pool, Client } = require('pg');
 const { INVENTARIO } = require('../../../DOCUMENTACION FAREGAS/SQL/herramientas/inventario.cjs');
 
 const migracion = (sufijo = '') => readFileSync(path.join(__dirname, `../database/migrations/021_fg_stock_solo_central${sufijo}.sql`), 'utf8');
+const siguiente = (sufijo = '') => readFileSync(path.join(__dirname, `../database/migrations/022_fg_rectificacion_correlativos${sufijo}.sql`), 'utf8');
 
 test('stock solo desde el almacén central', { skip: !activo }, async (t) => {
     const jwt = require('jsonwebtoken');
@@ -105,6 +106,9 @@ test('stock solo desde el almacén central', { skip: !activo }, async (t) => {
     await t.test('una base con recepciones antiguas sin origen recibe la 021 sin cambiar ningún dato', async () => {
         // La misma huella que usan el maestro y la verificación: no distingue las dos formas en que PostgreSQL escribe un CHECK.
         const catalogo = async () => (await admin.query(`SELECT * FROM (${INVENTARIO}) x ORDER BY tipo, tabla, nombre`)).rows;
+        // La 022 amplía restricciones de la 021: se retira para probar la 021 sola y se vuelve a instalar al final.
+        const completa = await catalogo();
+        await consultas(siguiente('_reversion'));
         const con021 = await catalogo();
         await consultas(migracion('_reversion'));
         assert.notDeepEqual(await catalogo(), con021);
@@ -130,6 +134,8 @@ test('stock solo desde el almacén central', { skip: !activo }, async (t) => {
         assert.deepEqual(verificacion.filter((f) => f.resultado !== 'OK'), []);
         assert.deepEqual(fotoDespues, fotoAntes, 'instalar no cambia ningún dato');
         assert.deepEqual(await chipsDe(), { fisico: 1202, pendiente: 1199, central: 0 });
+        await consultas(siguiente());
+        assert.deepEqual(await catalogo(), completa);
     });
 
     await t.test('diagnóstico de solo lectura: identifica los 999 y no toca nada', async () => {

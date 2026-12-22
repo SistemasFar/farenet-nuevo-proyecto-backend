@@ -56,10 +56,10 @@ const asientos = (r) => [
 
 const insertarCentral = (client, m) => client.query(`
     INSERT INTO fg_almacen_central_movimiento (solicitud, serie, tipo_certificado_clave, recurso, tipo, entrada, salida, numero_desde,
-        numero_hasta, planta_destino, anula_solicitud, documento, observacion, usuario)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, [m.solicitud, m.serie, m.tipoClave, m.recurso, m.tipo,
+        numero_hasta, planta_destino, anula_solicitud, documento, observacion, usuario${m.rectificacionId ? ', rectificacion_id' : ''})
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14${m.rectificacionId ? ',$15' : ''})`, [m.solicitud, m.serie, m.tipoClave, m.recurso, m.tipo,
     m.tipo === 'RECEPCION' ? m.cantidad : 0, m.tipo === 'RECEPCION' ? 0 : m.cantidad, m.desde ?? null, m.hasta ?? null,
-    m.planta || null, m.anula || null, m.documento, m.observacion, m.usuario]);
+    m.planta || null, m.anula || null, m.documento, m.observacion, m.usuario, ...(m.rectificacionId ? [m.rectificacionId] : [])]);
 
 /** true si la misma solicitud ya se registró con los mismos datos; con otros, conflicto. */
 const yaRegistrada = async (client, solicitud, tipo, serie, planta, filas) => {
@@ -107,6 +107,32 @@ const exigirDisponible = async (client, serie, filas) => {
     }
 };
 
+/** Descuenta del central y registra la recepción de la sede. Requiere la sede y la serie ya bloqueadas. */
+const entregarASede = async (client, r, { plantaKey, solicitud, filas, usuario, motivo = 'Recibido del Almacén central', rectificacionId }) => {
+    const serie = r.tipo.codigo;
+    await exigirDisponible(client, serie, filas);
+    // Primero sale del central: así los números dejan de figurar en él antes de registrarse en la sede.
+    for (const f of filas) {
+        await insertarCentral(client, { ...f, solicitud, serie, tipoClave: r.tipo.clave, tipo: 'DISTRIBUCION', planta: plantaKey,
+            documento: r.documento, observacion: r.observacion, usuario, rectificacionId });
+    }
+    const clave = `CEN|${solicitud}`;
+    let id = null;
+    if (r.conRango) {
+        await validarNumerosLibres(client, serie, r.inicio, r.fin, { id: rectificacionId });
+        id = await insertarRecepcion(client, plantaKey, r, { clave, documento: r.documento, observacion: r.observacion, motivo, usuario });
+    } else {
+        for (const f of filas) {
+            await insertarMovimiento(client, { clave: `${clave}|${f.recurso}`, plantaKey, serie, recurso: f.recurso, tipo: 'RECEPCION',
+                entrada: f.cantidad, documento: r.documento, motivo, usuario });
+        }
+    }
+    const activada = await kardex.activarSiCorresponde(client, plantaKey, usuario, 'Activación automática por recepción por tipo');
+    const { atendidas } = await rebalancear(client, plantaKey, serie);
+    await kardex.evaluarAlertas(client, plantaKey, serie, { repuestos: filas.map((f) => f.recurso) });
+    return { id, atendidas, activada };
+};
+
 /** Pasa material del central a una sede ya autorizada para el usuario. Todo ocurre en una sola transacción. */
 const distribuir = async (datos, usuario) => {
     await exigirInstalado();
@@ -123,28 +149,7 @@ const distribuir = async (datos, usuario) => {
                 [`CEN|${solicitud}|CORRELATIVO`]);
             return { ...resumenOperacion(r), id: previa?.id ?? null, repetida: true, atendidas: 0, activada: false };
         }
-        await exigirDisponible(client, serie, filas);
-        // Primero sale del central: así los números dejan de figurar en él antes de registrarse en la sede.
-        for (const f of filas) {
-            await insertarCentral(client, { ...f, solicitud, serie, tipoClave: r.tipo.clave, tipo: 'DISTRIBUCION', planta: plantaKey,
-                documento: r.documento, observacion: r.observacion, usuario });
-        }
-        const clave = `CEN|${solicitud}`;
-        const motivo = 'Recibido del Almacén central';
-        let id = null;
-        if (r.conRango) {
-            await validarNumerosLibres(client, serie, r.inicio, r.fin);
-            id = await insertarRecepcion(client, plantaKey, r, { clave, documento: r.documento, observacion: r.observacion, motivo, usuario });
-        } else {
-            for (const f of filas) {
-                await insertarMovimiento(client, { clave: `${clave}|${f.recurso}`, plantaKey, serie, recurso: f.recurso, tipo: 'RECEPCION',
-                    entrada: f.cantidad, documento: r.documento, motivo, usuario });
-            }
-        }
-        const activada = await kardex.activarSiCorresponde(client, plantaKey, usuario, 'Activación automática por recepción por tipo');
-        const { atendidas } = await rebalancear(client, plantaKey, serie);
-        await kardex.evaluarAlertas(client, plantaKey, serie, { repuestos: filas.map((f) => f.recurso) });
-        return { ...resumenOperacion(r), id, repetida: false, atendidas, activada };
+        return { ...resumenOperacion(r), repetida: false, ...await entregarASede(client, r, { plantaKey, solicitud, filas, usuario }) };
     });
 };
 
@@ -219,4 +224,5 @@ const movimientos = async (filtros = {}) => {
     return { total: rows[0]?.total_filas || 0, pagina, limite, filas: rows.map(({ total_filas: _t, ...fila }) => fila) };
 };
 
-module.exports = { PERMISOS, instalado, recibir, distribuir, anularRecepcion, resumen, disponible, movimientos };
+module.exports = { PERMISOS, instalado, recibir, distribuir, anularRecepcion, resumen, disponible, movimientos,
+    _interno: { insertarCentral, entregarASede } };

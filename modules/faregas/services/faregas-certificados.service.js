@@ -1305,6 +1305,15 @@ exports.anularCertificadoEmitido = async ({ client, certificadoId, justificacion
         && Number(actual.rows[0]?.solicitud_anulacion_id) === sid) {
         return { rowCount: 0, rows: [], yaAnulado: true };
     }
+    // Cuando SUNAT acepta la baja en la misma llamada, el paso fiscal ya anuló el certificado: solo falta enlazar la solicitud.
+    if (actual.rows[0]?.estado === 'ANULADO' && actual.rows[0]?.solicitud_anulacion_id === null) {
+        const enlace = await client.query(
+            `UPDATE fg_certificado SET solicitud_anulacion_id = $2 WHERE id = $1 AND estado = 'ANULADO' AND solicitud_anulacion_id IS NULL`, [cid, sid]);
+        if (enlace.rowCount) {
+            await kardexService.registrarAnulacion(client, cid, user, just);
+            return { rowCount: 0, rows: [], yaAnulado: true };
+        }
+    }
     throw new Error('CERTIFICADO_NO_DISPONIBLE_PARA_ANULACION');
 };
 

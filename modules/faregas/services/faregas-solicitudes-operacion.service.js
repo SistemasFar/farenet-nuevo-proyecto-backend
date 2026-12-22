@@ -293,7 +293,8 @@ const calcularDiferencias = (snapshot, datosPropuestos) => {
 const requiereComprobante = (tipo) => TIPOS_COMPROBANTE.has(tipo) || TIPOS_AMBOS.has(tipo);
 const afectaCertificado = (tipo) => TIPOS_CERTIFICADO.has(tipo) || TIPOS_AMBOS.has(tipo);
 
-const consultaContextoCertificado = (bloquear = false) => `
+/** Con `varios`, $1 es la lista de certificados: la usa la vista previa de una rectificación de correlativos. */
+const consultaContextoCertificado = (bloquear = false, varios = false) => `
     SELECT
         c.id AS certificado_id,
         c.numero_certificado,
@@ -361,7 +362,7 @@ const consultaContextoCertificado = (bloquear = false) => `
           AND od.certificado_id = c.id
     ) fd ON f.id IS NOT NULL
     LEFT JOIN fg_certificado_vehiculo v ON v.certificado_id = c.id
-    WHERE c.id = $1
+    WHERE c.id = ${varios ? 'ANY($1::bigint[])' : '$1'}
     ${bloquear ? 'FOR UPDATE OF c' : ''}
 `;
 
