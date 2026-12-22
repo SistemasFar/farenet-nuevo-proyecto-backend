@@ -1,4 +1,5 @@
 const faregasAuditoriaService = require('../services/faregas-auditoria.service');
+const { unir, prepararDescarga } = require('../services/faregas-nombre-archivo.service');
 
 exports.listarAccesos = async (req, res) => {
     try {
@@ -58,11 +59,11 @@ exports.exportarAuditoria = async (req, res) => {
 
         const csvData = await faregasAuditoriaService.exportarAuditoriaCsv(filtros, req.user || {});
 
-        const modName = (filtros.modulo || 'TODOS').replace(/[^a-zA-Z0-9_-]/g, '');
-        const filename = `Auditoria_FAREGAS_${modName}_${filtros.fechaInicio || 'hoy'}_a_${filtros.fechaFin || 'hoy'}.csv`;
+        const filename = unir(['Auditoria_FAREGAS', filtros.modulo || 'TODOS', filtros.plantaKey,
+            filtros.fechaInicio || 'hoy', 'a', filtros.fechaFin || 'hoy'], 'csv');
 
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        prepararDescarga(res, filename);
         return res.status(200).send(csvData);
     } catch (error) {
         if (error?.codigo === 'RANGO_FECHAS_INVALIDO') {

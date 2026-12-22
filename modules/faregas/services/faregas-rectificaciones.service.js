@@ -32,6 +32,7 @@ const {
     normalizarComponentes,
     normalizarVerificaciones
 } = require('./faregas-rectificacion-datos');
+const { nombreCertificado } = require('./faregas-nombre-archivo.service');
 const TIPO_RECTIFICACION = 'RECTIFICAR_CERTIFICADO';
 const TIPOS_ANULACION = ['ANULAR_CERTIFICADO', 'ANULAR_AMBOS'];
 const ESTADOS_RECTIFICABLES = new Set(['EMITIDO']);
@@ -1537,7 +1538,7 @@ const descargarPdfVersionRectificacion = async (certificadoId, versionId, userCo
         });
         return {
             pdfPath: temporal.pdfPath,
-            filename: `CERTIFICADO-${reemplazo.numero_anterior}-ANULADO-POR-REEMPLAZO.pdf`,
+            filename: nombreCertificado(reemplazo.numero_anterior, { detalle: 'Anulado_por_reemplazo' }),
             limpiar: temporal.limpiar,
             version: mapearVersion(version)
         };
@@ -1552,7 +1553,9 @@ const descargarPdfVersionRectificacion = async (certificadoId, versionId, userCo
     }
     return {
         pdfPath,
-        filename: `CERTIFICADO-${numero}-v${version.numero_version}${version.es_vigente ? '' : '-NO-VIGENTE'}.pdf`,
+        filename: nombreCertificado(numero, {
+            detalle: `Version_${version.numero_version}${version.es_vigente ? '' : '_No_vigente'}`
+        }),
         version: mapearVersion(version)
     };
 };

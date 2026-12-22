@@ -1,5 +1,6 @@
 const service = require('../services/faregas-certificado-esquela.service');
 const auditoriaService = require('../services/faregas-auditoria.service');
+const { prepararDescarga } = require('../services/faregas-nombre-archivo.service');
 
 const responder = (res, error) => {
     const status = error.statusCode || (error.code === '23505' ? 409 : null);
@@ -72,9 +73,8 @@ exports.subirDocumento = async (req, res) => {
 };
 
 const entregarArchivo = (res, documento) => {
-        const nombre = documento.nombre.replace(/[^\w.\- ]/g, '_');
         res.setHeader('Content-Type', documento.mime);
-        res.setHeader('Content-Disposition', `attachment; filename="${nombre}"; filename*=UTF-8''${encodeURIComponent(documento.nombre)}`);
+        prepararDescarga(res, documento.nombre);
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
         res.setHeader('Cache-Control', 'private, no-store');

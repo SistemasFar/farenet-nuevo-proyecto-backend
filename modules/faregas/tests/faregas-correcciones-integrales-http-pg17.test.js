@@ -300,10 +300,10 @@ test('correcciones integrales: reemplazo de certificados y chips de códigos lar
                 [4, 'DG-39-000004', null, true]]);
         // El PDF reemplazado sale marcado; el original se conserva y sigue disponible.
         const marcado = await pedir('operador', 'GET', `/${id}/rectificacion/versiones/${historial.versiones[0].id}/pdf`);
-        assert.match(marcado.archivo, /CERTIFICADO-DG-39-000001-ANULADO-POR-REEMPLAZO\.pdf/);
+        assert.match(marcado.archivo, /Certificado_DG-39-000001_Anulado_por_reemplazo\.pdf/);
         const original = await pedir('operador', 'GET', `/${id}/rectificacion/versiones/${historial.versiones[0].id}/pdf?original=1`);
         for (const p of [marcado, original]) assert.equal(p.body.subarray(0, 5).toString(), '%PDF-');
-        assert.match(original.archivo, /CERTIFICADO-DG-39-000001-v1-NO-VIGENTE\.pdf/);
+        assert.match(original.archivo, /Certificado_DG-39-000001_Version_1_No_vigente\.pdf/);
         const lista = await pedir('operador', 'GET', '/borradores?search=DG-39-000001');
         assert.deepEqual(lista.body.data.map((f) => [f.numeroCertificado, f.reemplazos.length]), [['DG-39-000004', 3]]);
     });
@@ -367,7 +367,7 @@ test('correcciones integrales: reemplazo de certificados y chips de códigos lar
         assert.match(vista.html, /reemplaza al certificado N\.° DG-41-000501, anulado por emisión de duplicado/);
         assert.equal((vista.html.match(/DG-41-000501/g) || []).length, 1);
         const pdfDup = await pedir('operador', 'GET', `/duplicados/${dup.id}/pdf`);
-        assert.deepEqual([pdfDup.body.subarray(0, 5).toString(), /DUPLICADO-DG-41-000502\.pdf/.test(pdfDup.archivo)], ['%PDF-', true]);
+        assert.deepEqual([pdfDup.body.subarray(0, 5).toString(), /Certificado_Duplicado_DG-41-000502\.pdf/.test(pdfDup.archivo)], ['%PDF-', true]);
 
         // Rectificar el duplicado y volver a duplicar: la cadena sigue y cada comprobante conserva su número.
         bien(await rectificar(id, { color: 'AZUL' }, 2));
@@ -377,7 +377,7 @@ test('correcciones integrales: reemplazo de certificados y chips de códigos lar
             ['RECTIFICACION', 'DG-41-000502', 'DG-41-000503'], ['DUPLICADO', 'DG-41-000503', 'DG-41-000504']]);
         const ya = bien(await pedir('operador', 'GET', `/duplicados/${dup.id}`));
         assert.deepEqual([ya.numeroCertificado, ya.reemplazadoPor], ['DG-41-000502', 'DG-41-000503']);
-        assert.match((await pedir('operador', 'GET', `/duplicados/${dup.id}/pdf`)).archivo, /DUPLICADO-DG-41-000502-ANULADO-POR-REEMPLAZO/);
+        assert.match((await pedir('operador', 'GET', `/duplicados/${dup.id}/pdf`)).archivo, /Certificado_Duplicado_DG-41-000502_Anulado_por_reemplazo/);
         assert.match(bien(await pedir('operador', 'GET', `/duplicados/${dup.id}/vista`)).html, /CERTIFICADO SIN VALIDEZ/);
         const historial = bien(await pedir('operador', 'GET', '/duplicados/historial'));
         assert.deepEqual(historial.items.map((i) => [i.numeroAnterior, i.numeroCertificado]).sort(),

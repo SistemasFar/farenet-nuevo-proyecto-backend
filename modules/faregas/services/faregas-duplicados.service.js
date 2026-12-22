@@ -9,6 +9,7 @@ const { prepararHtmlDuplicado } = require('./faregas-duplicado-pdf.service');
 const kardex = require('./faregas-correlativos-kardex.service');
 const reemplazos = require('./faregas-certificado-reemplazo.service');
 const pdfVersionService = require('./faregas-rectificacion-pdf.service');
+const { nombreDuplicado } = require('./faregas-nombre-archivo.service');
 
 const PRECIO_DUPLICADO = 50;
 const BASE_DUPLICADO = 42.37;
@@ -823,8 +824,10 @@ exports.obtenerDocumento = async (duplicadoId, userContext) => {
     `, [duplicadoId]);
     return {
         html: await htmlDelDuplicado(duplicado),
-        filename: `DUPLICADO-${String(duplicado.numero_certificado || duplicado.id).replace(/[^A-Za-z0-9_-]/g, '-')}${
-            duplicado.reemplazado_por ? '-ANULADO-POR-REEMPLAZO' : ''}.pdf`
+        numeroCertificado: duplicado.numero_certificado || duplicado.id,
+        filename: nombreDuplicado(duplicado.numero_certificado || duplicado.id, {
+            detalle: duplicado.reemplazado_por ? 'Anulado_por_reemplazo' : ''
+        })
     };
 };
 

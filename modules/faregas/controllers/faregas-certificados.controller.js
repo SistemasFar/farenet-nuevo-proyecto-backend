@@ -5,6 +5,7 @@ const { responderErrorCorrelativo } = require('./faregas-certificados-correlativ
 const db = require('../../../config/database');
 const auditoriaService = require('../services/faregas-auditoria.service');
 const certificadoPdfService = require('../services/faregas-certificado-pdf.service');
+const { prepararDescarga } = require('../services/faregas-nombre-archivo.service');
 
 const auditarCertificado = (req, detalle) => auditoriaService.registrarEventoCertificado(
     auditoriaService.contextoRequest(req, {
@@ -805,7 +806,7 @@ exports.descargarPdfCertificado = async (req, res) => {
             mensaje: 'Se descargó el PDF del certificado emitido.'
         });
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="${pdfTemporal.filename}"`);
+        prepararDescarga(res, pdfTemporal.filename);
         res.setHeader('Cache-Control', 'private, no-store');
         return res.sendFile(pdfTemporal.pdfPath, (error) => {
             pdfTemporal?.limpiar();

@@ -687,7 +687,7 @@ guardarMappings: async (formatoId, versionId, mappings) => {
     const doc = new Docxtemplater(zip, { paragraphLoop: true, linebreaks: true });
     
     doc.render(dummyData);
-    return { tipo: 'DOCX_DINAMICO', data: doc.getZip().generate({ type: 'nodebuffer', compression: 'DEFLATE' }) };
+    return { tipo: 'DOCX_DINAMICO', formatoCodigo: verRes.rows[0].formato_codigo, data: doc.getZip().generate({ type: 'nodebuffer', compression: 'DEFLATE' }) };
   },
 
   activarVersion: async (formatoId, versionId) => {

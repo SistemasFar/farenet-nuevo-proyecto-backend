@@ -1,6 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const facturacionService = require('../services/faregas-facturacion.service');
 const config = require('../../../config/integrations.config');
+const { nombreComprobante, prepararDescarga } = require('../services/faregas-nombre-archivo.service');
 const { diagnosticarErrorLocal } = require('../services/faregas-contingencia-errores');
 const auditoriaService = require('../services/faregas-auditoria.service');
 const { responderErrorCorrelativo } = require('./faregas-certificados-correlativos.controller');
@@ -260,7 +261,7 @@ exports.descargarPdfFaregas = async (req, res) => {
         const facturacion = await obtenerFacturacionAutorizadaPorCertificado(req.params.id, req.user);
         const result = await comprobanteImpresoService.generarPdf(facturacion.id);
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename="${result.filename}"`);
+        prepararDescarga(res, result.nombreDescarga, { enLinea: true });
         return res.sendFile(result.pdfPath);
     } catch (error) {
         return responderError(res, error);
@@ -278,7 +279,7 @@ exports.descargarPdfNubefact = async (req, res) => {
         }
         const pdf = await descargaNubefactService.descargarPdfNubefact(facturacion.enlace_pdf);
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="${descargaNubefactService.nombreArchivoNubefact(facturacion)}"`);
+        prepararDescarga(res, nombreComprobante(facturacion));
         res.setHeader('Cache-Control', 'private, no-store');
         return res.send(pdf);
     } catch (error) {
@@ -292,7 +293,7 @@ exports.descargarPdfFaregasPorFacturacionId = async (req, res) => {
         await autorizarFacturacion(facturacionId, req.user);
         const result = await comprobanteImpresoService.generarPdf(facturacionId);
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename="${result.filename}"`);
+        prepararDescarga(res, result.nombreDescarga, { enLinea: true });
         return res.sendFile(result.pdfPath);
     } catch (error) {
         return responderError(res, error);

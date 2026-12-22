@@ -8,6 +8,7 @@ const tarifasService = require('./faregas-tarifas.service');
 const { cargarContextoPermisosFaregas, tienePermisoFaregas } = require('./faregas-autorizacion-permisos.service');
 const { modoDemoCompartido } = require('./faregas-nubefact-demo.policy');
 const { esDemoGeneradoPorNubefact, esDocumentoBaseOperable } = require('./faregas-documento-tributario-policy');
+const { nombreComprobante, nombreEsquela } = require('./faregas-nombre-archivo.service');
 
 /**
  * Certificación por esquela.
@@ -660,14 +661,16 @@ const descargarDocumento = async (documentoId, user) => {
     if (!/^[1-9][0-9]{0,15}$/.test(String(documentoId))) throw errorNegocio('ESQUELA_DOCUMENTO_NO_ENCONTRADO', 404);
     const { permisos, usuario } = await contextoPermisos(db, user);
     const { rows: [doc] } = await db.query(`
-        SELECT d.*, e.planta_key, e.estado AS estado_esquela, e.usuario_creacion, e.certificado_id
-        FROM fg_certificado_esquela_documento d JOIN fg_certificado_esquela e ON e.id = d.esquela_id WHERE d.id = $1`, [documentoId]);
+        SELECT d.*, e.planta_key, e.estado AS estado_esquela, e.usuario_creacion, e.certificado_id,
+               COALESCE(c.numero_certificado, e.numero_certificado_origen) AS numero_referencia
+        FROM fg_certificado_esquela_documento d JOIN fg_certificado_esquela e ON e.id = d.esquela_id
+        LEFT JOIN fg_certificado c ON c.id = e.certificado_id WHERE d.id = $1`, [documentoId]);
     if (!doc) throw errorNegocio('ESQUELA_DOCUMENTO_NO_ENCONTRADO', 404);
     const propio = doc.estado_esquela === 'BORRADOR' && doc.usuario_creacion === user.username
         && tienePermisoFaregas(permisos, PERMISOS.REGISTRAR);
     if (!propio && !tienePermisoFaregas(permisos, PERMISOS.DOCUMENTOS)) throw errorNegocio('ESQUELA_PERMISO_DENEGADO', 403);
     await exigirSede(user, usuario.perfil_id, doc.planta_key);
-    return { nombre: doc.nombre_original, mime: doc.mime, contenido: doc.contenido, sha256: doc.sha256, certificadoId: Number(doc.certificado_id) };
+    return { nombre: nombreEsquela(doc.numero_referencia, doc.nombre_original), mime: doc.mime, contenido: doc.contenido, sha256: doc.sha256, certificadoId: Number(doc.certificado_id) };
 };
 
 const descargarAsociado = async (certificadoId, tipo, user) => {
@@ -697,7 +700,7 @@ const descargarAsociado = async (certificadoId, tipo, user) => {
         const proveedor = require('./faregas-descarga-nubefact.service');
         if (factura.enlace_pdf) {
             try {
-                return { nombre: proveedor.nombreArchivoNubefact(factura), mime: 'application/pdf',
+                return { nombre: nombreComprobante(factura), mime: 'application/pdf',
                     contenido: await proveedor.descargarPdfNubefact(factura.enlace_pdf) };
             } catch (error) {
                 if (!factura.enlace_pdf_faregas) throw error;
@@ -715,7 +718,7 @@ const descargarAsociado = async (certificadoId, tipo, user) => {
         if (!stat.isFile() || stat.size > proveedor.MAX_PDF_BYTES) throw noDisponible();
         const contenido = await fs.readFile(archivo);
         if (contenido.subarray(0, 5).toString() !== '%PDF-') throw noDisponible();
-        return { nombre, mime: 'application/pdf', contenido };
+        return { nombre: nombreComprobante(factura), mime: 'application/pdf', contenido };
     }
 
     if (tipo !== 'nuevo' && tipo !== 'anterior') throw noDisponible();

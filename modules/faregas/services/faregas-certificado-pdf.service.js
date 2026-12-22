@@ -3,6 +3,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { generarPdfDesdeHtml } = require('./faregas-pdf-generator.service');
+const { nombreCertificado } = require('./faregas-nombre-archivo.service');
 
 const limpiarNombre = (valor) => String(valor || 'CERTIFICADO')
     .normalize('NFD')
@@ -27,7 +28,7 @@ const generarPdfTemporal = async ({ html, certificadoId, numeroCertificado }) =>
 
     return {
         pdfPath,
-        filename: `CERTIFICADO-${referencia}.pdf`,
+        filename: nombreCertificado(referencia),
         limpiar: () => {
             try {
                 if (fs.existsSync(pdfPath)) fs.unlinkSync(pdfPath);

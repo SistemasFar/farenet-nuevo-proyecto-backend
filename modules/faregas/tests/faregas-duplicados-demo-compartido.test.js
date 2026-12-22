@@ -278,7 +278,7 @@ test('duplicado DEMO compartido: flujo completo S/ 50.00 (boleta y factura), ide
     assert.equal(vista.numeroCertificado, 'DG-41-000505');
     assert.match(vista.html, /DG-41-000505/);
     const doc = await duplicadosService.obtenerDocumento(7, user);
-    assert.equal(doc.filename, 'DUPLICADO-DG-41-000505.pdf');
+    assert.equal(doc.filename, 'Certificado_Duplicado_DG-41-000505.pdf');
     assert.equal(doc.html, state.duplicado.html_nuevo);
 });
 

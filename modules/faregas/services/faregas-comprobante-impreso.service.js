@@ -13,6 +13,7 @@ const {
     agruparDesglosePagos,
     derivarMedioPago
 } = require('./faregas-facturacion.rules');
+const { nombreComprobante } = require('./faregas-nombre-archivo.service');
 
 const COMPROBANTES_STORAGE_PATH = process.env.FAREGAS_COMPROBANTES_STORAGE_PATH
     || path.join(__dirname, '../../../uploads/comprobantes');
@@ -569,7 +570,9 @@ async function generarPdf(facturacionId, options = {}) {
         [relativeUrl, facturacionId]
     );
 
-    return { success: true, facturacionId, pdfPath: outputPath, filename, enlacePdfFaregas: relativeUrl };
+    // El archivo guardado conserva su nombre técnico; solo cambia el nombre con el que se entrega.
+    const nombreDescarga = nombreComprobante(facturacion, { detalle: 'Representacion_FAREGAS' });
+    return { success: true, facturacionId, pdfPath: outputPath, filename, nombreDescarga, enlacePdfFaregas: relativeUrl };
 }
 
 async function regenerarRepresentacion(facturacionId) {

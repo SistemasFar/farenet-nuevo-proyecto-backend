@@ -2,6 +2,7 @@ const duplicadosService = require('../services/faregas-duplicados.service');
 const certificadoPdfService = require('../services/faregas-certificado-pdf.service');
 const descargaNubefactService = require('../services/faregas-descarga-nubefact.service');
 const kardexService = require('../services/faregas-correlativos-kardex.service');
+const { nombreComprobante, prepararDescarga } = require('../services/faregas-nombre-archivo.service');
 
 const MENSAJES = {
     PLACA_INVALIDA: 'Ingrese una placa válida.',
@@ -114,10 +115,10 @@ exports.descargarPdf = async (req, res) => {
         temporal = await certificadoPdfService.generarPdfTemporal({
             html: documento.html,
             certificadoId: req.params.id,
-            numeroCertificado: documento.filename.replace(/\.pdf$/i, '')
+            numeroCertificado: documento.numeroCertificado
         });
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="${documento.filename}"`);
+        prepararDescarga(res, documento.filename);
         res.setHeader('Cache-Control', 'private, no-store');
         return res.sendFile(temporal.pdfPath, (error) => {
             temporal?.limpiar();
@@ -140,7 +141,7 @@ exports.descargarComprobante = async (req, res) => {
         }
         const pdf = await descargaNubefactService.descargarPdfNubefact(facturacion.enlacePdf);
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="${descargaNubefactService.nombreArchivoNubefact(facturacion)}"`);
+        prepararDescarga(res, nombreComprobante(facturacion));
         res.setHeader('Cache-Control', 'private, no-store');
         return res.send(pdf);
     } catch (error) { return responderError(res, error); }

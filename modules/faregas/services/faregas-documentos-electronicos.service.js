@@ -1039,6 +1039,32 @@ exports.obtenerNotaCreditoParaDescarga = async (certificadoId, notaId, userConte
     return nota;
 };
 
+const ORIGENES_ARCHIVO = {
+    facturacion: `SELECT f.id, f.tipo_comprobante AS tipo, f.serie, f.numero, f.nro_comprobante,
+            COALESCE(c.planta_key, f.planta_key) AS planta_key, f.enlace_pdf, f.enlace_xml, f.enlace_cdr
+        FROM fg_facturacion f LEFT JOIN fg_certificado c ON c.id = f.certificado_id WHERE f.id = $1`,
+    credito: `SELECT id, 'CREDITO' AS tipo, serie, numero, nro_comprobante, planta_key, enlace_pdf, enlace_xml, enlace_cdr
+        FROM fg_credito WHERE id = $1`,
+    debito: `SELECT id, 'DEBITO' AS tipo, serie, numero, nro_comprobante, planta_key, enlace_pdf, enlace_xml, enlace_cdr
+        FROM fg_debito WHERE id = $1`
+};
+
+// PDF, XML o CDR ya emitidos por el proveedor. Solo lee el enlace guardado: no emite, no consulta el estado y no
+// reserva correlativos.
+exports.obtenerDocumentoParaDescarga = async (origen, documentoId, formato, userContext) => {
+    const id = Number(documentoId);
+    if (!Object.hasOwn(ORIGENES_ARCHIVO, origen) || !['pdf', 'xml', 'cdr'].includes(formato)
+        || !Number.isSafeInteger(id) || id <= 0) throw errorNegocio('DOCUMENTO_NO_ENCONTRADO', 404);
+    const { rows: [documento] } = await db.query(ORIGENES_ARCHIVO[origen], [id]);
+    if (!documento) throw errorNegocio('DOCUMENTO_NO_ENCONTRADO', 404);
+    if (!await validarAccesoPlanta(userContext.username, userContext.perfil_id, documento.planta_key)) {
+        throw errorNegocio('PLANTA_NO_AUTORIZADA', 403);
+    }
+    const enlace = String(documento[`enlace_${formato}`] || '').trim();
+    if (!enlace) throw errorNegocio('ARCHIVO_COMPROBANTE_NO_DISPONIBLE', 404);
+    return { ...documento, enlace };
+};
+
 const tipoDocumentoCliente = (codigo) => ({
     0: 'SIN DOCUMENTO',
     1: 'DNI',
@@ -1300,13 +1326,19 @@ const generarAnulacionConAcceso = async (referenciaId, data, userContext, depend
             );
         }
         const codigoUnico = crearCodigoUnico(objetivo.row.id, `FGA${objetivo.prefijo}`);
-        const insert = await client.query(`
+        // Reenvío de una baja que el proveedor no llegó a registrar: es la misma, con el mismo código único. No se crea otra.
+        const insert = dependencies.reenviarAnulacionId ? await client.query(`
+            UPDATE fg_documento_anulacion SET estado = 'PENDIENTE', motivo = $3, intentos = intentos + 1, fecha_ultimo_intento = CURRENT_TIMESTAMP,
+                   usuario_modificacion = $4, fecha_modificacion = CURRENT_TIMESTAMP
+            WHERE id = $1 AND ${objetivo.fk} = $2 AND estado IN ('ERROR', 'RECHAZADO') AND ticket_sunat IS NULL RETURNING *
+        `, [dependencies.reenviarAnulacionId, objetivo.row.id, motivo, userContext.username]) : await client.query(`
             INSERT INTO fg_documento_anulacion
                 (${objetivo.fk}, motivo, codigo_unico, estado, intentos,
                  fecha_ultimo_intento, usuario_creacion)
             VALUES ($1,$2,$3,'PENDIENTE',1,CURRENT_TIMESTAMP,$4) RETURNING *
         `, [objetivo.row.id, motivo, codigoUnico, userContext.username]);
         const anulacion = insert.rows[0];
+        if (!anulacion) throw errorNegocio('ANULACION_ACTIVA', 409);
         const payload = {
             tipoDeComprobante: objetivo.tipoComprobante,
             serie: objetivo.row.serie,
@@ -1315,7 +1347,7 @@ const generarAnulacionConAcceso = async (referenciaId, data, userContext, depend
             codigoUnico
         };
         const operacionId = await registrarOperacion(client, {
-            referencia: { anulacion_id: anulacion.id }, operacion: 'ANULAR', numeroIntento: 1,
+            referencia: { anulacion_id: anulacion.id }, operacion: 'ANULAR', numeroIntento: Number(anulacion.intentos || 1),
             estado: 'PENDIENTE', solicitud: payload, username: userContext.username
         });
         if (autorizacionInventario) await autorizacionInventario.registrarReserva(Number(anulacion.id));

@@ -3,6 +3,7 @@ const multer = require('multer');
 const db = require('../../../config/database');
 const { faregasFormatosService } = require('../services/faregas-formatos.service');
 const formatosSistemaVisualService = require('../services/faregas-formatos-sistema-visual.service');
+const { unir, prepararDescarga } = require('../services/faregas-nombre-archivo.service');
 const { VARIABLES_CATALOG } = require('../services/faregas-formatos.variables');
 const { authFaregasMiddleware: verificarToken } = require('../middlewares/faregas-auth.middleware');
 const { crearMiddlewarePermisoFaregas } = require('../middlewares/faregas-permisos.middleware');
@@ -151,7 +152,7 @@ router.get('/:id/versiones/:versionId/preview', verificarToken, requireAdministr
       return res.json({ tipo: preview.tipo, html: preview.data });
     }
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-    res.setHeader('Content-Disposition', `attachment; filename=preview_${req.params.versionId}.docx`);
+    prepararDescarga(res, unir(['Vista_previa_formato', preview.formatoCodigo, `version-${req.params.versionId}`], 'docx'));
     res.send(preview.data);
   } catch (error) {
     res.status(400).json({ message: error.message });

@@ -7,6 +7,7 @@ const custodiaService = require('../services/faregas-credencial-custodia.service
 const credencialesTemporalesService = require('../services/faregas-credenciales-temporales.service');
 const mfaService = require('../services/faregas-mfa.service');
 const auditoriaService = require('../services/faregas-auditoria.service');
+const { unir, prepararDescarga } = require('../services/faregas-nombre-archivo.service');
 
 const contextoAuditoria = (req) => auditoriaService.contextoRequest(req);
 
@@ -622,6 +623,8 @@ exports.descargarInventarioRenovado = async (req, res) => {
             fechaGeneracion: new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' })
         });
 
+        const fecha = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+        const nombre = unir(['Credenciales_Usuarios_FAREGAS', fecha], 'xlsx');
         await auditoriaService.registrarEvento({
             ...contextoAuditoria(req),
             categoria: 'USUARIOS',
@@ -629,11 +632,11 @@ exports.descargarInventarioRenovado = async (req, res) => {
             evento: 'INVENTARIO_CREDENCIALES_DESCARGADO',
             mensaje: `Descarga administrativa del inventario dinámico de credenciales por ${req.user.username}`,
             entidad: 'fg_usuario',
-            documento_referencia: 'faregas_credenciales_renovadas.xlsx'
+            documento_referencia: nombre
         });
 
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        res.setHeader('Content-Disposition', 'attachment; filename="faregas_credenciales_renovadas.xlsx"');
+        prepararDescarga(res, nombre);
         res.send(buffer);
     } catch (e) {
         console.error('Error al generar inventario de credenciales:', e);

@@ -220,6 +220,7 @@ exports.descargarPdfVersion = async (req, res) => {
             req.user,
             { original: req.query.original === '1' }
         );
+        res.append('Access-Control-Expose-Headers', 'Content-Disposition');
         return res.download(data.pdfPath, data.filename, (error) => {
             data.limpiar?.();
             if (error) console.error('[FAREGAS RECTIFICACION PDF]', error.message);
