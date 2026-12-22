@@ -14,10 +14,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Pool } = require('pg');
+const { recibirEnSede, conHojas, abastecerCorrelativos } = require('./laboratorio/abastecer-central.cjs');
 
 test('kardex de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async (t) => {
     const db = require('../../../config/database');
     const k = require('../services/faregas-correlativos-kardex.service');
+    const central = require('../services/faregas-almacen-central.service');
     const sedeRangos = require('../services/faregas-correlativos-sede.service');
     const alertas = require('../services/faregas-correlativos-alertas.service');
     const consultas = require('../services/faregas-correlativos-consultas.service');
@@ -73,7 +75,7 @@ test('kardex de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async
             c.release();
         }
     };
-    const recibir = (plantaKey, tipoCertificado, rangoInicio, rangoFin, extra = {}) => k.registrarRecepcion({
+    const recibir = (plantaKey, tipoCertificado, rangoInicio, rangoFin, extra = {}) => recibirEnSede(db, {
         plantaKey, tipoCertificado, rangoInicio, rangoFin, fechaRecepcion: '2026-11-16', responsable: 'DAJHANA ALVAREZ',
         idempotencia: randomUUID(), ...extra
     }, U);
@@ -110,14 +112,14 @@ test('kardex de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async
     const alertasDe = (planta, serie) => filas(`SELECT recurso, nivel, estado, ciclo FROM fg_correlativo_alerta
         WHERE planta_key = $1 AND serie = $2 ORDER BY id`, [planta, serie]);
 
-    await t.test('recepciones de 40, 51, 100 y 200 números, sin límite de 50; responsable y hojas los pone el sistema', async () => {
+    await t.test('recepciones de 40, 51, 100 y 200 números, sin límite de 50; responsable lo pone el sistema', async () => {
         // Simplificación 2026-12-18: el responsable es el usuario autenticado (lo enviado se ignora), las hojas son
         // final - inicial + 1 (aunque se envíe otro número) y el documento ya no se pide.
         for (const [a, b, n] of [[70521, 70560, 40], [70561, 70611, 51], [71000, 71099, 100], [72000, 72199, 200]]) {
-            const { id } = await recibir('K1', 'GLP_ANUAL', a, b, { hojas: n + 7, stickers: n, documento: 'RE-LOG-19' });
+            const { id } = await recibir('K1', 'GLP_ANUAL', a, b, { hojas: n, stickers: n, documento: 'RE-LOG-19' });
             const r = await uno('SELECT * FROM fg_correlativo_certificado_sede WHERE id = $1', [id]);
             assert.deepEqual([Number(r.cantidad), r.codigo_dg, r.estado, r.responsable, r.usuario_registro, Number(r.hojas), r.documento],
-                [n, '41', 'VIGENTE', U, U, n, null]);
+                [n, '41', 'VIGENTE', U, U, n, 'RE-LOG-19']);
         }
         assert.equal((await libre('K1', '41')).saldo, 391);
         assert.equal((await libre('K1', '41', 'HOJA')).saldo, 391);
@@ -128,18 +130,18 @@ test('kardex de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async
             [['K1', 'GLP_ANUAL', 0, 5], 'RANGO_INICIO_INVALIDO'], [['K1', 'GLP_ANUAL', 10, 5], 'RANGO_FIN_INVALIDO'],
             [['K1', 'GLP_ANUAL', 999990, 1000005], 'NUMERO_EXCEDE_FORMATO'], [['K1', 'TALLER_GLP', 1, 5], 'TIPO_SIN_NUMERACION'],
             [['K1', 'DG38', 1, 5], 'TIPO_INVALIDO'],
-            [['K1', 'GLP_ANUAL', 80000, 80001, { fechaRecepcion: '2999-01-01' }], 'FECHA_RECEPCION_INVALIDA'],
-            [['K1', 'GLP_ANUAL', 80000, 80001, { fechaRecepcion: '2026-02-30' }], 'FECHA_RECEPCION_INVALIDA'],
             [['K1', 'GLP_ANUAL', 80000, 80001, { stickers: -1 }], 'CANTIDAD_FISICA_INVALIDA'],
             [['K1', 'GLP_ANUAL', 80000, 80001, { stickers: 1.5 }], 'CANTIDAD_FISICA_INVALIDA'],
             [['K1', 'GLP_ANUAL', 80000, 80001, { idempotencia: 'x' }], 'IDEMPOTENCIA_REQUERIDA']
         ];
         for (const [args, esperado] of casos) await assert.rejects(recibir(...args), codigo(esperado));
         const idempotencia = randomUUID();
-        const r = await Promise.all([1, 2, 3].map(() => recibir('K1', 'GLP_ANUAL', 80000, 80009, { idempotencia })));
+        const repetir = conHojas({ plantaKey: 'K1', tipoCertificado: 'GLP_ANUAL', rangoInicio: 81000, rangoFin: 81009, idempotencia });
+        await abastecerCorrelativos(db, repetir, U);
+        const r = await Promise.all([1, 2, 3].map(() => central.distribuir(repetir, U)));
         assert.equal(new Set(r.map((x) => x.id)).size, 1);
         assert.equal(r.filter((x) => !x.repetida).length, 1);
-        await assert.rejects(recibir('K1', 'GLP_ANUAL', 80000, 80008, { idempotencia }), codigo('IDEMPOTENCIA_CONFLICTO'));
+        await assert.rejects(recibir('K1', 'GLP_ANUAL', 81000, 81008, { idempotencia }), codigo('IDEMPOTENCIA_CONFLICTO'));
         assert.equal((await libre('K1', '41')).saldo, 401);
     });
 
@@ -149,7 +151,7 @@ test('kardex de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async
         await recibir('K2', 'GNV_ANUAL', 70521, 70560);
         const r = await Promise.allSettled([recibir('K1', 'GLP_ANUAL', 90000, 90050), recibir('K2', 'GLP_ANUAL', 90040, 90090)]);
         assert.deepEqual(r.map((x) => x.status).sort(), ['fulfilled', 'rejected']);
-        codigo('RANGO_SE_SOLAPA')(r.find((x) => x.status === 'rejected').reason);
+        assert.match(r.find((x) => x.status === 'rejected').reason.code, /^(RANGO_SE_SOLAPA|CENTRAL_RANGO_NO_DISPONIBLE|CENTRAL_SALDO_INSUFICIENTE)$/);
     });
 
     await t.test('un rango no puede contener números de certificados históricos', async () => {
@@ -254,8 +256,9 @@ test('kardex de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async
     });
 
     await t.test('varias recepciones activas se consumen por orden de llegada y sin saltos', async () => {
-        await recibir('K4', 'GLP_ANUAL', 400101, 400102, { fechaRecepcion: '2026-12-02' });
-        await recibir('K4', 'GLP_ANUAL', 400201, 400202, { fechaRecepcion: '2026-12-01' });
+        await recibir('K4', 'GLP_ANUAL', 400101, 400102);
+        const { id: antigua } = await recibir('K4', 'GLP_ANUAL', 400201, 400202);
+        await k.editarRango(antigua, { fechaRecepcion: '2026-12-01' });
         assert.equal(await k.modoSede(db, 'K4'), 'POR_TIPO', 'activada al recibir');
         const nros = [];
         for (let i = 0; i < 4; i += 1) nros.push((await emitir(await certificado('K4'))).nro);
@@ -339,7 +342,7 @@ test('kardex de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async
         await ajustar('K6', '41', { recurso: 'CORRELATIVO', tipo: 'INUTILIZACION', numeroDesde: 600001, numeroHasta: 600002 });
         const perdido = await ajustar('K6', '41', { recurso: 'CORRELATIVO', tipo: 'PERDIDA', numeroDesde: 600004 });
         await assert.rejects(ajustar('K6', '41', { recurso: 'CORRELATIVO', tipo: 'PERDIDA', numeroDesde: 600004 }), codigo('NUMERO_YA_ENTREGADO'));
-        await assert.rejects(ajustar('K6', '41', { recurso: 'CORRELATIVO', tipo: 'AJUSTE', sentido: 'ENTRADA', numeroDesde: 600005 }), codigo('AJUSTE_INVALIDO'));
+        await assert.rejects(ajustar('K6', '41', { recurso: 'CORRELATIVO', tipo: 'AJUSTE', sentido: 'ENTRADA', numeroDesde: 600005 }), codigo('AJUSTE_NO_SUMA_STOCK'));
         assert.equal((await emitir(await certificado('K6'))).nro, 600003);
         await assert.rejects(ajustar('K6', '41', { recurso: 'CORRELATIVO', tipo: 'PERDIDA', numeroDesde: 600003 }), codigo('NUMERO_YA_ENTREGADO'));
         await assert.rejects(k.anularRecepcion(id, { motivo: 'x' }, U), codigo('RECEPCION_CON_CONSUMO'));
@@ -408,7 +411,10 @@ test('kardex de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async
         // Sin stickers suficientes y siendo obligatorios no emite; un ajuste de stickers no toca hojas ni números.
         await assert.rejects(emitir(await certificado('K9')), codigo('CUPO_NO_DISPONIBLE'));
         const numeros = (await libre('K9', '41')).saldo;
-        await ajustar('K9', '41', { recurso: 'STICKER', tipo: 'AJUSTE', sentido: 'ENTRADA', cantidad: 1 });
+        for (const recurso of ['HOJA', 'STICKER']) {
+            await assert.rejects(ajustar('K9', '41', { recurso, tipo: 'AJUSTE', sentido: 'ENTRADA', cantidad: 1 }), codigo('AJUSTE_NO_SUMA_STOCK'));
+        }
+        await recibirEnSede(db, { plantaKey: 'K9', tipoCertificado: 'GLP_ANUAL', stickers: 1, idempotencia: randomUUID() }, U);
         assert.deepEqual([(await libre('K9', '41')).saldo, (await libre('K9', '41', 'HOJA')).saldo], [numeros, hojas0 - 2]);
         await emitir(await certificado('K9'));
         assert.equal((await libre('K9', '41', 'STICKER')).saldo, 0);
@@ -422,58 +428,32 @@ test('kardex de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async
         await cuadra();
     });
 
-    await t.test('edición: datos descriptivos libres; números y stickers se corrigen solo sin uso, con permiso y con rastro', async () => {
+    await t.test('edición: solo datos descriptivos; el material se corrige anulando y vuelve al Almacén central', async () => {
         const fila = (id) => uno('SELECT * FROM fg_correlativo_certificado_sede WHERE id = $1', [id]);
+        const saldos = async () => [(await libre('K1', '41')).saldo, (await libre('K1', '41', 'HOJA')).saldo, (await libre('K1', '41', 'STICKER')).saldo];
+        const enCentral = async () => Object.fromEntries((await filas("SELECT recurso, saldo::int FROM fg_almacen_central_saldo WHERE serie = '41'"))
+            .map((f) => [f.recurso, f.saldo]));
+        const antes = await saldos();
         const { id } = await recibir('K1', 'GLP_ANUAL', 95000, 95009, { stickers: 10 });
         const r = await k.editarRango(id, { rangoInicio: 95000, rangoFin: 95009, responsable: 'OTRA PERSONA', documento: 'G-1', observacion: 'Guía 1' });
         assert.deepEqual([r.responsable, r.documento, r.observacion], [U, 'G-1', 'Guía 1'], 'el responsable no se cambia a mano');
-        await assert.rejects(k.editarRango(id, { rangoFin: 95019 }), codigo('CORRECCION_NO_AUTORIZADA'));
-        await assert.rejects(k.editarRango(id, { rangoFin: 95019 }, U), codigo('CORRECCION_NO_AUTORIZADA'));
-        await assert.rejects(k.editarRango(id, { stickers: 11 }, U), codigo('CORRECCION_NO_AUTORIZADA'));
-        await assert.rejects(k.editarRango(id, { rangoFin: 70530 }, U, { corregirCantidades: true }), codigo('RANGO_FIN_INVALIDO'));
-        await assert.rejects(k.editarRango(id, { rangoInicio: 72100, rangoFin: 72110 }, U, { corregirCantidades: true }), codigo('RANGO_SE_SOLAPA'));
-        assert.equal((await fila(id)).estado, 'VIGENTE', 'un error deja la recepción como estaba');
-        const antes = [(await libre('K1', '41')).saldo, (await libre('K1', '41', 'HOJA')).saldo, (await libre('K1', '41', 'STICKER')).saldo];
-        const c = await k.editarRango(id, { rangoFin: 95019, stickers: 20 }, 'k_super1', { corregirCantidades: true });
-        assert.deepEqual([Number(c.rango_inicio), Number(c.rango_fin), Number(c.hojas), Number(c.stickers), c.corrigeA, c.estado, c.responsable,
-            Number(c.rango_origen_id)], [95000, 95019, 20, 20, id, 'VIGENTE', 'k_super1', id]);
-        assert.equal((await fila(id)).estado, 'ANULADO');
-        assert.deepEqual([(await libre('K1', '41')).saldo, (await libre('K1', '41', 'HOJA')).saldo, (await libre('K1', '41', 'STICKER')).saldo],
-            [antes[0] + 10, antes[1] + 10, antes[2] + 10]);
-        assert.deepEqual((await filas("SELECT recurso, salida::int s FROM fg_correlativo_movimiento WHERE rango_id = $1 AND tipo = 'COMPENSACION' ORDER BY id", [id]))
-            .map((m) => [m.recurso, m.s]), [['CORRELATIVO', 10], ['HOJA', 10], ['STICKER', 10]]);
+        for (const cambio of [{ rangoFin: 95019 }, { rangoInicio: 95005 }, { stickers: 11 }, { hojas: 50 }]) {
+            await assert.rejects(k.editarRango(id, cambio), codigo('RECEPCION_NO_MODIFICABLE'));
+        }
+        assert.deepEqual(await saldos(), antes.map((n) => n + 10), 'ninguna edición cambia el stock');
+        const central = await enCentral();
+        const anulada = await k.anularRecepcion(id, { motivo: 'Error de digitación' }, U);
+        assert.equal(anulada.devueltoAlCentral, true);
+        assert.deepEqual([(await fila(id)).estado, await saldos()], ['ANULADO', antes]);
+        const devuelto = await enCentral();
+        assert.deepEqual(['CORRELATIVO', 'HOJA', 'STICKER'].map((x) => devuelto[x] - central[x]), [10, 10, 10], 'el material vuelve al central');
         await cuadra();
-        // Validación final 2026-12-18: también se corrige el número inicial; las hojas se recalculan y el formato DG se valida.
-        await assert.rejects(k.editarRango(c.id, { rangoInicio: 0 }, 'k_super1', { corregirCantidades: true }), codigo('RANGO_INICIO_INVALIDO'));
-        await assert.rejects(k.editarRango(c.id, { rangoInicio: 95020 }, 'k_super1', { corregirCantidades: true }), codigo('RANGO_FIN_INVALIDO'));
-        await assert.rejects(k.editarRango(c.id, { rangoInicio: 95000.5 }, 'k_super1', { corregirCantidades: true }), codigo('RANGO_INICIO_INVALIDO'));
-        await assert.rejects(k.editarRango(c.id, { rangoFin: 10000000 }, 'k_super1', { corregirCantidades: true }), codigo('NUMERO_EXCEDE_FORMATO'));
-        await assert.rejects(k.editarRango(c.id, { rangoInicio: 90045 }, 'k_super1', { corregirCantidades: true }), codigo('RANGO_SE_SOLAPA'),
-            'el nuevo inicio alcanza números ya recibidos (duplicado)');
-        const saldosAntes = [(await libre('K1', '41')).saldo, (await libre('K1', '41', 'HOJA')).saldo, (await libre('K1', '41', 'STICKER')).saldo];
-        const ci = await k.editarRango(c.id, { rangoInicio: 95005, stickers: 15 }, 'k_super1', { corregirCantidades: true });
-        assert.deepEqual([Number(ci.rango_inicio), Number(ci.rango_fin), Number(ci.hojas), Number(ci.stickers), Number(ci.numero_actual), ci.corrigeA],
-            [95005, 95019, 15, 15, 95004, Number(c.id)]);
-        assert.deepEqual([(await libre('K1', '41')).saldo, (await libre('K1', '41', 'HOJA')).saldo, (await libre('K1', '41', 'STICKER')).saldo],
-            [saldosAntes[0] - 5, saldosAntes[1] - 5, saldosAntes[2] - 5]);
-        await cuadra();
-        // Con un número entregado ya no se corrige: se informa el motivo.
-        const { id: usado } = await recibir('K1', 'GLP_ANUAL', 96000, 96004, { fechaRecepcion: '2026-01-01' });
+        await recibir('K1', 'GLP_ANUAL', 95000, 95009, { stickers: 10 });
+        // Con un número entregado o con una reserva de lo cobrado, la recepción ya no se anula.
+        const { id: usado } = await recibir('K1', 'GLP_ANUAL', 96000, 96004);
+        await k.editarRango(usado, { fechaRecepcion: '2026-01-01' });
         assert.equal((await emitir(await certificado('K1'))).nro, 96000);
-        await assert.rejects(k.editarRango(usado, { rangoFin: 96009 }, U, { corregirCantidades: true }), codigo('RECEPCION_CON_USO_NO_CORREGIBLE'));
-        const { saldo } = await libre('K1', '41');
-        await k.anularRecepcion(ci.id, { motivo: 'Error de digitación' }, U);
-        assert.equal((await libre('K1', '41')).saldo, saldo - 15);
-        await recibir('K1', 'GLP_ANUAL', 95000, 95009);
-        // Con una reserva de lo cobrado (certificado vinculado, sin número aún) la recepción no se corrige.
-        await admin.query("INSERT INTO fg_planta(key, nombre, empresa_key) VALUES ('K13', 'SEDE K13', 'FAREGAS') ON CONFLICT DO NOTHING");
-        const { id: reservada } = await recibir('K13', 'GLP_ANUAL', 97000, 97004);
-        const cobrado = await certificado('K13');
-        await cobrar(cobrado);
-        await reservar(cobrado);
-        await assert.rejects(k.editarRango(reservada, { rangoInicio: 97001 }, 'k_super1', { corregirCantidades: true }),
-            codigo('RECEPCION_CON_USO_NO_CORREGIBLE'));
-        assert.equal((await fila(reservada)).estado, 'VIGENTE');
+        await assert.rejects(k.anularRecepcion(usado, { motivo: 'x' }, U), codigo('RECEPCION_CON_CONSUMO'));
         // El rango mixto de una sede sin recepciones por tipo corrige sus números, como hoy.
         const rango = await mixto('K11', 1001, 1040);
         const m = await k.editarRango(rango, { rangoInicio: 1005, rangoFin: 1030 });
@@ -632,9 +612,13 @@ test('kardex de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async
         assert.deepEqual(await niveles(), [`HOJA:${ciclo}:AMBAR`, `HOJA:${ciclo}:ROJO`], 'con 19 pasa a rojo');
         for (let i = 0; i < 19; i += 1) await emitir(await certificado('KA'));
         assert.deepEqual(await niveles(), [`HOJA:${ciclo}:AMBAR`, `HOJA:${ciclo}:ROJO`], 'hasta 0 sigue en rojo sin repetir');
-        // Reposición de 12 (todavía menos de 20): un aviso rojo nuevo; perder 4 números no lo repite.
+        // Reposición de 12 (todavía menos de 20): sigue en rojo, así que no repite el aviso; perder 4 números tampoco.
         await recibir('KA', 'GLP_ANUAL', 120101, 120112);
         await ajustar('KA', '41', { recurso: 'CORRELATIVO', tipo: 'PERDIDA', numeroDesde: 120109, numeroHasta: 120112 });
+        assert.deepEqual(await niveles(), [`HOJA:${ciclo}:AMBAR`, `HOJA:${ciclo}:ROJO`], 'dentro de la misma banda no se repite');
+        // Al volver a verde el aviso se rearma: la siguiente caída a rojo sí se notifica, una sola vez.
+        await recibirEnSede(db, { plantaKey: 'KA', tipoCertificado: 'GLP_ANUAL', hojas: 30, idempotencia: randomUUID() }, U);
+        await ajustar('KA', '41', { recurso: 'HOJA', tipo: 'DETERIORO', cantidad: 30 });
         const lista = await niveles();
         assert.equal(lista.length, 3, JSON.stringify(lista));
         assert.ok(lista[2].startsWith('HOJA:') && lista[2].endsWith(':ROJO') && !lista[2].startsWith(`HOJA:${ciclo}:`));

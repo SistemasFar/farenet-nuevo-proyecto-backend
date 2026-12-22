@@ -139,52 +139,15 @@ exports.sugerirRangoSede = ruta(async (req, res) => {
 
 // --- Recepciones ------------------------------------------------------------------------------------
 
-exports.agregarRangoSede = ruta(async (req, res) => {
-    const datos = req.body || {};
-    const sede = await exigirSede(req, datos.plantaKey);
-    if (!await kardex.instalado(db)) {
-        // Sin la migración 016 se conserva el registro anterior, incluido su límite.
-        const anterior = await sedeRangos.agregarRango({ plantaKey: sede.key, rango_inicio: datos.rangoInicio, rango_fin: datos.rangoFin,
-            fechaAsignacion: datos.fechaAsignacion || null, observacion: datos.observacion || null });
-        await auditarConfiguracion(req, { evento: 'CORRELATIVO_SEDE_CREADO', entidad_id: Number(anterior.id), planta_key: sede.key,
-            mensaje: `Asignó el rango ${rangoTexto(anterior)} a la sede ${sede.nombre}.` });
-        return res.status(201).json({ ok: true, data: anterior });
-    }
-    const resultado = await kardex.registrarRecepcion({ ...datos, plantaKey: sede.key }, req.user.username);
-    if (!resultado.repetida) {
-        await auditarConfiguracion(req, {
-            evento: 'CORRELATIVO_RECEPCION_REGISTRADA',
-            entidad_id: resultado.id,
-            planta_key: sede.key,
-            mensaje: `Registró la recepción ${datos.rangoInicio}-${datos.rangoFin} (${datos.tipoCertificado}) en ${sede.nombre}.`,
-            // Las hojas no se escriben: son final - inicial + 1. El responsable es el usuario de la sesión.
-            datos: { tipo: datos.tipoCertificado, desde: datos.rangoInicio, hasta: datos.rangoFin,
-                hojas: Number(datos.rangoFin) - Number(datos.rangoInicio) + 1, stickers: datos.stickers ?? null, responsable: req.user.username }
-        });
-        if (resultado.activada) {
-            await auditarConfiguracion(req, { evento: 'CORRELATIVO_SEDE_ACTIVADA', entidad: 'fg_correlativo_sede_config', planta_key: sede.key,
-                mensaje: `La sede ${sede.nombre} pasó sola a correlativos por tipo con su primera recepción por tipo.`,
-                datos: { motivo: 'Activación automática por recepción por tipo', recepcionId: resultado.id } });
-        }
-    }
-    res.status(resultado.repetida ? 200 : 201).json({ ok: true, data: resultado });
-});
-
 exports.editarRangoSede = ruta(async (req, res) => {
     const previo = await exigirSedeDeRango(req);
-    // Corregir números o stickers anula y vuelve a registrar la recepción: exige el mismo permiso que eliminarla.
-    const contexto = await cargarContextoPermisosFaregas(db, req.user.username);
-    const resultado = await kardex.editarRango(previo.id, req.body || {}, req.user.username, {
-        corregirCantidades: tienePermisoFaregas(contexto.permisos, kardex.PERMISOS.cerrar)
-    });
+    const resultado = await kardex.editarRango(previo.id, req.body || {});
     const resumen = (r) => ({ desde: Number(r.rango_inicio), hasta: Number(r.rango_fin), observacion: r.observacion || null,
         responsable: r.responsable || null, documento: r.documento || null, stickers: r.stickers ?? null });
     await auditarConfiguracion(req, {
         evento: 'CORRELATIVO_SEDE_ACTUALIZADO',
         entidad_id: Number(resultado.id || previo.id),
-        mensaje: resultado.corrigeA
-            ? `Corrigió la recepción ${rangoTexto(previo)}: ahora ${rangoTexto(resultado)}.`
-            : `Actualizó el rango ${rangoTexto(resultado)}.`,
+        mensaje: `Actualizó el rango ${rangoTexto(resultado)}.`,
         planta_key: resultado.planta_key,
         datos_previos: resumen(previo),
         datos_nuevos: resumen(resultado)
@@ -217,9 +180,9 @@ exports.anularRecepcion = ruta(async (req, res) => {
     const resultado = await kardex.anularRecepcion(previo.id, req.body || {}, req.user.username);
     if (!resultado.repetida) {
         await auditarConfiguracion(req, { evento: 'CORRELATIVO_RECEPCION_ANULADA', entidad_id: Number(previo.id), planta_key: previo.planta_key,
-            mensaje: `Anuló ${resultado.codigo_dg ? 'la recepción' : 'el rango mixto'} ${rangoTexto(previo)} sin uso.`, datos: { motivo: req.body?.motivo,
+            mensaje: `Anuló ${resultado.codigo_dg ? 'la recepción' : 'el rango mixto'} ${rangoTexto(previo)} sin uso.${resultado.devueltoAlCentral ? ' El material volvió al Almacén central.' : ''}`, datos: { motivo: req.body?.motivo,
                 serie: resultado.codigo_dg || kardex.MIXTO, estadoPrevio: previo.estado, contadorPrevio: Number(previo.numero_actual),
-                declaradoSinUso: Boolean(resultado.declaradoSinUso), evidencia: resultado.evidencia,
+                declaradoSinUso: Boolean(resultado.declaradoSinUso), devueltoAlCentral: Boolean(resultado.devueltoAlCentral), evidencia: resultado.evidencia,
                 cantidad: Number(resultado.cantidad), hojas: resultado.hojas, stickers: resultado.stickers } });
     }
     res.json({ ok: true, data: resultado });
@@ -299,7 +262,9 @@ exports.regularizarMixto = ruta(async (req, res) => {
 });
 
 // --- Rutas del modelo anterior (/correlativos y /correlativos-plan) --------------------------------------
-// Ninguna pantalla las usa, pero siguen publicadas: respetan las mismas sedes que el resto.
+// Ninguna pantalla las usa. Las consultas respetan las mismas sedes que el resto; las que creaban o ampliaban rangos sin
+// pasar por el Almacén central están retiradas.
+exports.modeloAnteriorRetirado = (_req, res) => responderErrorCorrelativo(res, kardex.errorNegocio('MODELO_ANTERIOR_RETIRADO', 410));
 
 const guardia = (tarea) => async (req, res, next) => {
     try {

@@ -18,6 +18,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Pool } = require('pg');
+const { abastecerChips } = require('./laboratorio/abastecer-central.cjs');
 
 test('inventario de chips por sede elegida con el DEMO compartido', { skip: !activo }, async (t) => {
     const jwt = require('jsonwebtoken');
@@ -82,6 +83,10 @@ test('inventario de chips por sede elegida con el DEMO compartido', { skip: !act
     });
 
     await t.test('recepción en la sede elegida, no en la activa; el DEMO compartido ya no la bloquea', async () => {
+        // Sin stock en el central ninguna sede recibe.
+        const vacia = await mover('almacen', 'recepciones', { plantaKey: '160', cantidad: 1 });
+        assert.equal(vacia.status, 409, JSON.stringify(vacia.body));
+        await abastecerChips({ cantidad: 12 }, { username: 'f_almacen', perfil_id: 'ALMACEN' });
         const r = await mover('almacen', 'recepciones', { plantaKey: '160', cantidad: 5 });
         assert.equal(r.status, 201, JSON.stringify(r.body));
         assert.deepEqual(await saldos('160'), { ...vacio, fisico: 5, pendiente: 5 });

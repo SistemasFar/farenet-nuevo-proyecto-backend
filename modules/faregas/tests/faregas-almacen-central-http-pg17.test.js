@@ -127,7 +127,7 @@ test('almacén central', { skip: !activo }, async (t) => {
             const r = await estado();
             assert.equal(r.saldo + r.sedes.reduce((s, x) => s + x.fisico, 0), 100);
         }
-        mal(await chip('central', 'distribuciones', { plantaKey: '13', cantidad: 26 }), 409, /supera el saldo/);
+        mal(await chip('central', 'distribuciones', { plantaKey: '13', cantidad: 26 }), 409, /tiene 25 chips disponibles/);
         // El usuario que solo tiene SURCO no distribuye a otra sede ni ve sus saldos.
         mal(await chip('solosurco', 'distribuciones', { plantaKey: '13', cantidad: 1 }), 403);
         assert.deepEqual(Object.keys(fisicos(bien(await pedir('solosurco', 'GET', '/chips/almacen-central')))), ['SURCO']);
@@ -150,12 +150,16 @@ test('almacén central', { skip: !activo }, async (t) => {
         assert.deepEqual(sede.map((m) => [m.tipo, m.entrada, m.otraSede, m.saldo]), [['RECEPCION', 40, 'ALMACEN_CENTRAL', 40]]);
     });
 
-    await t.test('chips: la sede consolida, rechaza códigos repetidos, transfiere, recibe directo y vende', async () => {
+    await t.test('chips: la sede consolida, rechaza códigos repetidos, transfiere, recibe del central y vende', async () => {
         const mover = (tipo, datos) => pedir('central', 'POST', `/chips/inventario-fisico/${tipo}`, { solicitud: randomUUID(), ...datos });
         bien(await mover('consolidaciones', { plantaKey: '98', numeros: ['CEN-1', 'CEN-2'] }));
         mal(await mover('consolidaciones', { plantaKey: '160', numeros: ['cen-1'] }), 409);
         bien(await mover('transferencias', { plantaKey: '98', destinoKey: '160', cantidad: 5 }));
+        // El central quedó en 0: la pantalla de la sede no puede inventar stock.
+        mal(await mover('recepciones', { plantaKey: '13', cantidad: 3 }), 409, /CENTRAL_SALDO_INSUFICIENTE/);
+        bien(await chip('central', 'recepciones', { cantidad: 3 }));
         bien(await mover('recepciones', { plantaKey: '13', cantidad: 3 }));
+        assert.equal((await estado()).saldo, 0, 'recibir desde la sede descuenta el central');
         assert.deepEqual(fisicos(await estado()), { SURCO: 35, SURQUILLO: 40, COLINA: 28 });
         const user = { username: 'central', perfil_id: 'CENTRAL' };
         const vender = async (planta) => {
@@ -202,14 +206,15 @@ test('almacén central', { skip: !activo }, async (t) => {
     const sedeDe = (r, plantaKey) => r.sedes.find((s) => s.plantaKey === plantaKey).saldos;
     const directa = (datos) => pedir('central', 'POST', CO, { idempotencia: randomUUID(), fechaRecepcion: '2026-12-20', responsable: 'x', ...datos });
 
-    await t.test('correlativos: 100 números DG-22 en el central no sirven para emitir ni se registran en una sede', async () => {
+    await t.test('correlativos: 100 números DG-22 en el central no sirven para emitir hasta que se distribuyen', async () => {
         bien(await corr('central', 'recepciones', { tipoCertificado: 'GNV_ANUAL', rangoInicio: 1001, rangoFin: 1100, hojas: 100, stickers: 80, documento: 'GR-9' }));
         const r = await resumen('22');
         assert.deepEqual([r.central, r.tramos], [{ CORRELATIVO: 100, HOJA: 100, STICKER: 80 }, [{ desde: 1001, hasta: 1100, cantidad: 100 }]]);
         assert.ok(r.sedes.every((s) => s.saldos.CORRELATIVO === 0 && s.saldos.HOJA === 0));
-        mal(await directa({ plantaKey: '98', tipoCertificado: 'GNV_ANUAL', rangoInicio: 1050, rangoFin: 1060 }), 409, /RANGO_EN_ALMACEN_CENTRAL/);
+        // La recepción de la sede solo toma números que el central tiene.
+        mal(await directa({ plantaKey: '98', tipoCertificado: 'GNV_ANUAL', rangoInicio: 1095, rangoFin: 1105 }), 409, /CENTRAL_RANGO_NO_DISPONIBLE/);
         await assert.rejects(db.query(`INSERT INTO fg_correlativo_certificado_sede(planta_key, rango_inicio, rango_fin, numero_actual, estado, tipo_certificado_clave, codigo_dg)
-            VALUES ('98', 1050, 1060, 1049, 'VIGENTE', 'GNV_ANUAL', '22')`), /RANGO_SE_SOLAPA/, 'también lo impide la base');
+            VALUES ('98', 1050, 1060, 1049, 'VIGENTE', 'GNV_ANUAL', '22')`), /RANGO_SE_SOLAPA|RECEPCION_SIN_ORIGEN_CENTRAL/, 'también lo impide la base');
         for (const [a, b] of [[1100, 1110], [990, 1001], [1001, 1100]]) {
             mal(await corr('central', 'recepciones', { tipoCertificado: 'GNV_ANUAL', rangoInicio: a, rangoFin: b }), 409);
         }
@@ -218,7 +223,7 @@ test('almacén central', { skip: !activo }, async (t) => {
     });
 
     await t.test('correlativos: solo se distribuyen en su propia categoría', async () => {
-        mal(await corr('central', 'distribuciones', { tipoCertificado: 'GLP_ANUAL', rangoInicio: 1001, rangoFin: 1010, plantaKey: '98' }), 409, /CENTRAL_RANGO_NO_DISPONIBLE/);
+        mal(await corr('central', 'distribuciones', { tipoCertificado: 'GLP_ANUAL', rangoInicio: 1001, rangoFin: 1010, plantaKey: '98' }), 409, /CENTRAL_SALDO_INSUFICIENTE/);
         mal(await corr('central', 'distribuciones', { tipoCertificado: 'CONFORMIDAD', hojas: 1, plantaKey: '98' }), 409, /CENTRAL_SALDO_INSUFICIENTE/);
         // El mismo número en otra categoría es otro certificado y sí se admite.
         bien(await corr('central', 'recepciones', { tipoCertificado: 'GLP_ANUAL', rangoInicio: 1001, rangoFin: 1010 }));
@@ -244,7 +249,7 @@ test('almacén central', { skip: !activo }, async (t) => {
         mal(await corr('central', 'recepciones', { tipoCertificado: 'GNV_ANUAL', rangoInicio: 1041, rangoFin: 1045 }), 409);
         mal(await corr('solosurco', 'distribuciones', { tipoCertificado: 'GNV_ANUAL', hojas: 1, plantaKey: '160' }), 403);
         const { id } = dobles.find((x) => !x.body.data.repetida).body.data;
-        mal(await pedir('central', 'PATCH', `${CO}/${id}`, { rangoFin: 1055 }), 409, /RECEPCION_DE_CENTRAL_NO_CORREGIBLE/);
+        mal(await pedir('central', 'PATCH', `${CO}/${id}`, { rangoFin: 1055 }), 409, /RECEPCION_NO_MODIFICABLE/);
     });
 
     await t.test('hojas y stickers se distribuyen sin correlativos y la disponibilidad no los cuenta dos veces', async () => {
@@ -286,7 +291,12 @@ test('almacén central', { skip: !activo }, async (t) => {
         assert.deepEqual(recepcion.map((x) => x.status).sort(), [201, 409]);
         const cruce = await Promise.all([corr('central', 'recepciones', { tipoCertificado: 'CONFORMIDAD', rangoInicio: 7001, rangoFin: 7010 }),
             directa({ plantaKey: '13', tipoCertificado: 'CONFORMIDAD', rangoInicio: 7005, rangoFin: 7006 })]);
-        assert.deepEqual(cruce.map((x) => x.status).sort(), [201, 409], JSON.stringify(cruce));
+        // La sede solo pudo recibir si el central ya tenía esos números, y entonces salieron de él.
+        assert.equal(cruce[0].status, 201, JSON.stringify(cruce));
+        assert.ok([201, 409].includes(cruce[1].status), JSON.stringify(cruce));
+        const dg39 = await resumen('39');
+        const recibidos39 = recepcion.find((x) => x.status === 201).body.data.correlativos + 10;
+        assert.equal(dg39.sedes.reduce((s, x) => s + x.saldos.CORRELATIVO, dg39.central.CORRELATIVO), recibidos39);
         const r = await resumen('22');
         assert.deepEqual([r.central.CORRELATIVO, r.central.HOJA, r.sedes.reduce((s, x) => s + x.saldos.CORRELATIVO, r.central.CORRELATIVO),
             r.sedes.reduce((s, x) => s + x.saldos.HOJA, r.central.HOJA)], [70, 5, 100, 100]);

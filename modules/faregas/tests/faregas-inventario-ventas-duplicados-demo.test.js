@@ -38,7 +38,7 @@ const facturacionService = require('../services/faregas-facturacion.service');
 const proveedor = require('../integrations/nubefact-faregas.client');
 const { construirPayloadNubefact } = require('../integrations/nubefact-faregas.adapter');
 
-test('inventario DEMO: ingreso de chip11 en SURCO (98), rechazo de duplicado, importación en lote y transferencia entre sedes (98 -> 13)', async (t) => {
+test('inventario DEMO: sin ingreso directo en una sede y transferencia entre sedes (98 -> 13)', async (t) => {
     const origConnect = db.connect;
     const origQuery = db.query;
     t.after(() => {
@@ -60,7 +60,7 @@ test('inventario DEMO: ingreso de chip11 en SURCO (98), rechazo de duplicado, im
         if (s.includes("to_regclass('public.fg_chip_codigo_reserva')")) return { rows: [{ ok: false }], rowCount: 1 };
         if (s.includes('information_schema.columns') && s.includes('codigo_autogenerable')) return { rows: [{ ok: false }], rowCount: 1 };
         if (s.includes('FROM fg_producto_inventariable')) {
-            return { rows: [{ id: 1, codigo: 'CHIP', nombre: 'Chip GNV/GLP', tipo: 'CHIP_SERIALIZADO', activo: true, codigo_autogenerable: false }], rowCount: 1 };
+            return { rows: [{ id: 1, codigo: 'CHIP', nombre: 'Chip GNV/GLP', tipo: 'CHIP_SERIALIZADO', activo: true, stock_permitido: true, codigo_autogenerable: false }], rowCount: 1 };
         }
         if (s.includes('SELECT numero_chip FROM fg_chip WHERE numero_chip = ANY')) {
             const encontrados = (params[0] || []).filter(n => chipsDb.has(n)).map(n => ({ numero_chip: n }));
@@ -96,25 +96,12 @@ test('inventario DEMO: ingreso de chip11 en SURCO (98), rechazo de duplicado, im
 
     const user = { username: 'almacen_surco', perfil_id: 'ADMIN', planta_key: '98' };
 
-    // 1. Ingreso del caso real: chip11 en SURCO (98)
-    const creados = await chipsService.ingresar({ plantaKey: '98', productoInventariableId: 1, numeros: ['chip11'], referencia: 'LOTE-SURCO-1' }, user);
-    assert.equal(creados.length, 1);
-    assert.equal(creados[0].numero_chip, 'CHIP11');
-    assert.equal(chipsDb.get('CHIP11').planta_actual_key, '98');
-    assert.equal(chipsDb.get('CHIP11').estado, 'DISPONIBLE');
+    // 1. Una sede ya no crea chips escribiendo códigos: el servicio de ingreso directo no existe.
+    assert.equal(chipsService.ingresar, undefined);
+    ['CHIP11', 'CHIP12', 'CHIP13', 'CHIP14'].forEach((numero) => chipsDb.set(numero,
+        { id: nextId++, producto_inventariable_id: 1, numero_chip: numero, planta_actual_key: '98', estado: 'DISPONIBLE' }));
 
-    // 2. Rechazo de chip duplicado
-    await assert.rejects(
-        chipsService.ingresar({ plantaKey: '98', productoInventariableId: 1, numeros: ['chip11'] }, user),
-        { message: 'CHIP_DUPLICADO' }
-    );
-
-    // 3. Importación de inventario en lote (escáner / CSV)
-    const lote = await chipsService.ingresar({ plantaKey: '98', productoInventariableId: 1, numeros: 'CHIP12\nCHIP13\nCHIP14', referencia: 'IMPORT-CSV' }, user);
-    assert.equal(lote.length, 3);
-    assert.equal(chipsDb.size, 4);
-
-    // 4. Movimiento entre sedes autorizadas: SURCO (98) -> COLINA (13)
+    // 2. Movimiento entre sedes autorizadas: SURCO (98) -> COLINA (13)
     const movidos = await chipsService.transferir({ origenKey: '98', destinoKey: '13', productoInventariableId: 1, numeros: ['CHIP12', 'CHIP13'], referencia: 'TRASLADO-COLINA' }, user);
     assert.equal(movidos, 2);
     assert.equal(chipsDb.get('CHIP12').planta_actual_key, '13');

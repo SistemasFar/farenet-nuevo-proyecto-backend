@@ -399,38 +399,6 @@ const sugerirRango = async (queryable, { plantaKey } = {}) => {
 // ---------------------------------------------------------------------------
 
 /**
- * "Asignar rango a sede". Alta desde la interfaz: valida y escribe, en una sola
- * transacción, para que la exclusión global sea la última palabra.
- */
-exports.agregarRango = async (datos) => {
-    const inicio = numero(datos.rango_inicio);
-    const fin = numero(datos.rango_fin);
-    const client = await db.connect();
-    try {
-        await client.query('BEGIN');
-        await bloquearSede(client, datos.plantaKey);
-        const validado = await validarRango(client, datos);
-        const { rows } = await client.query(`
-            INSERT INTO fg_correlativo_certificado_sede
-                (planta_key, rango_inicio, rango_fin, numero_actual, estado,
-                 fecha_asignacion, observacion)
-            VALUES ($1, $2, $3, $4, 'ACTIVO',
-                    COALESCE($5::timestamp, CURRENT_TIMESTAMP), $6)
-            RETURNING id, planta_key, rango_inicio, rango_fin, numero_actual, cantidad,
-                      disponibles, estado, fecha_asignacion, fecha_cierre, observacion
-        `, [datos.plantaKey, inicio, fin, inicio - 1,
-            datos.fechaAsignacion || null, datos.observacion || null]);
-        await client.query('COMMIT');
-        return { ...rows[0], ...validado };
-    } catch (error) {
-        await client.query('ROLLBACK');
-        throw traducirErrorDeExclusion(error);
-    } finally {
-        client.release();
-    }
-};
-
-/**
  * Edición de un rango existente.
  *
  *  - Sin consumo: se pueden corregir desde y hasta mientras no solapen.

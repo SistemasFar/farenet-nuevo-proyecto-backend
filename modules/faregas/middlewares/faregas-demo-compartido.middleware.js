@@ -23,7 +23,7 @@ const rutasAutorizadasDemoCompartido = [
     // asignada al usuario y una solicitud idempotente.
     { method: 'POST', pattern: /^\/chips\/inventario-fisico\/(?:recepciones|consolidaciones|transferencias)$/ },
     // Almacén central de chips (migración 020): igual que el anterior, solo mueve saldos internos.
-    { method: 'POST', pattern: /^\/chips\/almacen-central\/(?:recepciones(?:\/[0-9a-f-]{36}\/anular)?|distribuciones)$/i },
+    { method: 'POST', pattern: /^\/chips\/almacen-central\/(?:recepciones|distribuciones)(?:\/[0-9a-f-]{36}\/anular)?$/i },
     { method: 'POST', pattern: /^\/chips\/(?:transferencias|reservas|liberaciones|ventas|bajas)$/ },
     { method: 'POST', pattern: /^\/chips\/venta-directa(?:\/validar)?$/ },
     { method: 'POST', pattern: /^\/chips\/ventas\/[1-9]\d*\/facturacion\/solicitudes-anulacion$/ },

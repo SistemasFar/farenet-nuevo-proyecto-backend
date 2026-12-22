@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const db = require('../../../config/database');
 const sedeRangos = require('./faregas-correlativos-sede.service');
 const { modoDemoCompartido, obtenerSedeDemo } = require('./faregas-nubefact-demo.policy');
@@ -58,9 +59,7 @@ const MENSAJES = Object.freeze({
     RANGO_NO_ENCONTRADO: 'El rango indicado no existe.',
     RANGO_MIXTO_NO_PERMITIDO: 'Los rangos nuevos deben registrarse con su tipo de certificado.',
     RANGO_MIXTO_NO_AMPLIABLE: 'Un rango mixto histórico no se puede ampliar. Registra una recepción por tipo.',
-    RECEPCION_NO_MODIFICABLE: 'Los números, las hojas y los stickers de una recepción no se editan. Anúlala, si no tiene consumo, y regístrala de nuevo.',
-    RECEPCION_CON_USO_NO_CORREGIBLE: 'La recepción ya tiene números entregados, reservados o material usado. Solo se pueden cambiar la fecha y las observaciones.',
-    CORRECCION_NO_AUTORIZADA: 'No tienes permiso para corregir los números o los stickers de una recepción.',
+    RECEPCION_NO_MODIFICABLE: 'Los números, las hojas y los stickers de una recepción no se editan. Si no tiene uso, anúlala: vuelve al Almacén central y se recibe de nuevo.',
     RECEPCION_CON_CONSUMO: 'La recepción ya tiene números emitidos o inutilizados y no se puede anular.',
     RECEPCION_CON_MATERIAL_USADO: 'Parte de las hojas o los stickers de esta recepción ya se usó o se retiró del inventario. No se puede eliminar.',
     RANGO_USADO_COMPLETO: 'Este rango ya terminó y hay registros que dependen de sus números. No se puede anular; puedes archivarlo para que no aparezca en el listado habitual.',
@@ -88,6 +87,7 @@ const MENSAJES = Object.freeze({
     SEDE_YA_ACTIVADA: 'La sede ya usa correlativos por tipo.',
     SEDE_SIN_STOCK_PARA_ACTIVAR: 'La sede no tiene números vigentes. Registra una recepción antes de activarla.',
     DESACTIVACION_NO_SEGURA: 'La sede no puede volver al modo anterior porque no conserva un rango mixto con números suficientes.',
+    TRAMOS_SE_CRUZAN: 'Los tramos se cruzan entre sí. Cada número del rango mixto se asigna a un solo tipo.',
     TRAMO_FUERA_DEL_RANGO: 'Los tramos deben estar dentro de los números que el rango mixto aún no entregó.',
     AJUSTE_INVALIDO: 'Revisa el recurso, la operación y la cantidad del ajuste.',
     NUMERO_YA_ENTREGADO: 'Alguno de los números indicados ya fue entregado o inutilizado.',
@@ -104,8 +104,12 @@ const MENSAJES = Object.freeze({
     CENTRAL_SALDO_INSUFICIENTE: 'El Almacén central no tiene saldo suficiente para esta cantidad.',
     CENTRAL_RANGO_NO_DISPONIBLE: 'Parte de esos números no está disponible en el Almacén central para este código DG.',
     CENTRAL_RECEPCION_NO_ENCONTRADA: 'La recepción del Almacén central no existe.',
-    RANGO_EN_ALMACEN_CENTRAL: 'El rango incluye números que están en el Almacén central. Distribúyelos desde allí a la sede.',
-    RECEPCION_DE_CENTRAL_NO_CORREGIBLE: 'Esta recepción llegó del Almacén central: sus números y stickers no se corrigen en la sede.'
+    CENTRAL_DISTRIBUCION_NO_ENCONTRADA: 'La distribución del Almacén central no existe.',
+    RECEPCION_SIN_ORIGEN_CENTRAL: 'Una sede solo recibe correlativos, hojas y stickers del Almacén central.',
+    MOVIMIENTO_CENTRAL_INCOMPLETO: 'El movimiento no se completó y no se registró. Vuelve a intentarlo.',
+    AJUSTE_NO_SUMA_STOCK: 'Un ajuste no puede aumentar el stock de una sede. Registra el material en el Almacén central y recíbelo desde allí.',
+    MODELO_ANTERIOR_RETIRADO: 'Este registro ya no está disponible. Los rangos nuevos entran por el Almacén central.',
+    RANGO_EN_ALMACEN_CENTRAL: 'El rango incluye números que están en el Almacén central. Distribúyelos desde allí a la sede.'
 });
 
 const errorNegocio = (codigo, statusCode = 409, detalles = null) => Object.assign(new Error(codigo), {
@@ -893,34 +897,6 @@ const insertarRecepcion = async (client, plantaKey, r, { clave, documento, obser
     return Number(rango.id);
 };
 
-const registrarRecepcion = (datos, usuario) => enTransaccion(async (client) => {
-    if (!await instalado(client)) throw errorNegocio('KARDEX_NO_INSTALADO', 503);
-    const clave = `REC|${exigirIdempotencia(datos.idempotencia)}`;
-    const recepcion = await normalizarRecepcion(client, { ...datos, responsable: usuario, hojas: null });
-    recepcion.hojas = recepcion.fin - recepcion.inicio + 1;
-    const { plantaKey } = datos;
-    await sedeRangos.bloquearSede(client, plantaKey);
-    const { rows: [previa] } = await client.query(`SELECT r.* FROM fg_correlativo_movimiento m
-        JOIN fg_correlativo_certificado_sede r ON r.id = m.rango_id WHERE m.clave = $1`, [`${clave}|CORRELATIVO`]);
-    if (previa) {
-        if (previa.planta_key !== plantaKey || previa.codigo_dg !== recepcion.tipo.codigo
-            || Number(previa.rango_inicio) !== recepcion.inicio || Number(previa.rango_fin) !== recepcion.fin) {
-            throw errorNegocio('IDEMPOTENCIA_CONFLICTO');
-        }
-        return { id: Number(previa.id), repetida: true, atendidas: 0, activada: false };
-    }
-    await bloquearSerie(client, recepcion.tipo.codigo, true);
-    await validarNumerosLibres(client, recepcion.tipo.codigo, recepcion.inicio, recepcion.fin);
-    const id = await insertarRecepcion(client, plantaKey, recepcion, { clave, documento: null,
-        observacion: datos.observacion, usuario });
-    const activada = await activarSiCorresponde(client, plantaKey, usuario, 'Activación automática por recepción por tipo');
-    const { atendidas } = await rebalancear(client, plantaKey, recepcion.tipo.codigo);
-    await evaluarAlertas(client, plantaKey, recepcion.tipo.codigo, {
-        repuestos: ['CORRELATIVO', ...(recepcion.hojas ? ['HOJA'] : []), ...(recepcion.stickers ? ['STICKER'] : [])]
-    });
-    return { id, repetida: false, atendidas, activada };
-});
-
 /** Bloquea sede y rango, en ese orden, y entrega la versión vigente del rango. */
 const bloquearRango = async (client, id) => {
     const previo = await sedeRangos.obtenerRangoPorId(client, entero(id) || 0);
@@ -935,47 +911,7 @@ const datosEditables = (datos, rango) => ({
     observacion: datos.observacion === undefined ? rango.observacion : texto(datos.observacion, 500)
 });
 
-/**
- * Corrige números o stickers de una recepción por tipo sin uso. El kardex no se reescribe: la recepción original se
- * compensa y queda ANULADA, y la corregida se registra con su propio asiento, enlazada a la original. Todo o nada.
- */
-const corregirRecepcion = async (client, rango, datos, usuario) => {
-    // Lo que llegó del Almacén central ya se descontó allí: corregirlo aquí crearía o perdería material.
-    const { rowCount: delCentral } = await client.query(
-        "SELECT 1 FROM fg_correlativo_movimiento WHERE rango_id = $1 AND tipo = 'RECEPCION' AND clave LIKE 'CEN|%' LIMIT 1", [rango.id]);
-    if (delCentral) throw errorNegocio('RECEPCION_DE_CENTRAL_NO_CORREGIBLE');
-    const evaluacion = await evaluarEliminacion(client, rango);
-    if (evaluacion.accion !== 'ANULAR' || !evaluacion.permitido) {
-        throw errorNegocio('RECEPCION_CON_USO_NO_CORREGIBLE', 409, { causa: evaluacion.codigo || null });
-    }
-    const { rows: [{ fecha }] } = await client.query('SELECT fecha_recepcion::text AS fecha FROM fg_correlativo_certificado_sede WHERE id = $1', [rango.id]);
-    const nueva = await normalizarRecepcion(client, {
-        tipoCertificado: rango.tipo_certificado_clave, responsable: usuario,
-        rangoInicio: datos.rangoInicio ?? rango.rango_inicio, rangoFin: datos.rangoFin ?? rango.rango_fin,
-        fechaRecepcion: datos.fechaRecepcion || fecha, stickers: datos.stickers === undefined ? rango.stickers : datos.stickers
-    });
-    nueva.hojas = nueva.fin - nueva.inicio + 1;
-    const motivo = `Corrección de la recepción ${rango.rango_inicio}-${rango.rango_fin}`;
-    await bloquearSerie(client, rango.codigo_dg, true);
-    const { rows: asientos } = await client.query(
-        "SELECT * FROM fg_correlativo_movimiento WHERE rango_id = $1 AND tipo = 'RECEPCION' ORDER BY id", [rango.id]);
-    for (const m of asientos) {
-        await insertarMovimiento(client, { clave: `COMP|${m.id}`, plantaKey: m.planta_key, serie: m.serie, recurso: m.recurso,
-            tipo: 'COMPENSACION', salida: m.entrada, rangoId: m.rango_id, desde: m.numero_desde, hasta: m.numero_hasta,
-            origenId: m.id, motivo, usuario });
-    }
-    await client.query(`UPDATE fg_correlativo_certificado_sede SET estado = 'ANULADO', fecha_cierre = CURRENT_TIMESTAMP,
-        fecha_modificacion = CURRENT_TIMESTAMP WHERE id = $1`, [rango.id]);
-    await validarNumerosLibres(client, rango.codigo_dg, nueva.inicio, nueva.fin);
-    const id = await insertarRecepcion(client, rango.planta_key, nueva, { clave: `EDI|${rango.id}`, documento: rango.documento,
-        observacion: datos.observacion === undefined ? rango.observacion : datos.observacion, origenId: rango.id, motivo, usuario });
-    await rebalancear(client, rango.planta_key, rango.codigo_dg);
-    await evaluarAlertas(client, rango.planta_key, rango.codigo_dg, { repuestos: RECURSOS });
-    const { rows: [corregida] } = await client.query('SELECT * FROM fg_correlativo_certificado_sede WHERE id = $1', [id]);
-    return { ...corregida, corrigeA: Number(rango.id) };
-};
-
-const editarRango = async (id, datos, usuario = null, { corregirCantidades = false } = {}) => {
+const editarRango = async (id, datos) => {
     const previo = await sedeRangos.obtenerRangoPorId(db, entero(id) || 0);
     if (!previo) throw errorNegocio('RANGO_NO_ENCONTRADO', 404);
     const tieneKardex = await instalado(db);
@@ -990,11 +926,11 @@ const editarRango = async (id, datos, usuario = null, { corregirCantidades = fal
         if (['CERRADO', 'ANULADO'].includes(rango.estado)) throw errorNegocio('RANGO_CERRADO_NO_EDITABLE');
         const { documento, observacion } = datosEditables(datos, rango);
         if (rango.codigo_dg) {
-            // Las hojas no se editan: siempre son final - inicial + 1.
-            const stickersPrevios = rango.stickers === null ? null : Number(rango.stickers);
-            if (cambiaNumeros(rango) || (datos.stickers !== undefined && cantidadFisica(datos.stickers) !== stickersPrevios)) {
-                if (!corregirCantidades || !usuario) throw errorNegocio('CORRECCION_NO_AUTORIZADA', 403);
-                return corregirRecepcion(client, rango, datos, usuario);
+            // Los números, las hojas y los stickers salieron del Almacén central: se corrigen anulando la recepción, que los
+            // devuelve allí, y recibiéndola de nuevo.
+            const cambiaCantidad = (nueva, previa) => nueva !== undefined && Number(cantidadFisica(nueva)) !== Number(previa);
+            if (cambiaNumeros(rango) || cambiaCantidad(datos.hojas, rango.hojas) || cambiaCantidad(datos.stickers, rango.stickers)) {
+                throw errorNegocio('RECEPCION_NO_MODIFICABLE');
             }
             // El responsable es quien registró la recepción: no se reemplaza a mano.
             const fecha = datos.fechaRecepcion === undefined ? null : await fechaRecepcionValida(client, datos.fechaRecepcion);
@@ -1117,6 +1053,22 @@ const evaluarEliminacion = async (queryable, rango) => {
     return { ...base, accion: 'ANULAR', permitido: true };
 };
 
+const compensarRecepcion = (client, m, motivo, usuario) => insertarMovimiento(client, { clave: `COMP|${m.id}`, plantaKey: m.planta_key,
+    serie: m.serie, recurso: m.recurso, tipo: 'COMPENSACION', salida: m.entrada, rangoId: m.rango_id, desde: m.numero_desde,
+    hasta: m.numero_hasta, origenId: m.id, motivo, usuario });
+
+/** Lo que llegó del Almacén central vuelve a él; una recepción anterior al central no tiene a dónde volver. */
+const devolverAlCentral = async (client, m, solicitud, motivo, usuario) => {
+    if (!m.clave.startsWith('CEN|')) return false;
+    await client.query(`
+        INSERT INTO fg_almacen_central_movimiento (solicitud, serie, tipo_certificado_clave, recurso, tipo, entrada, numero_desde, numero_hasta,
+            anula_solicitud, documento, observacion, usuario)
+        SELECT $1, serie, tipo_certificado_clave, recurso, 'DEVOLUCION', salida, numero_desde, numero_hasta, solicitud, documento, $2, $3
+        FROM fg_almacen_central_movimiento WHERE solicitud = $4 AND recurso = $5 AND tipo = 'DISTRIBUCION'`,
+    [solicitud, motivo, usuario, m.clave.split('|')[1], m.recurso]);
+    return true;
+};
+
 /** Un mixto que quedó en cero por anularlo no debe avisar "sin correlativos" cuando la sede se active. */
 const silenciarMixtoVacio = (client, plantaKey) => client.query(`UPDATE fg_correlativo_saldo SET nivel_alertado = 'ROJO'
     WHERE planta_key = $1 AND serie = '${MIXTO}' AND recurso = 'CORRELATIVO' AND saldo = 0`, [plantaKey]);
@@ -1140,7 +1092,8 @@ const archivarRango = (id, datos, usuario) => enTransaccion(async (client) => {
 });
 
 /**
- * Anula una recepción sin uso: nunca borra la fila. Las recepciones por tipo se compensan movimiento por movimiento.
+ * Anula una recepción sin uso: nunca borra la fila. Las recepciones por tipo se compensan movimiento por movimiento y
+ * su material vuelve al Almacén central si salió de él.
  * El mixto no admite el estado ANULADO en la base: queda CERRADO, y su movimiento ANU| lo distingue de un cierre normal.
  */
 const anularRecepcion = (id, datos, usuario) => enTransaccion(async (client) => {
@@ -1175,17 +1128,18 @@ const anularRecepcion = (id, datos, usuario) => enTransaccion(async (client) => 
         else await evaluarAlertas(client, rango.planta_key, MIXTO);
         return cerrado;
     }
+    await bloquearSerie(client, rango.codigo_dg, true);
     const { rows: recepciones } = await client.query(
         "SELECT * FROM fg_correlativo_movimiento WHERE rango_id = $1 AND tipo = 'RECEPCION' ORDER BY id", [id]);
-    for (const m of recepciones) {
-        await insertarMovimiento(client, { clave: `COMP|${m.id}`, plantaKey: m.planta_key, serie: m.serie, recurso: m.recurso,
-            tipo: 'COMPENSACION', salida: m.entrada, rangoId: m.rango_id, desde: m.numero_desde, hasta: m.numero_hasta,
-            origenId: m.id, motivo, usuario });
-    }
+    for (const m of recepciones) await compensarRecepcion(client, m, motivo, usuario);
     const { rows: [anulado] } = await client.query(`UPDATE fg_correlativo_certificado_sede SET estado = 'ANULADO',
         fecha_cierre = CURRENT_TIMESTAMP, fecha_modificacion = CURRENT_TIMESTAMP WHERE id = $1 RETURNING *`, [id]);
+    // Con el rango ya anulado, sus números pueden volver a figurar en el central.
+    const devolucion = randomUUID();
+    let devuelto = false;
+    for (const m of recepciones) devuelto = await devolverAlCentral(client, m, devolucion, motivo, usuario) || devuelto;
     await evaluarAlertas(client, rango.planta_key, rango.codigo_dg);
-    return anulado;
+    return { ...anulado, devueltoAlCentral: devuelto };
 });
 
 /** Cierra un rango con la sede bloqueada. Nunca deja reservas sin respaldo. */
@@ -1231,10 +1185,10 @@ const registrarAjuste = (datos, usuario) => enTransaccion(async (client) => {
     const serie = String(datos.serie || '');
     const motivo = exigirMotivo(datos.motivo);
     const clave = `AJU|${exigirIdempotencia(datos.idempotencia)}`;
-    const entrada = tipo === 'AJUSTE' && datos.sentido === 'ENTRADA';
     if (!RECURSOS.includes(recurso) || !serie || !['AJUSTE', 'PERDIDA', 'DETERIORO', 'INUTILIZACION'].includes(tipo)
-        || (recurso === 'CORRELATIVO' && entrada) || (serie === MIXTO && recurso !== 'CORRELATIVO')
-        || (tipo === 'AJUSTE' && !['ENTRADA', 'SALIDA'].includes(datos.sentido))) throw errorNegocio('AJUSTE_INVALIDO', 400);
+        || (serie === MIXTO && recurso !== 'CORRELATIVO')) throw errorNegocio('AJUSTE_INVALIDO', 400);
+    // El stock de una sede solo entra desde el Almacén central: un ajuste corrige faltantes, nunca suma.
+    if (datos.sentido !== undefined && datos.sentido !== 'SALIDA') throw errorNegocio('AJUSTE_NO_SUMA_STOCK');
     await sedeRangos.bloquearSede(client, plantaKey);
     const { rows: [previo] } = await client.query('SELECT * FROM fg_correlativo_movimiento WHERE clave = $1', [clave]);
     if (previo) {
@@ -1262,17 +1216,17 @@ const registrarAjuste = (datos, usuario) => enTransaccion(async (client) => {
     } else if (!Number.isSafeInteger(cantidad) || cantidad < 1) throw errorNegocio('AJUSTE_INVALIDO', 400);
 
     const stock = await libres(client, plantaKey, serie);
-    if (!entrada && stock[recurso].reservado > 0 && stock[recurso].libre < cantidad && datos.aceptarReservasAfectadas !== true) {
+    if (stock[recurso].reservado > 0 && stock[recurso].libre < cantidad && datos.aceptarReservasAfectadas !== true) {
         throw errorNegocio('AJUSTE_AFECTA_RESERVAS', 409, { disponibles: stock[recurso].libre, reservados: stock[recurso].reservado });
     }
-    const movimiento = await insertarMovimiento(client, { clave, plantaKey, serie, recurso, tipo, [entrada ? 'entrada' : 'salida']: cantidad,
+    const movimiento = await insertarMovimiento(client, { clave, plantaKey, serie, recurso, tipo, salida: cantidad,
         rangoId: rango?.id, desde, hasta, documento: datos.documento, motivo, usuario });
     if (rango) {
         await client.query(`INSERT INTO fg_correlativo_numero_inutilizado (rango_id, serie, numero, movimiento_id)
             SELECT $1, $2, n, $5 FROM generate_series($3::bigint, $4::bigint) n`, [rango.id, serie, desde, hasta, movimiento.id]);
     }
     const { degradadas } = await rebalancear(client, plantaKey, serie);
-    await evaluarAlertas(client, plantaKey, serie, { repuestos: entrada ? [recurso] : [] });
+    await evaluarAlertas(client, plantaKey, serie);
     return { id: Number(movimiento.id), repetido: false, degradadas };
 });
 
@@ -1280,8 +1234,11 @@ const compensarMovimiento = (id, datos, usuario) => enTransaccion(async (client)
     if (!await instalado(client)) throw errorNegocio('KARDEX_NO_INSTALADO', 503);
     const motivo = exigirMotivo(datos.motivo);
     const { rows: [m] } = await client.query('SELECT * FROM fg_correlativo_movimiento WHERE id = $1', [entero(id) || 0]);
-    if (!m || !['AJUSTE', 'PERDIDA', 'DETERIORO', 'INUTILIZACION'].includes(m.tipo)) throw errorNegocio('COMPENSACION_NO_PERMITIDA');
+    // Hojas o stickers que llegaron del central sin números: no tienen rango que anular, se devuelven desde el Kardex.
+    const sueltaDelCentral = m?.tipo === 'RECEPCION' && !m.rango_id && m.clave.startsWith('CEN|');
+    if (!m || !(sueltaDelCentral || ['AJUSTE', 'PERDIDA', 'DETERIORO', 'INUTILIZACION'].includes(m.tipo))) throw errorNegocio('COMPENSACION_NO_PERMITIDA');
     await sedeRangos.bloquearSede(client, m.planta_key);
+    if (sueltaDelCentral) await bloquearSerie(client, m.serie, true);
     if (m.recurso === 'CORRELATIVO') {
         const { rows: [rango] } = await client.query(
             'SELECT * FROM fg_correlativo_certificado_sede WHERE id = $1 FOR UPDATE', [m.rango_id]);
@@ -1297,6 +1254,7 @@ const compensarMovimiento = (id, datos, usuario) => enTransaccion(async (client)
         desde: m.numero_desde, hasta: m.numero_hasta, origenId: m.id, motivo, usuario });
     if (!compensacion) throw errorNegocio('COMPENSACION_NO_PERMITIDA');
     await client.query('UPDATE fg_correlativo_numero_inutilizado SET compensado_por_id = $2 WHERE movimiento_id = $1', [m.id, compensacion.id]);
+    if (sueltaDelCentral) await devolverAlCentral(client, m, randomUUID(), motivo, usuario);
     await rebalancear(client, m.planta_key, m.serie);
     await evaluarAlertas(client, m.planta_key, m.serie, { repuestos: devuelve ? [m.recurso] : [] });
     return { id: Number(compensacion.id), plantaKey: m.planta_key };
@@ -1407,8 +1365,11 @@ const regularizarMixto = (id, datos, usuario) => enTransaccion(async (client) =>
     const recepciones = [];
     for (const tramo of tramos) {
         const recepcion = await normalizarRecepcion(client, {
-            fechaRecepcion: datos.fechaRecepcion, responsable: datos.responsable, ...tramo });
+            fechaRecepcion: datos.fechaRecepcion, responsable: datos.responsable,
+            // Solo números que la sede ya tenía. Las hojas y los stickers se reciben del Almacén central.
+            tipoCertificado: tramo.tipoCertificado, rangoInicio: tramo.rangoInicio, rangoFin: tramo.rangoFin });
         if (recepcion.inicio <= Number(rango.numero_actual) || recepcion.fin > Number(rango.rango_fin)) throw errorNegocio('TRAMO_FUERA_DEL_RANGO', 400);
+        if (recepciones.some((r) => r.inicio <= recepcion.fin && r.fin >= recepcion.inicio)) throw errorNegocio('TRAMOS_SE_CRUZAN', 400);
         recepciones.push(recepcion);
     }
     const series = [...new Set(recepciones.map((r) => r.tipo.codigo))].sort();
@@ -1433,7 +1394,7 @@ Object.assign(exports, {
     reemplazosInstalados, verificarReemplazo, reservarDuplicado, reservaDuplicado, consumirParaReemplazo, liberarDuplicado, archivarRango,
     conciliarMaterial,
     reservaVigente, evaluarAlertas, reservar, exigirCupo, conCupoAsegurado, liberarSiCorresponde, consumirParaCertificado, registrarAnulacion,
-    verificarRangoDemo, registrarRecepcion, editarRango, evaluarEliminacion, anularRecepcion, cerrarRango, registrarAjuste, compensarMovimiento,
+    verificarRangoDemo, editarRango, evaluarEliminacion, anularRecepcion, cerrarRango, registrarAjuste, compensarMovimiento,
     configurarTipo, activarSede, desactivarSede, regularizarMixto, activacionAutomaticaPendiente, activarSiCorresponde,
     _reiniciarCacheInstalacion: () => { instaladoHasta = 0; reemplazosHasta = 0; },
     // Solo para el procedimiento de reinicio controlado, que trabaja dentro de su propia transacción.

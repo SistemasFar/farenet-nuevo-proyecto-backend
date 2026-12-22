@@ -109,6 +109,7 @@ router.get('/correlativos-sede/almacen-central/movimientos', permisoCentral('ver
 router.post('/correlativos-sede/almacen-central/recepciones', permisoCentral('ver', 'recibir'), almacenCentralController.recibir);
 router.post('/correlativos-sede/almacen-central/recepciones/:solicitud/anular', permisoCentral('ver', 'recibir'), almacenCentralController.anularRecepcion);
 router.post('/correlativos-sede/almacen-central/distribuciones', permisoCentral('ver', 'distribuir'), almacenCentralController.distribuir);
+router.get('/correlativos-sede/central-disponible', permisoCorrelativosConfiguracion, almacenCentralController.disponible);
 router.get('/correlativos-sede/catalogo', permisoCorrelativosConfiguracion, correlativosController.catalogo);
 router.get('/correlativos-sede/disponibilidad', permisoCorrelativosConfiguracion, correlativosController.disponibilidad);
 router.get('/correlativos-sede/recepciones', permisoCorrelativosConfiguracion, correlativosController.listarRecepciones);
@@ -131,19 +132,20 @@ router.get('/correlativos-sede', permisoCorrelativosConfiguracion, correlativosC
 router.get('/correlativos-sede/resumen', permisoCorrelativosConfiguracion, correlativosController.resumenRangosSede);
 router.get('/correlativos-sede/auditoria', permisoCorrelativosConfiguracion, correlativosController.auditarRangosSede);
 router.get('/correlativos-sede/sugerencia', permisoCorrelativosConfiguracion, correlativosController.sugerirRangoSede);
-router.post('/correlativos-sede', permisoCorrelativosConfiguracion, correlativosController.agregarRangoSede);
+// Recibir en una sede es la misma distribución del Almacén central, pedida desde la pantalla de la sede.
+router.post('/correlativos-sede', permisoCorrelativosConfiguracion, almacenCentralController.distribuir);
 router.patch('/correlativos-sede/:id', permisoCorrelativosConfiguracion, correlativosController.editarRangoSede);
 router.patch('/correlativos-sede/:id/cerrar', permisoCorrelativos.cerrar, correlativosController.cerrarRangoSede);
 
 // --- Modelo anterior, conservado ------------------------------------------
 router.get('/correlativos', permisoCorrelativosConfiguracion, correlativosController.limitarListadoASedes, controller.obtenerCorrelativos);
 router.get('/correlativos/:plantaKey/:tipo', permisoCorrelativosConfiguracion, correlativosController.exigirSedeIndicada, controller.obtenerRangoActivo);
-router.post('/correlativos', permisoCorrelativosConfiguracion, correlativosController.exigirSedeIndicada, controller.crearRango);
-router.patch('/correlativos/:id', permisoCorrelativosConfiguracion, correlativosController.exigirSedeDeRangoAnterior, controller.actualizarRango);
+router.post('/correlativos', permisoCorrelativosConfiguracion, correlativosController.modeloAnteriorRetirado);
+router.patch('/correlativos/:id', permisoCorrelativosConfiguracion, correlativosController.modeloAnteriorRetirado);
 router.patch('/correlativos/:id/cerrar', permisoCorrelativos.cerrar, correlativosController.exigirSedeDeRangoAnterior, controller.cerrarRango);
 router.get('/correlativos-plan/auditoria', permisoCorrelativosConfiguracion, permisoTodasLasSedes, controller.auditarCorrelativos);
 router.get('/correlativos-plan/plan', permisoCorrelativosConfiguracion, permisoTodasLasSedes, controller.obtenerPlanCorrelativos);
-router.post('/correlativos-plan/aplicar', permisoCorrelativos.activar, permisoTodasLasSedes, controller.aplicarPlanCorrelativos);
+router.post('/correlativos-plan/aplicar', permisoCorrelativos.activar, correlativosController.modeloAnteriorRetirado);
 router.get('/correlativos-plan/siguiente', permisoCorrelativosConfiguracion, correlativosController.exigirSedeIndicada, controller.sugerirSiguienteRango);
 
 // Situación de un número: vigente, anulado o reemplazado, limitada a las sedes del usuario.

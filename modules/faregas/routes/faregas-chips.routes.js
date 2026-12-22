@@ -44,6 +44,7 @@ router.get('/almacen-central/kardex', ...central('ver'), controller.kardexAlmace
 router.post('/almacen-central/recepciones', ...central('ver', 'recibir'), controller.recibirEnCentral);
 router.post('/almacen-central/recepciones/:solicitud/anular', ...central('ver', 'recibir'), controller.anularRecepcionCentral);
 router.post('/almacen-central/distribuciones', ...central('ver', 'distribuir'), controller.distribuirDesdeCentral);
+router.post('/almacen-central/distribuciones/:solicitud/anular', ...central('ver', 'distribuir'), controller.anularDistribucionCentral);
 router.get('/inventario-fisico/chips/:id/movimientos', ...inventario('CHIPS_VER'), controller.movimientosChipSede);
 router.get('/inventario-fisico/sedes', ...inventario('CHIPS_VER'), controller.sedesInventarioFisico);
 router.get('/inventario-fisico/kardex', ...inventario('CHIPS_VER'), controller.kardexChips);
@@ -51,8 +52,7 @@ router.get('/inventario-fisico', ...inventario('CHIPS_VER'), controller.inventar
 router.post('/inventario-fisico/recepciones', ...inventario('CHIPS_INGRESAR'), controller.recibirStockFisico);
 router.post('/inventario-fisico/consolidaciones', ...inventario('CHIPS_INGRESAR'), controller.consolidarStockFisico);
 router.post('/inventario-fisico/transferencias', ...inventario('CHIPS_TRANSFERIR'), controller.transferirPendientes);
-router.post(['/ingresos', '/ingresos/proponer-codigos'], ...inventario('CHIPS_INGRESAR'), controller.ingresoSerialAnterior);
-router.post('/inventario-cantidad/ingresos',...inventario('CHIPS_INGRESAR'),controller.ingresarCantidad);
+router.post(['/ingresos', '/ingresos/proponer-codigos', '/inventario-cantidad/ingresos'], ...inventario('CHIPS_INGRESAR'), controller.ingresoDirectoRetirado);
 router.get('/inventario-cantidad/:productoInventariableId/movimientos',...inventario('CHIPS_VER'),controller.listarMovimientosCantidad);
 router.post('/transferencias',...inventario('CHIPS_TRANSFERIR'),controller.transferir);
 // Lectura: consultar el histórico de ventas.

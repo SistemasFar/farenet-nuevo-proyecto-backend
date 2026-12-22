@@ -21,6 +21,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Pool } = require('pg');
+const { conHojas, abastecerCorrelativos } = require('./laboratorio/abastecer-central.cjs');
 
 test('flujo completo con correlativos por tipo en DEMO compartido', { skip: !activo }, async (t) => {
     const axios = require('axios');
@@ -117,8 +118,12 @@ test('flujo completo con correlativos por tipo en DEMO compartido', { skip: !act
     };
     const emitir = (id) => pedir('operador', 'POST', `/borradores/${id}/emitir`);
     const numero = async (id) => (await uno('SELECT numero_certificado AS n FROM fg_certificado WHERE id = $1', [id])).n;
-    const recibir = (rangoInicio, rangoFin, extra = {}) => pedir('sistemas', 'POST', '/correlativos-sede', { plantaKey: '98', tipoCertificado: 'GLP_ANUAL',
+    const recibir = async (rangoInicio, rangoFin, extra = {}) => {
+        const datos = conHojas({ plantaKey: '98', tipoCertificado: 'GLP_ANUAL',
         rangoInicio, rangoFin, fechaRecepcion: '2026-11-16', responsable: 'DAJHANA ALVAREZ', idempotencia: randomUUID(), ...extra });
+        await abastecerCorrelativos(db, datos, 'f_sistemas');
+        return pedir('sistemas', 'POST', '/correlativos-sede', datos);
+    };
     const saldo = async () => Number((await uno("SELECT COALESCE(MAX(saldo), 0) AS s FROM fg_correlativo_saldo WHERE planta_key = '98' AND serie = '41' AND recurso = 'CORRELATIVO'")).s);
 
     // Sede con el rango mixto que ya usa hoy.
@@ -244,7 +249,7 @@ test('flujo completo con correlativos por tipo en DEMO compartido', { skip: !act
         const kardex = bien(await pedir('sistemas', 'GET', '/correlativos-sede/movimientos?plantaKey=98&serie=41'));
         assert.ok(kardex.filas.some((m) => m.tipo === 'COMPENSACION') && kardex.filas.some((m) => m.numeroCertificado === 'DG-41-070521'));
         const eventos = bien(await pedir('sistemas', 'GET', '/correlativos-sede/eventos?plantaKey=98')).filas.map((e) => e.evento);
-        for (const e of ['CORRELATIVO_RECEPCION_REGISTRADA', 'CORRELATIVO_SEDE_ACTIVADA', 'CORRELATIVO_AJUSTE_REGISTRADO']) assert.ok(eventos.includes(e), e);
+        for (const e of ['ALMACEN_CENTRAL_DISTRIBUCION', 'CORRELATIVO_SEDE_ACTIVADA', 'CORRELATIVO_AJUSTE_REGISTRADO']) assert.ok(eventos.includes(e), e);
         bien(await pedir('sistemas', 'GET', '/correlativos-sede/catalogo'));
         bien(await pedir('sistemas', 'GET', '/correlativos-sede/resumen?plantaKey=98'));
         bien(await pedir('sistemas', 'GET', '/correlativos-sede/recepciones?estado=VIGENTE'));

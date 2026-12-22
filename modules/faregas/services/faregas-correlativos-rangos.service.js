@@ -354,28 +354,6 @@ const cerrarRango = async (client, rangoId) => {
 };
 
 /**
- * Crea un rango nuevo. `nro_actual` arranca en `nro_inicio - 1` porque el rango
- * es nuevo y no tiene consumo: eso NO es retroceder un correlativo ya usado.
- */
-const crearRango = async (client, { planta_key, tipo, modalidad, nro_inicio, nro_maximo }) => {
-    const inicio = Number(nro_inicio);
-    const fin = Number(nro_maximo);
-    if (fin - inicio + 1 !== TAMANO_RANGO) {
-        throw errorNegocio('RANGO_NO_CUMPLE_TAMANO', 400, {
-            nro_inicio: inicio, nro_maximo: fin, requerido: TAMANO_RANGO, obtenido: fin - inicio + 1
-        });
-    }
-    const resultado = await client.query(`
-        INSERT INTO fg_correlativo_certificado
-            (planta_key, tipo_certificado_clave, modalidad, nro_inicio, nro_maximo, nro_actual, activo)
-        VALUES ($1, $2, $3, $4, $5, $6, TRUE)
-        RETURNING id, planta_key, tipo_certificado_clave AS tipo, modalidad,
-                  nro_inicio, nro_actual, nro_maximo, activo
-    `, [planta_key, tipo, normalizarModalidad(modalidad), inicio, fin, inicio - 1]);
-    return resultado.rows[0];
-};
-
-/**
  * Bloquea la combinación para que dos administradores no asignen rangos
  * cruzados a la vez. `excl_fg_correlativo_rango` sigue siendo la red de
  * seguridad final para solapamientos.
@@ -384,71 +362,6 @@ const bloquearCombinacion = async (client, planta_key, tipo, modalidad) => {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
         `${planta_key}|${tipo}|${normalizarModalidad(modalidad)}`
     ]);
-};
-
-/**
- * Aplica el plan de normalización dentro de la transacción del llamador.
- * Cierra los rangos inválidos conservando su `nro_actual` y crea el bloque
- * nuevo de 100 números. Si algo falla, el llamador hace ROLLBACK completo.
- */
-const aplicarPlan = async (client, plan) => {
-    if (!plan || plan.aplicable === false) {
-        throw errorNegocio('PLAN_NO_APLICABLE', 409, {
-            inconsistencias: (plan && plan.inconsistencias) || []
-        });
-    }
-    const aplicados = [];
-    for (const paso of plan.pasos) {
-        const { planta_key, tipo, modalidad } = paso.combinacion;
-        await bloquearCombinacion(client, planta_key, tipo, modalidad);
-        const cerrados = [];
-        for (const rango of paso.cerrar) {
-            cerrados.push(await cerrarRango(client, rango.id));
-        }
-        const creado = await crearRango(client, {
-            planta_key,
-            tipo,
-            modalidad,
-            nro_inicio: paso.nuevoRango.nro_inicio,
-            nro_maximo: paso.nuevoRango.nro_maximo
-        });
-        aplicados.push({ combinacion: paso.combinacion, cerrados, creado, motivo: paso.motivo });
-    }
-    return { tamanoRango: TAMANO_RANGO, aplicados };
-};
-
-/**
- * Edición de un rango existente.
- *  - Rango SIN uso: se pueden mover inicio/final manteniendo 100 números.
- *  - Rango CON uso: inicio/final quedan bloqueados; sólo se puede cerrar.
- * `nro_actual` siempre es de sólo lectura: jamás se escribe.
- */
-const editarRango = async (queryable, { id, nro_inicio, nro_maximo, cerrar = false }) => {
-    const rangos = await obtenerRangos(queryable);
-    const rango = rangos.find((fila) => Number(fila.id) === Number(id));
-    if (!rango) throw errorNegocio('RANGO_NO_ENCONTRADO', 404);
-    const usado = rango.nro_actual > rango.nro_inicio - 1;
-
-    if (cerrar) {
-        return { accion: 'CERRAR', usado, rango };
-    }
-    if (usado) {
-        throw errorNegocio('RANGO_YA_USADO_NO_EDITABLE', 409, {
-            nro_actual: rango.nro_actual,
-            nro_inicio: rango.nro_inicio,
-            nro_maximo: rango.nro_maximo,
-            mensaje: 'El rango ya emitió certificados. Ciérrelo y asigne un rango nuevo.'
-        });
-    }
-    const validado = await validarRango(queryable, {
-        tipo: rango.tipo,
-        planta_key: rango.planta_key,
-        modalidad: rango.modalidad,
-        nro_inicio,
-        nro_maximo,
-        ignorarRangoId: rango.id
-    });
-    return { accion: 'EDITAR', usado, rango, ...validado };
 };
 
 exports.TAMANO_RANGO = TAMANO_RANGO;
@@ -465,9 +378,6 @@ exports.calcularPlan = calcularPlan;
 exports.sugerirSiguienteRango = sugerirSiguienteRango;
 exports.validarRango = validarRango;
 exports.cerrarRango = cerrarRango;
-exports.crearRango = crearRango;
 exports.bloquearCombinacion = bloquearCombinacion;
-exports.aplicarPlan = aplicarPlan;
-exports.editarRango = editarRango;
 exports.errorNegocio = errorNegocio;
 exports._db = db;

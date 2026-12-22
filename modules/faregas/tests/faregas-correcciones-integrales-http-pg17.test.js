@@ -22,6 +22,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Pool } = require('pg');
+const { conHojas, abastecerCorrelativos, abastecerChips } = require('./laboratorio/abastecer-central.cjs');
 
 test('correcciones integrales: reemplazo de certificados y chips de códigos largos', { skip: !activo }, async (t) => {
     const axios = require('axios');
@@ -130,8 +131,12 @@ test('correcciones integrales: reemplazo de certificados y chips de códigos lar
     };
     const emitir = (id) => pedir('operador', 'POST', `/borradores/${id}/emitir`);
     const numero = async (id) => (await uno('SELECT numero_certificado AS n FROM fg_certificado WHERE id = $1', [id])).n;
-    const recibir = (rangoInicio, rangoFin, extra = {}) => pedir('sistemas', 'POST', '/correlativos-sede', { plantaKey: '98', tipoCertificado: 'CONFORMIDAD',
+    const recibir = async (rangoInicio, rangoFin, extra = {}) => {
+        const datos = conHojas({ plantaKey: '98', tipoCertificado: 'CONFORMIDAD',
         rangoInicio, rangoFin, fechaRecepcion: '2026-11-16', responsable: 'DAJHANA ALVAREZ', idempotencia: randomUUID(), ...extra });
+        await abastecerCorrelativos(db, datos, 'f_sistemas');
+        return pedir('sistemas', 'POST', '/correlativos-sede', datos);
+    };
     const emitido = async (tipo) => {
         const c = await crear(tipo);
         bien(await cobrar(c.id));
@@ -408,22 +413,20 @@ test('correcciones integrales: reemplazo de certificados y chips de códigos lar
         assert.deepEqual(await stock('41'), [0, 0, 0]);
         mal(await rectificar(id, { color: 'VERDE' }, 2), 409, 'REEMPLAZO_SIN_CORRELATIVOS');
         mal(await solicitar(id), 409, 'REEMPLAZO_SIN_CORRELATIVOS');
-        // Las hojas se reciben solas (5); para quedarse sin hojas se registra su deterioro.
+        // Llegan números sin hojas: cada material se distribuye por separado.
         bien(await recibir(601, 605, { tipoCertificado: 'GLP_ANUAL', hojas: 0 }));
-        bien(await pedir('sistemas', 'POST', '/correlativos-sede/ajustes', { plantaKey: '98', serie: '41', recurso: 'HOJA', tipo: 'DETERIORO',
-            cantidad: 5, motivo: 'Hojas dañadas', idempotencia: randomUUID() }));
         mal(await rectificar(id, { color: 'VERDE' }, 2), 409, 'REEMPLAZO_SIN_HOJAS');
         assert.deepEqual([await numero(id), (await stock('41'))[0]], ['DG-41-000506', 5]);
         // Último cupo: entre solicitar y cobrar se agota, y el cobro se rechaza completo.
-        bien(await pedir('sistemas', 'POST', '/correlativos-sede/ajustes', { plantaKey: '98', serie: '41', recurso: 'HOJA', tipo: 'AJUSTE', sentido: 'ENTRADA',
-            cantidad: 1, motivo: 'Hoja encontrada', idempotencia: randomUUID() }));
+        mal(await pedir('sistemas', 'POST', '/correlativos-sede/ajustes', { plantaKey: '98', serie: '41', recurso: 'HOJA', tipo: 'AJUSTE', sentido: 'ENTRADA',
+            cantidad: 1, motivo: 'Hoja encontrada', idempotencia: randomUUID() }), 409, 'AJUSTE_NO_SUMA_STOCK');
+        bien(await recibir(undefined, undefined, { tipoCertificado: 'GLP_ANUAL', hojas: 1 }));
         const dup = bien(await solicitar(id));
         bien(await rectificar(id, { modelo: 'RAV4' }, 2));
         mal(await procesar(dup.id), 409, 'REEMPLAZO_SIN_HOJAS');
         assert.equal((await uno('SELECT COUNT(*)::int n FROM fg_orden_pago o JOIN fg_pago p ON p.orden_pago_id = o.id WHERE o.operacion_id = $1', [dup.operacionId])).n, 0);
         // Con hojas, el duplicado sale del certificado ya rectificado.
-        bien(await pedir('sistemas', 'POST', '/correlativos-sede/ajustes', { plantaKey: '98', serie: '41', recurso: 'HOJA', tipo: 'AJUSTE', sentido: 'ENTRADA',
-            cantidad: 2, motivo: 'Hojas encontradas', idempotencia: randomUUID() }));
+        bien(await recibir(undefined, undefined, { tipoCertificado: 'GLP_ANUAL', hojas: 2 }));
         const listo = bien(await procesar(dup.id));
         assert.deepEqual([listo.numeroAnterior, listo.numeroCertificado], ['DG-41-000601', 'DG-41-000602']);
         assert.match(bien(await pedir('operador', 'GET', `/duplicados/${dup.id}/vista`)).html, /RAV4/);
@@ -447,7 +450,7 @@ test('correcciones integrales: reemplazo de certificados y chips de códigos lar
         await assert.rejects(admin.query("UPDATE fg_certificado SET numero_certificado = 'DG-39-000001' WHERE id = $1", [otro.id]), /NUMERO_CERTIFICADO_YA_REEMPLAZADO/);
         await assert.rejects(admin.query('DELETE FROM fg_certificado_reemplazo'), /REEMPLAZO_INMUTABLE/);
         await assert.rejects(admin.query("UPDATE fg_certificado_reemplazo SET numero_nuevo = 'X'"), /REEMPLAZO_INMUTABLE/);
-        mal(await recibir(1, 3), 409, 'RANGO_SE_SOLAPA');
+        await assert.rejects(recibir(1, 3), /RANGO_SE_SOLAPA/);
         const { rows } = await admin.query(`SELECT s.serie FROM fg_correlativo_saldo s LEFT JOIN (SELECT planta_key, serie, recurso, SUM(entrada - salida) t
             FROM fg_correlativo_movimiento GROUP BY 1, 2, 3) m USING (planta_key, serie, recurso) WHERE s.saldo <> COALESCE(m.t, 0)`);
         assert.deepEqual(rows, []);
@@ -511,7 +514,7 @@ test('correcciones integrales: reemplazo de certificados y chips de códigos lar
             tipo_afectacion_igv, categoria_id, naturaleza_spot, sujeto_detraccion, es_para_venta, activo, codigo_clasificacion_sunat)
             VALUES ('LAB-CHIP', 'CHIP GNV', 'Producto', 'NIU', 30, 25.42, '10', $1, 'BIEN', false, TRUE, TRUE, '43211500') RETURNING id`, [categoria.id]);
         const { id: inventario } = await uno(`INSERT INTO fg_producto_inventariable(codigo, nombre, tipo, producto_facturacion_id, codigo_autogenerable)
-            VALUES ('CHIP_LAB', 'CHIP LAB', 'CHIP_SERIALIZADO', $1, TRUE) RETURNING id`, [fiscal]);
+            VALUES ('CHIP', 'CHIP LAB', 'CHIP_SERIALIZADO', $1, TRUE) RETURNING id`, [fiscal]);
         await admin.query("INSERT INTO fg_planta(key, nombre, empresa_key) VALUES ('13', 'SURQUILLO', 'FAREGAS') ON CONFLICT DO NOTHING");
         await admin.query("INSERT INTO fg_usuario_planta(usuario_username, plantas_key) VALUES ('f_sistemas', '13') ON CONFLICT DO NOTHING");
         await admin.query("INSERT INTO fg_perfil_planta(perfil_clave, planta_key) VALUES ('SISTEMAS', '13') ON CONFLICT DO NOTHING");
@@ -522,25 +525,25 @@ test('correcciones integrales: reemplazo de certificados y chips de códigos lar
         await admin.query(`INSERT INTO fg_perfil_permiso(perfil_clave, permiso_clave) SELECT 'SISTEMAS', p FROM unnest(ARRAY['MENU_CHIPS_INVENTARIO', 'MENU_CHIPS_VENTAS',
             'MENU_CHIPS_TIPOS', 'CHIPS_VER', 'CHIPS_INGRESAR', 'CHIPS_TRANSFERIR', 'CHIPS_VENDER', 'CHIPS_CONFIGURAR']) p ON CONFLICT DO NOTHING`);
         const ceros = '0'.repeat(39);
-        const codigos = [1, 2, 3].map((n) => `CHIP${ceros}${n}`);
-        const ingresar = (numeros, extra) => pedir('sistemas', 'POST', '/chips/ingresos', { productoInventariableId: Number(inventario), numeros, ...extra });
+        const codigos = [1, 2, 3].map((n) => `${ceros}${n}`);
+        const consolidar = (numeros) => pedir('sistemas', 'POST', '/chips/inventario-fisico/consolidaciones', { plantaKey: '98', numeros, solicitud: randomUUID() });
         const ok = (r) => { assert.ok(r.status < 300, JSON.stringify(r)); return r.body; };
-        ok(await ingresar(codigos));
+        await abastecerChips({ plantaKey: '98', cantidad: 9 }, { username: 'f_sistemas', perfil_id: 'SISTEMAS' });
+        ok(await pedir('sistemas', 'POST', '/chips/inventario-fisico/recepciones', { plantaKey: '98', cantidad: 9, solicitud: randomUUID() }));
+        // Escribir códigos directamente en una sede ya no existe: creaba stock sin pasar por el Almacén central.
+        for (const ruta of ['ingresos', 'ingresos/proponer-codigos', 'inventario-cantidad/ingresos']) {
+            assert.equal((await pedir('sistemas', 'POST', `/chips/${ruta}`, { productoInventariableId: Number(inventario), numeros: codigos, cantidad: 5 })).status, 410);
+        }
+        ok(await consolidar(codigos));
         assert.deepEqual((await db.query('SELECT numero_chip FROM fg_chip ORDER BY id')).rows.map((f) => f.numero_chip), codigos);
         // Un código que solo difiere en la cifra 40 es otro chip; el mismo se rechaza.
-        ok(await ingresar([`CHIP${ceros}4`]));
-        const repetido = await ingresar([codigos[0]]);
+        ok(await consolidar([`${ceros}4`]));
+        const repetido = await consolidar([codigos[0]]);
         assert.ok(repetido.status >= 400);
         assert.match(JSON.stringify(repetido.body), new RegExp(codigos[0]));
-        for (const n of [15, 16, 20, 30]) ok(await ingresar([`${'9'.repeat(n - 1)}7`]));
+        for (const n of [15, 16, 20, 30]) ok(await consolidar([`${'9'.repeat(n - 1)}7`]));
         assert.equal((await uno('SELECT COUNT(*)::int n FROM fg_chip')).n, 8);
         assert.equal((await uno("SELECT numero_chip FROM fg_chip WHERE length(numero_chip) = 16")).numero_chip, '9999999999999997');
-
-        const propuesta = ok(await pedir('sistemas', 'POST', '/chips/ingresos/proponer-codigos', { productoInventariableId: Number(inventario), prefijo: 'CHIP',
-            cantidad: 3, digitos: 40, minimo: '1' }));
-        assert.deepEqual((propuesta.propuesta || propuesta.data || propuesta).codigos, [5, 6, 7].map((n) => `CHIP${ceros}${n}`));
-        assert.ok((await pedir('sistemas', 'POST', '/chips/ingresos/proponer-codigos', { productoInventariableId: Number(inventario), prefijo: 'CHIP',
-            cantidad: 1, digitos: 41 })).status >= 400);
 
         const busqueda = ok(await pedir('sistemas', 'GET', `/chips?buscar=${codigos[1]}`));
         assert.deepEqual((busqueda.data || busqueda.chips || busqueda.items).map((c) => c.numero_chip), [codigos[1]]);

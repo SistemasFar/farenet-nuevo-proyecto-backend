@@ -214,35 +214,6 @@ const validarAcceso = async (user, plantaKey) => {
     return planta;
 };
 
-const registrarIngreso = async ({ productoInventariableId, cantidad, referencia, plantaKey }, user) => {
-    await validarAcceso(user, plantaKey);
-    const cantidadNormalizada = normalizarCantidad(cantidad);
-    const referenciaNormalizada = String(referencia || '').trim() || null;
-    if (referenciaNormalizada && referenciaNormalizada.length > 250) throw new Error('REFERENCIA_INVALIDA');
-
-    const client = await db.connect();
-    try {
-        await client.query('BEGIN');
-        await obtenerConfiguracion(client, productoInventariableId, plantaKey, { bloquear: true });
-        const movimiento = await client.query(`
-            INSERT INTO fg_inventario_cantidad_movimiento (
-                producto_inventariable_id, planta_key, tipo_movimiento, sentido,
-                cantidad, usuario, referencia, detalles
-            ) VALUES ($1, $2, 'INGRESO', 'ENTRADA', $3, $4, $5, '{}'::jsonb)
-            RETURNING id, producto_inventariable_id, planta_key, tipo_movimiento,
-                      sentido, cantidad, usuario, referencia, fecha_creacion
-        `, [productoInventariableId, plantaKey, cantidadNormalizada, user.username, referenciaNormalizada]);
-        const stock = await consultarStock(client, productoInventariableId, plantaKey);
-        await client.query('COMMIT');
-        return { ...movimiento.rows[0], id: Number(movimiento.rows[0].id), cantidad: cantidadNormalizada, stock: stock.stock };
-    } catch (error) {
-        await client.query('ROLLBACK');
-        throw error;
-    } finally {
-        client.release();
-    }
-};
-
 const listarMovimientos = async ({ productoInventariableId, plantaKey, limite = 100 }, user) => {
     await validarAcceso(user, plantaKey);
     await obtenerConfiguracion(db, productoInventariableId, plantaKey, { historico: true });
@@ -270,7 +241,6 @@ const listarMovimientos = async ({ productoInventariableId, plantaKey, limite = 
 
 module.exports = {
     TIPO_CONTROL_CANTIDAD,
-    registrarIngreso,
     listarMovimientos,
     consultarStock,
     obtenerConfiguracion,

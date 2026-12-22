@@ -59,46 +59,6 @@ exports.obtenerRangoActivo = async (req, res) => {
     }
 };
 
-exports.crearRango = async (req, res) => {
-    try {
-        const { plantaKey, tipoCertificadoClave, nroInicio, nroMaximo } = req.body;
-        
-        if (!plantaKey) return res.status(400).json({ ok: false, message: 'plantaKey es obligatorio' });
-        if (!tipoCertificadoClave) return res.status(400).json({ ok: false, message: 'tipoCertificadoClave es obligatorio' });
-        if (nroInicio === undefined || nroInicio === null) return res.status(400).json({ ok: false, message: 'nroInicio es obligatorio' });
-        if (nroMaximo === undefined || nroMaximo === null) return res.status(400).json({ ok: false, message: 'nroMaximo es obligatorio' });
-        
-        if (!Number.isInteger(nroInicio) || nroInicio <= 0) return res.status(400).json({ ok: false, message: 'nroInicio debe ser entero > 0' });
-        if (!Number.isInteger(nroMaximo)) return res.status(400).json({ ok: false, message: 'nroMaximo debe ser entero' });
-        if (nroMaximo < nroInicio) return res.status(400).json({ ok: false, message: 'nroMaximo debe ser mayor o igual a nroInicio' });
-        
-        const result = await service.crearRango(req.body);
-        await auditarConfiguracion(req, {
-            evento: 'CORRELATIVO_CERTIFICADO_CREADO',
-            entidad_id: Number(result.id),
-            mensaje: 'Asignó un nuevo rango de correlativos de certificados.',
-            planta_key: plantaKey,
-            datos: { tipo: tipoCertificadoClave, nroInicio, nroMaximo }
-        });
-        res.status(201).json({ ok: true, data: result });
-    } catch (e) {
-        if (e.message === 'PLANTA_NOT_FOUND') return res.status(404).json({ ok: false, message: 'La planta indicada no existe' });
-        if (e.message === 'TARIFA_REQUERIDA') return res.status(400).json({ ok: false, message: 'tarifaCodigo es obligatorio' });
-        if (e.message === 'TARIFA_NO_CONFIGURADA') return res.status(400).json({ ok: false, message: 'Tarifa no configurada para la sede actual' });
-        if (e.message === 'TIPO_NOT_FOUND') return res.status(404).json({ ok: false, message: 'El tipo de certificado indicado no existe' });
-        if (e.message === 'TIPO_INACTIVO') return res.status(400).json({ ok: false, message: 'El tipo de certificado está inactivo' });
-        if (e.message === 'RANGO_ACTIVO_EXISTENTE') return res.status(409).json({ ok: false, message: 'Ya existe un rango activo para esta sede y modalidad exacta de certificado.' });
-        if (e.message === 'RANGO_SOLAPADO') {
-            const sugerencia = e.maxSugerido ? ` El último número registrado a nivel nacional es ${e.maxSugerido}. Sugerencia: iniciar desde ${e.maxSugerido + 1}.` : '';
-            return res.status(409).json({ ok: false, message: 'El rango se cruza con otro rango del mismo prefijo.' + sugerencia });
-        }
-        if (e.message === 'RANGO_DUPLICADO') return res.status(409).json({ ok: false, message: 'Ya existe exactamente el mismo rango histórico (mismo inicio y máximo).' });
-        
-        console.error(e);
-        res.status(500).json({ ok: false, message: 'Error interno del servidor' });
-    }
-};
-
 exports.cerrarRango = async (req, res) => {
     try {
         const { id } = req.params;
@@ -152,36 +112,6 @@ exports.obtenerPlanCorrelativos = async (req, res) => {
         res.json({ ok: true, data: await rangosService.calcularPlan(db) });
     } catch (error) {
         responderErrorRango(res, error);
-    }
-};
-
-exports.aplicarPlanCorrelativos = async (req, res) => {
-    const client = await db.connect();
-    try {
-        await client.query('BEGIN');
-        const plan = await rangosService.calcularPlan(client);
-        if (!plan.aplicable) {
-            return res.status(409).json({
-                ok: false,
-                codigo: 'PLAN_NO_APLICABLE',
-                message: 'El plan tiene inconsistencias: no se aplicó ningún cambio.',
-                detalles: { inconsistencias: plan.inconsistencias }
-            });
-        }
-        const resultado = await rangosService.aplicarPlan(client, plan);
-        await client.query('COMMIT');
-        await auditarConfiguracion(req, {
-            evento: 'CORRELATIVOS_NORMALIZADOS',
-            entidad_id: null,
-            mensaje: `Normalizó ${resultado.aplicados.length} combinación(es) de correlativos.`,
-            datos: { pasos: resultado.aplicados }
-        });
-        res.json({ ok: true, data: resultado });
-    } catch (error) {
-        await client.query('ROLLBACK');
-        responderErrorRango(res, error);
-    } finally {
-        client.release();
     }
 };
 
@@ -574,54 +504,6 @@ exports.guardarGNVComponentes = async (req, res) => {
     } catch (error) {
         console.error('Error en guardarGNVComponentes:', error);
         res.status(400).json({ ok: false, message: error.message });
-    }
-};
-
-exports.actualizarRango = async (req, res) => {
-    try {
-        const id = Number(req.params.id);
-        const nroInicio = Number(req.body.nroInicio);
-        const nroMaximo = Number(req.body.nroMaximo);
-        if (!Number.isSafeInteger(id) || id <= 0) {
-            return res.status(400).json({ ok: false, message: 'El rango indicado es inválido' });
-        }
-        if (!Number.isSafeInteger(nroInicio) || nroInicio <= 0
-            || !Number.isSafeInteger(nroMaximo) || nroMaximo < nroInicio) {
-            return res.status(400).json({ ok: false, message: 'El inicio y fin del rango deben ser enteros válidos' });
-        }
-
-        const result = await service.actualizarRango(id, { nroInicio, nroMaximo });
-        await auditarConfiguracion(req, {
-            evento: 'CORRELATIVO_CERTIFICADO_ACTUALIZADO',
-            entidad_id: id,
-            mensaje: 'Actualizó el rango de correlativos de certificados.',
-            datos: { nroInicio, nroMaximo }
-        });
-        res.json({ ok: true, data: result });
-    } catch (error) {
-        if (error.message === 'RANGO_NOT_FOUND') {
-            return res.status(404).json({ ok: false, message: 'El rango indicado no existe' });
-        }
-        if (error.message === 'RANGO_CERRADO_NO_EDITABLE') {
-            return res.status(409).json({ ok: false, message: 'Un rango cerrado no puede editarse' });
-        }
-        if (error.message === 'RANGO_INICIO_NO_EDITABLE') {
-            return res.status(409).json({ ok: false, message: 'El correlativo inicial no puede cambiar porque el rango ya fue utilizado' });
-        }
-        if (error.message === 'RANGO_MAXIMO_MENOR_ACTUAL') {
-            return res.status(409).json({ ok: false, message: 'El correlativo final no puede ser menor que el número actual' });
-        }
-        if (error.message === 'RANGO_SOLAPADO') {
-            return res.status(409).json({ ok: false, message: 'El nuevo rango se cruza con otro rango del mismo prefijo' });
-        }
-        if (error.message === 'RANGO_DUPLICADO') {
-            return res.status(409).json({ ok: false, message: 'Ya existe el mismo rango para esta combinación' });
-        }
-        if (error.message === 'RANGO_INVALIDO') {
-            return res.status(400).json({ ok: false, message: 'El rango indicado es inválido' });
-        }
-        console.error(error);
-        res.status(500).json({ ok: false, message: 'Error interno del servidor' });
     }
 };
 

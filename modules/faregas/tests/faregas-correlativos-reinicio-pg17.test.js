@@ -14,6 +14,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Pool } = require('pg');
+const { recibirEnSede } = require('./laboratorio/abastecer-central.cjs');
 
 test('reinicio controlado del inventario de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async (t) => {
     const db = require('../../../config/database');
@@ -41,7 +42,7 @@ test('reinicio controlado del inventario de correlativos en PostgreSQL 17 aislad
         VALUES ('R1', 5001, 5040, 5000, 'ACTIVO'); SET session_replication_role = origin`);
     c.release();
 
-    const recibir = (plantaKey, tipoCertificado, rangoInicio, rangoFin, extra = {}) => k.registrarRecepcion({
+    const recibir = (plantaKey, tipoCertificado, rangoInicio, rangoFin, extra = {}) => recibirEnSede(db, {
         plantaKey, tipoCertificado, rangoInicio, rangoFin, fechaRecepcion: '2026-12-01', idempotencia: randomUUID(), ...extra }, U);
     const certificado = async (planta, tipo = 'GLP_ANUAL') => Number((await uno(`INSERT INTO fg_certificado(tipo_certificado_clave, planta_key,
         estado, usuario_creacion) VALUES ($1, $2, 'BORRADOR', $3) RETURNING id`, [tipo, planta, U])).id);

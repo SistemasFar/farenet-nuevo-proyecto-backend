@@ -23,6 +23,11 @@ exports.resumen = ruta(async (req, res) => {
     res.json({ ok: true, data: await central.resumen(await plantasDe(req)) });
 });
 
+/** Saldo central que ven los formularios de recepción de una sede. No exige consultar el Almacén central. */
+exports.disponible = ruta(async (req, res) => {
+    res.json({ ok: true, data: await central.disponible() });
+});
+
 exports.movimientos = ruta(async (req, res) => {
     res.json({ ok: true, data: await central.movimientos(req.query) });
 });
@@ -36,6 +41,7 @@ exports.recibir = ruta(async (req, res) => {
     res.status(data.repetida ? 200 : 201).json({ ok: true, data });
 });
 
+/** La usan la pantalla del Almacén central y la recepción de una sede: es la misma operación. */
 exports.distribuir = ruta(async (req, res) => {
     const datos = req.body || {};
     const sede = await exigirSede(req, datos.plantaKey);
@@ -43,6 +49,11 @@ exports.distribuir = ruta(async (req, res) => {
     if (!data.repetida) {
         await auditar(req, { evento: 'ALMACEN_CENTRAL_DISTRIBUCION', planta_key: sede.key, datos: data,
             mensaje: `Distribuyó del Almacén central a ${sede.nombre} DG-${data.serie}: ${describir(data)}.` });
+        if (data.activada) {
+            await auditar(req, { evento: 'CORRELATIVO_SEDE_ACTIVADA', entidad: 'fg_correlativo_sede_config', planta_key: sede.key,
+                mensaje: `La sede ${sede.nombre} pasó sola a correlativos por tipo con su primera recepción por tipo.`,
+                datos: { motivo: 'Activación automática por recepción por tipo', recepcionId: data.id } });
+        }
     }
     res.status(data.repetida ? 200 : 201).json({ ok: true, data });
 });

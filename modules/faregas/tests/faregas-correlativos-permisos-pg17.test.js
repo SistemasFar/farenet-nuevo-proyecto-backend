@@ -14,6 +14,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Pool } = require('pg');
+const { conHojas, abastecerCorrelativos } = require('./laboratorio/abastecer-central.cjs');
 
 test('permisos configurables de Correlativos y Kardex', { skip: !activo }, async (t) => {
     const jwt = require('jsonwebtoken');
@@ -28,7 +29,11 @@ test('permisos configurables de Correlativos y Kardex', { skip: !activo }, async
         INSERT INTO fg_planta(key, nombre, empresa_key) VALUES ('P1', 'SEDE UNO', 'FAREGAS'), ('P2', 'SEDE DOS', 'FAREGAS') ON CONFLICT DO NOTHING;
         INSERT INTO fg_perfil(clave, nombre, visible) VALUES ('P_GESTOR', 'Gestor de perfiles', TRUE);
         INSERT INTO fg_perfil_permiso(perfil_clave, permiso_clave) VALUES ('P_GESTOR', 'MENU_USUARIOS');
-        INSERT INTO fg_perfil_planta(perfil_clave, planta_key) VALUES ('P_GESTOR', 'P1')`);
+        -- Un gestor solo reparte permisos que él mismo tiene.
+        INSERT INTO fg_perfil_permiso(perfil_clave, permiso_clave) SELECT 'P_GESTOR', clave FROM fg_permiso ON CONFLICT DO NOTHING;
+        INSERT INTO fg_perfil_planta(perfil_clave, planta_key) VALUES ('P_GESTOR', 'P1'), ('P_GESTOR', 'P2');
+        INSERT INTO fg_perfil(clave, nombre, visible) VALUES ('P_SIN', 'Sin permisos', TRUE);
+        INSERT INTO fg_perfil_planta(perfil_clave, planta_key) VALUES ('P_SIN', 'P1')`);
 
     const app = express();
     app.use(express.json());
@@ -50,15 +55,20 @@ test('permisos configurables de Correlativos y Kardex', { skip: !activo }, async
             VALUES ($1, $2, $3, now() + interval '2 days')`, [username, session_jti, sedes[0]]);
         return jwt.sign({ username, perfil_id: perfil, planta_key: sedes[0], session_jti, faregas_flow: 'authenticated' }, 'laboratorio', { expiresIn: '1h' });
     };
-    const gestor = await usuario('p_gestor', 'P_GESTOR', ['P1']);
+    const gestor = await usuario('p_gestor', 'P_GESTOR', ['P1', 'P2']);
     const bien = (r) => { assert.ok(r.status < 300, JSON.stringify(r)); return r.body.data ?? r.body; };
     const perfiles = (metodo, clave, datos) => pedir(gestor, metodo, `/usuarios/perfiles${clave ? `/${clave}` : ''}`, datos);
     const asignados = async (perfil) => (await admin.query('SELECT permiso_clave FROM fg_perfil_permiso WHERE perfil_clave = $1 ORDER BY 1', [perfil]))
         .rows.map((f) => f.permiso_clave);
     const C = '/certificados/correlativos-sede';
     const LECTURAS = ['catalogo', 'disponibilidad', 'recepciones', 'movimientos', 'reservas', 'eventos'];
-    const recibir = (token, desde, hasta, plantaKey = 'P1') => pedir(token, 'POST', C, { plantaKey, tipoCertificado: 'GLP_ANUAL', rangoInicio: desde,
+    const recibir = async (token, desde, hasta, plantaKey = 'P1') => {
+        const datos = conHojas({ plantaKey, tipoCertificado: 'GLP_ANUAL', rangoInicio: desde,
         rangoFin: hasta, fechaRecepcion: '2026-11-16', responsable: 'PRUEBA', idempotencia: randomUUID() });
+        // Si los números ya existen, el central los rechaza y la API responde lo que corresponda.
+        await abastecerCorrelativos(db, datos, 'p_gestor').catch(() => {});
+        return pedir(token, 'POST', C, datos);
+    };
     const ajuste = (numeroDesde, tipo = 'INUTILIZACION', plantaKey = 'P1') => ({ plantaKey, serie: '41', recurso: 'CORRELATIVO', tipo, numeroDesde,
         motivo: 'Prueba', idempotencia: randomUUID() });
 
@@ -144,7 +154,13 @@ test('permisos configurables de Correlativos y Kardex', { skip: !activo }, async
         const otraSede = await usuario('p_avisos_dos', 'AVISOS_DOS', ['P2']);
         const soloAvisos = await usuario('p_solo_avisos', 'SOLO_AVISOS', ['P1']);
         bien(await recibir(almacen, 700, 711));
-        for (const n of [700, 701, 702]) bien(await pedir(almacen, 'POST', `${C}/ajustes`, ajuste(n, 'PERDIDA')));
+        // El semáforo mide las hojas: 39 es amarillo y 19 es rojo.
+        const dejarHojas = async (quedan) => {
+            const { rows: [{ saldo }] } = await admin.query("SELECT saldo::int FROM fg_correlativo_saldo WHERE planta_key = 'P1' AND serie = '41' AND recurso = 'HOJA'");
+            const { numeroDesde: _n, ...hoja } = ajuste(null, 'DETERIORO');
+            bien(await pedir(almacen, 'POST', `${C}/ajustes`, { ...hoja, recurso: 'HOJA', cantidad: saldo - quedan }));
+        };
+        await dejarHojas(39);
         await alertas.ejecutar();
         const avisos = async (token) => bien(await pedir(token, 'GET', '/notificaciones')).filter((n) => n.tipo === 'CORRELATIVO_STOCK');
         const [aviso] = await avisos(almacen);
@@ -155,7 +171,7 @@ test('permisos configurables de Correlativos y Kardex', { skip: !activo }, async
         assert.equal((await pedir(soloAvisos, 'GET', `${C}/disponibilidad?plantaKey=P1`)).status, 403);
 
         bien(await perfiles('PUT', 'SOLO_AVISOS', { permisos: [], permisosRevocados: ['FAREGAS_NOTIFICACION_CORRELATIVOS_RECIBIR'] }));
-        for (let n = 703; n <= 711; n += 1) bien(await pedir(almacen, 'POST', `${C}/ajustes`, ajuste(n, 'PERDIDA')));
+        await dejarHojas(19);
         await alertas.ejecutar();
         assert.equal((await avisos(almacen)).length, 2);
         assert.equal((await avisos(soloAvisos)).length, 1, 'retirado el permiso no llegan avisos nuevos');
@@ -179,11 +195,13 @@ test('permisos configurables de Correlativos y Kardex', { skip: !activo }, async
             ['PATCH', `${C}/${ajeno}`, { observacion: 'x' }], ['PATCH', `${C}/${ajeno}/cerrar`, { motivo: 'x' }], ['POST', `${C}/${ajeno}/anular`, { motivo: 'x' }],
             ['GET', `${C}/${ajeno}/eliminacion`],
             ['POST', `${C}/${ajeno}/regularizar`, { motivo: 'x', tramos: [] }], ['POST', `${C}/sedes/P2/activar`, { motivo: 'x' }],
-            ['GET', `${V}/P2/GLP_ANUAL`], ['POST', V, { plantaKey: 'P2', tipoCertificadoClave: 'GLP_ANUAL', nroInicio: 1, nroMaximo: 100 }],
-            ['POST', `${V}?plantaKey=P1`, { plantaKey: 'P2', tipoCertificadoClave: 'GLP_ANUAL', nroInicio: 1, nroMaximo: 100 }],
-            ['PATCH', `${V}/${anterior}`, { nroInicio: 1, nroMaximo: 100 }], ['PATCH', `${V}/${anterior}/cerrar`],
-            ['GET', '/certificados/correlativos-plan/plan'], ['POST', '/certificados/correlativos-plan/aplicar', {}]
+            ['GET', `${V}/P2/GLP_ANUAL`], ['PATCH', `${V}/${anterior}/cerrar`],
+            ['GET', '/certificados/correlativos-plan/plan']
         ];
+        // El modelo anterior ya no crea ni modifica rangos para nadie.
+        const retiradas = [['POST', V, { plantaKey: 'P1', tipoCertificadoClave: 'GLP_ANUAL', nroInicio: 1, nroMaximo: 100 }],
+            ['PATCH', `${V}/${anterior}`, { nroInicio: 1, nroMaximo: 100 }], ['POST', '/certificados/correlativos-plan/aplicar', {}]];
+        for (const [metodo, ruta, cuerpo] of retiradas) assert.equal((await pedir(almacen, metodo, ruta, cuerpo)).status, 410, `${metodo} ${ruta}`);
         for (const [metodo, ruta, cuerpo] of intentos) assert.equal((await pedir(almacen, metodo, ruta, cuerpo)).status, 403, `${metodo} ${ruta}`);
         assert.equal((await recibir(almacen, 960, 969, 'P2')).status, 403);
         const todo = JSON.stringify(await Promise.all(LECTURAS.slice(1).map((s) => pedir(almacen, 'GET', `${C}/${s}`).then(bien))));
@@ -233,10 +251,11 @@ test('permisos configurables de Correlativos y Kardex', { skip: !activo }, async
 
     await t.test('API directa sin sesión, con sesión falsa o sin permisos', async () => {
         const falso = jwt.sign({ username: 'p_gestor', perfil_id: 'SISTEMAS', planta_key: 'P1', session_jti: randomUUID(), faregas_flow: 'authenticated' }, 'otra-clave');
+        const sinPermisos = await usuario('p_sin', 'P_SIN', ['P1']);
         for (const seccion of LECTURAS) {
             assert.equal((await pedir(null, 'GET', `${C}/${seccion}`)).status, 401);
             assert.ok([401, 403].includes((await pedir(falso, 'GET', `${C}/${seccion}`)).status));
-            assert.equal((await pedir(gestor, 'GET', `${C}/${seccion}`)).status, 403);
+            assert.equal((await pedir(sinPermisos, 'GET', `${C}/${seccion}`)).status, 403);
         }
     });
 

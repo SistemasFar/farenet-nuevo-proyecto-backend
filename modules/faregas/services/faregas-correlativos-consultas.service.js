@@ -237,7 +237,8 @@ const eventos = async (plantas, filtros = {}) => {
         SELECT COUNT(*) OVER ()::int AS total_filas, a.id::float8 AS id, a.fecha_evento::timestamptz AS "registradoEn", a.evento, a.mensaje, a.username AS usuario,
                a.planta_key AS "plantaKey", p.nombre AS sede
         FROM fg_auditoria_acceso a LEFT JOIN fg_planta p ON p.key = a.planta_key
-        WHERE a.entidad LIKE 'fg_correlativo%' AND (a.planta_key IS NULL OR a.planta_key = ANY($1))
+        WHERE ((a.entidad LIKE 'fg_correlativo%' AND a.planta_key IS NULL) OR (a.planta_key = ANY($1)
+            AND (a.entidad LIKE 'fg_correlativo%' OR a.entidad = 'fg_almacen_central_movimiento')))
           AND ($2::date IS NULL OR a.fecha_evento >= $2) AND ($3::date IS NULL OR a.fecha_evento < $3::date + 1)
         ORDER BY a.id DESC LIMIT $4 OFFSET $5`, [plantas.map((p) => p.key), fecha(filtros.desde), fecha(filtros.hasta), limite, salto]);
     return { total: rows[0]?.total_filas || 0, pagina: numero, limite, filas: rows.map(({ total_filas: _t, ...fila }) => fila) };

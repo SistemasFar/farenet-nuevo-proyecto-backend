@@ -6,6 +6,7 @@ const kardex = require('./faregas-correlativos-kardex.service');
  * Almacén central de correlativos DG, hojas y stickers (migración 020).
  *
  * - No es una sede: lo que está aquí no sirve para emitir. Una distribución lo descuenta y crea la recepción de la sede.
+ * - Es la única entrada de stock de una sede: su pantalla de recepción y la del central usan `distribuir` (migración 021).
  * - Correlativos, hojas y stickers se controlan por separado, siempre dentro de su código DG.
  * - Los saldos y los números que quedan los calcula PostgreSQL al insertar cada movimiento; los movimientos son inmutables.
  *
@@ -93,6 +94,19 @@ const recibir = async (datos, usuario) => {
     });
 };
 
+const NOMBRES = { CORRELATIVO: 'correlativos', HOJA: 'hojas', STICKER: 'stickers' };
+/** Con la serie bloqueada, comprueba que el central tenga lo pedido de este mismo código DG e informa cuánto hay. */
+const exigirDisponible = async (client, serie, filas) => {
+    const { rows } = await client.query('SELECT recurso, saldo FROM fg_almacen_central_saldo WHERE serie = $1', [serie]);
+    for (const { recurso, cantidad } of filas) {
+        const disponible = Number(rows.find((r) => r.recurso === recurso)?.saldo || 0);
+        if (cantidad > disponible) {
+            throw errorNegocio('CENTRAL_SALDO_INSUFICIENTE', 409, { recurso, disponible, solicitado: cantidad,
+                mensaje: `El Almacén central tiene ${disponible} ${NOMBRES[recurso]} DG-${serie} disponibles. No se puede registrar ${cantidad}.` });
+        }
+    }
+};
+
 /** Pasa material del central a una sede ya autorizada para el usuario. Todo ocurre en una sola transacción. */
 const distribuir = async (datos, usuario) => {
     await exigirInstalado();
@@ -105,8 +119,11 @@ const distribuir = async (datos, usuario) => {
         await bloquearSerie(client, serie, true);
         const filas = asientos(r);
         if (await yaRegistrada(client, solicitud, 'DISTRIBUCION', serie, plantaKey, filas)) {
-            return { ...resumenOperacion(r), repetida: true, atendidas: 0, activada: false };
+            const { rows: [previa] } = await client.query('SELECT rango_id::float8 AS id FROM fg_correlativo_movimiento WHERE clave = $1',
+                [`CEN|${solicitud}|CORRELATIVO`]);
+            return { ...resumenOperacion(r), id: previa?.id ?? null, repetida: true, atendidas: 0, activada: false };
         }
+        await exigirDisponible(client, serie, filas);
         // Primero sale del central: así los números dejan de figurar en él antes de registrarse en la sede.
         for (const f of filas) {
             await insertarCentral(client, { ...f, solicitud, serie, tipoClave: r.tipo.clave, tipo: 'DISTRIBUCION', planta: plantaKey,
@@ -175,6 +192,9 @@ const resumen = async (plantas) => {
     })).filter((t) => t.recibe || RECURSOS.some((r) => t.central[r]));
 };
 
+/** Lo que una sede puede recibir: saldos y números del central por código DG, sin las cantidades de otras sedes. */
+const disponible = async () => (await resumen([])).map(({ sedes: _s, ...fila }) => fila);
+
 const fecha = (valor) => (/^\d{4}-\d{2}-\d{2}$/.test(String(valor || '')) ? valor : null);
 const opcional = (valor) => String(valor || '').trim() || null;
 const movimientos = async (filtros = {}) => {
@@ -185,11 +205,12 @@ const movimientos = async (filtros = {}) => {
         SELECT COUNT(*) OVER ()::int AS total_filas, m.id::float8 AS id, m.solicitud, m.registrado_en AS "registradoEn", m.serie, t.nombre AS "tipoNombre",
                m.recurso, m.tipo, m.entrada::float8 AS entrada, m.salida::float8 AS salida, m.saldo_anterior::float8 AS "saldoAnterior",
                m.saldo_posterior::float8 AS "saldoPosterior", m.numero_desde::float8 AS "numeroDesde", m.numero_hasta::float8 AS "numeroHasta",
-               p.nombre AS destino, m.documento, m.observacion, m.usuario,
-               EXISTS (SELECT 1 FROM fg_almacen_central_movimiento a WHERE a.anula_solicitud = m.solicitud) AS anulado
+               p.nombre AS destino, m.anula_solicitud AS "anulaSolicitud", m.documento, m.observacion, m.usuario,
+               EXISTS (SELECT 1 FROM fg_almacen_central_movimiento a WHERE a.anula_solicitud = m.solicitud AND a.recurso = m.recurso) AS anulado
         FROM fg_almacen_central_movimiento m
         JOIN fg_tipo_certificado t ON t.clave = m.tipo_certificado_clave
-        LEFT JOIN fg_planta p ON p.key = m.planta_destino
+        LEFT JOIN fg_almacen_central_movimiento o ON o.solicitud = m.anula_solicitud AND o.recurso = m.recurso
+        LEFT JOIN fg_planta p ON p.key = COALESCE(m.planta_destino, o.planta_destino)
         WHERE ($1::text IS NULL OR m.serie = $1) AND ($2::text IS NULL OR m.recurso = $2) AND ($3::text IS NULL OR m.tipo = $3)
           AND ($4::date IS NULL OR m.registrado_en >= $4::date::timestamp AT TIME ZONE 'America/Lima')
           AND ($5::date IS NULL OR m.registrado_en < ($5::date + 1)::timestamp AT TIME ZONE 'America/Lima')
@@ -198,4 +219,4 @@ const movimientos = async (filtros = {}) => {
     return { total: rows[0]?.total_filas || 0, pagina, limite, filas: rows.map(({ total_filas: _t, ...fila }) => fila) };
 };
 
-module.exports = { PERMISOS, instalado, recibir, distribuir, anularRecepcion, resumen, movimientos };
+module.exports = { PERMISOS, instalado, recibir, distribuir, anularRecepcion, resumen, disponible, movimientos };

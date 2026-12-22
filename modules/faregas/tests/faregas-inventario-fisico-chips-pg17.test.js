@@ -53,9 +53,12 @@ test('recepción, consolidación y transferencias de chips en PostgreSQL local',
     const mover = (tipo, datos, plantaKey = '98') => servicio.moverInventarioFisico(tipo, { plantaKey, solicitud: randomUUID(), ...datos }, usuario);
     const saldo = async (sede = '98') => (await servicio.inventarioFisico(sede, usuario)).saldos;
 
-    const solicitud = randomUUID();
-    await mover('RECEPCION', { cantidad: 100, solicitud });
-    await mover('RECEPCION', { cantidad: 100, solicitud });
+    // Esta base solo tiene la migración 018: las entradas se siembran como datos ya existentes. La recepción desde el
+    // Almacén central se prueba en faregas-stock-solo-central-pg17.
+    const sembrar = (cantidad) => pool.query(`INSERT INTO fg_chip_inventario_pendiente(solicitud, producto_inventariable_id, tipo, cantidad, sede_origen, usuario)
+        VALUES ($1, 1, 'RECEPCION', $2, '98', 'qa')`, [randomUUID(), cantidad]);
+    await assert.rejects(mover('RECEPCION', { cantidad: 100 }));
+    await sembrar(100);
     assert.deepEqual(await saldo(), { fisico: 100, pendiente: 100, disponibles: 0, reservados: 0, vendidos: 1 });
     await assert.rejects(servicio.reservar({ plantaKey: '98', numeroChip: 'PENDIENTE', operacionId: 8 }, usuario), /CHIP_NO_ENCONTRADO/);
     const codigos = Array.from({ length: 100 }, (_, i) => String(i + 1).padStart(40,'0'));
@@ -93,7 +96,7 @@ test('recepción, consolidación y transferencias de chips en PostgreSQL local',
     assert.equal((await saldo()).disponibles, 99);
     assert.equal((await saldo('13')).disponibles, 2);
     await assert.rejects(servicio.reservar(operacion, usuario), /CHIP_OTRA_SEDE/);
-    await mover('RECEPCION',{cantidad: 5});
+    await sembrar(5);
     const concurrentes = await Promise.allSettled([
         mover('TRANSFERENCIA',{cantidad: 4,destinoKey:'13'}),
         mover('TRANSFERENCIA',{cantidad: 4,destinoKey:'13'})
