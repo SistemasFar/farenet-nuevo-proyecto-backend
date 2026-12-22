@@ -1,26 +1,19 @@
 'use strict';
 // Laboratorio desechable de PostgreSQL 17 para las pruebas *-pg17 y *.pg de FAREGAS.
-//   node modules/faregas/tests/laboratorio/ejecutar-pruebas-pg17.cjs <carpeta bin de PostgreSQL 17> [filtro]
+//   node modules/faregas/tests/laboratorio/ejecutar-pruebas-pg17.cjs <carpeta bin de PostgreSQL 17> [filtro] [--maestro]
+// Con --maestro, la base se crea con FAREGAS_DATABASE_MASTER.sql y SEED.sql en lugar de las migraciones.
 // Crea un servidor temporal en 127.0.0.1, instala el esquema del repositorio (MIGRACION_SCRIPT.sql y 013 a 020) y
 // ejecuta cada suite sobre una copia propia, para que ninguna herede datos de otra. Al terminar borra todo. FG_LAB_DETALLE=1 muestra la salida completa de lo que falla.
 // No lee .env ni se conecta a otra base. Las suites sustituyen NubeFact en la red.
-const { execFileSync, spawn } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { Client } = require('pg');
+const { abrirLaboratorio, sql, pasosDelEsquema, leer, BACKEND } = require('./servidor-pg17.cjs');
 
-const [bin, filtro = ''] = process.argv.slice(2);
-const exe = (nombre) => ['', '.exe'].map((ext) => path.join(bin || '', nombre + ext)).find((ruta) => fs.existsSync(ruta));
-if (!bin || !exe('initdb') || !exe('pg_ctl')) {
-    console.error('Indique la carpeta bin de PostgreSQL 17 (debe contener initdb y pg_ctl).');
-    process.exit(2);
-}
-
-const BACKEND = path.resolve(__dirname, '../../../..');
+const conMaestro = process.argv.includes('--maestro');
+const [bin, filtro = ''] = process.argv.slice(2).filter((a) => a !== '--maestro');
 const PRUEBAS = path.join(BACKEND, 'modules/faregas/tests');
-const MIGRACIONES = path.join(BACKEND, 'modules/faregas/database/migrations');
-const leer = (ruta) => fs.readFileSync(ruta, 'utf8').replace(/^\uFEFF/, '');
 
 // Las 13 tablas de FARENET que el esquema exige encontrar; aquí son sintéticas.
 const CATALOGOS = `
@@ -64,50 +57,29 @@ const SUITES = [
         env: (puerto) => ({ FAREGAS_CONTINGENCIA_TEST_URL: `postgresql://postgres@127.0.0.1:${puerto}/faregas_contingencia_test` }) }
 ].filter(({ nombre }) => nombre.includes(filtro));
 
-const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'fg_lab_'));
-// Perfil vacío: así el backend nunca carga el .env real del equipo.
-const perfilVacio = path.join(raiz, 'laboratorio.env');
-fs.writeFileSync(perfilVacio, '');
-const activos = new Set();
-const pgCtl = (...args) => execFileSync(exe('pg_ctl'), args, { stdio: 'ignore', timeout: 60000 });
-const arrancar = (datos, puerto) => {
-    pgCtl('-D', datos, '-l', `${datos}.log`, '-o', `-h 127.0.0.1 -p ${puerto} -c fsync=off -c max_connections=60`
-        + (process.platform === 'win32' ? '' : ` -k ${raiz}`), '-w', 'start');
-    activos.add(datos);
-};
-const detener = (datos) => { pgCtl('-D', datos, '-m', 'fast', '-w', 'stop'); activos.delete(datos); };
-async function sql(puerto, database, textos) {
-    const db = new Client({ host: '127.0.0.1', port: puerto, user: 'postgres', database });
-    await db.connect();
-    try { for (const texto of textos) await db.query(texto); } finally { await db.end(); }
-}
+const lab = abrirLaboratorio(bin);
 
-async function prepararPlantilla(datos) {
-    const puerto = 65400;
-    execFileSync(exe('initdb'), ['-D', datos, '-U', 'postgres', '-E', 'UTF8', '--no-locale', '-A', 'trust'], { stdio: 'pipe' });
-    arrancar(datos, puerto);
+async function prepararPlantilla() {
+    const puerto = 65400, datos = lab.crear('plantilla', puerto);
     await sql(puerto, 'postgres', [
         'CREATE ROLE faregas_sandbox SUPERUSER LOGIN', 'CREATE ROLE faregas_test SUPERUSER LOGIN',
         'CREATE ROLE chips_fixture SUPERUSER LOGIN', 'CREATE DATABASE inspeccion'
     ]);
-    const migracion = (nombre) => leer(path.join(MIGRACIONES, `${nombre}.sql`));
-    const sentencias = migracion('013_fg_cuenta_bancaria_minima_fase2_online')
-        .replace(/^--.*$/gm, '').split(';').map((s) => s.trim()).filter(Boolean);
-    await sql(puerto, 'inspeccion', [
-        'CREATE ROLE faregas_app_user LOGIN', CATALOGOS, leer(path.join(BACKEND, 'database/MIGRACION_SCRIPT.sql')),
-        migracion('013_fg_cuenta_bancaria_minima_fase1'), ...sentencias,
-        ...['015_fg_confirmacion_y_devolucion_caja', '016_fg_kardex_correlativos', '017_fg_reemplazos_archivo_chips',
-            '018_fg_chip_inventario_pendiente', '019_fg_certificacion_esquela', '020_fg_almacen_central'].map(migracion),
-        'GRANT SELECT, INSERT ON moneda, formapago, tipocontado TO faregas_app_user'
-    ]);
-    detener(datos);
+    await sql(puerto, 'inspeccion', [...(conMaestro
+        ? [...['MASTER', 'SEED'].map((n) => leer(path.join(BACKEND, `DOCUMENTACION FAREGAS/SQL/FAREGAS_DATABASE_${n}.sql`))),
+            // Las suites insertan una moneda solo con clave y nombre; la tabla real de FARENET exige más columnas.
+            'ALTER TABLE moneda ALTER COLUMN codigosunat DROP NOT NULL, ALTER COLUMN valorcambio DROP NOT NULL']
+        : ['CREATE ROLE faregas_app_user LOGIN', CATALOGOS, ...pasosDelEsquema()]),
+    'GRANT SELECT, INSERT ON moneda, formapago, tipocontado TO faregas_app_user']);
+    lab.detener(datos);
+    return datos;
 }
 
 async function ejecutar(suite, plantilla, puerto) {
-    const datos = path.join(raiz, suite.nombre);
+    const datos = path.join(lab.raiz, suite.nombre);
     fs.cpSync(plantilla, datos, { recursive: true });
     fs.chmodSync(datos, 0o700);
-    arrancar(datos, puerto);
+    lab.arrancar(datos, puerto);
     // Esta suite crea sus propias tablas y el rol de la aplicación.
     if (suite.nombre === 'inventario-fisico-chips-pg17') {
         await sql(puerto, 'postgres', ['DROP DATABASE inspeccion', 'DROP ROLE faregas_app_user']);
@@ -116,7 +88,7 @@ async function ejecutar(suite, plantilla, puerto) {
     const limpio = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(DB_|PG|FAREGAS_|NUBEFACT_|APP_)/.test(k)));
     const salida = await new Promise((resolve) => {
         const hijo = spawn(process.execPath, ['--test', '--test-reporter=tap', path.join(PRUEBAS, `faregas-${suite.nombre}.test.js`)], {
-            cwd: BACKEND, env: { ...limpio, NODE_ENV: 'test', APP_ENV_FILE: perfilVacio,
+            cwd: BACKEND, env: { ...limpio, NODE_ENV: 'test', APP_ENV_FILE: lab.perfilVacio,
                 JWT_SECRET_FAREGAS: 'laboratorio', FAREGAS_CREDENTIAL_VAULT_KEY: 'ab'.repeat(32), ...suite.env(puerto) }
         });
         let texto = '';
@@ -124,18 +96,17 @@ async function ejecutar(suite, plantilla, puerto) {
         hijo.stderr.on('data', (d) => { texto += d; });
         hijo.on('close', (codigo) => resolve({ codigo, texto }));
     });
-    detener(datos);
+    lab.detener(datos);
     fs.rmSync(datos, { recursive: true, force: true });
     const total = (clave) => Number(salida.texto.match(new RegExp(`^# ${clave} (\\d+)`, 'm'))?.[1] || 0);
     return { ...suite, codigo: salida.codigo, texto: salida.texto, pasan: total('pass'), fallan: total('fail'), omitidas: total('skipped') };
 }
 
 (async () => {
-    const plantilla = path.join(raiz, 'plantilla');
     let fallos = 0;
     try {
-        await prepararPlantilla(plantilla);
-        console.log('Laboratorio listo: MIGRACION_SCRIPT.sql, 013 mínima y 015 a 020 instaladas.');
+        const plantilla = await prepararPlantilla();
+        console.log(`Laboratorio listo con ${conMaestro ? 'el SQL maestro y la semilla' : 'MIGRACION_SCRIPT.sql, 013 mínima y 015 a 020'}.`);
         // En paralelo, salvo las que comparten un puerto fijo.
         const pendientes = [...SUITES], ocupados = new Set();
         let siguiente = 65401;
@@ -156,8 +127,7 @@ async function ejecutar(suite, plantilla, puerto) {
             }
         }));
     } finally {
-        for (const datos of [...activos]) { try { detener(datos); } catch { /* ya detenido */ } }
-        fs.rmSync(raiz, { recursive: true, force: true });
+        lab.cerrar();
     }
     console.log(fallos ? `${fallos} suites con fallos.` : 'Todas las suites pasan.');
     process.exitCode = fallos ? 1 : 0;

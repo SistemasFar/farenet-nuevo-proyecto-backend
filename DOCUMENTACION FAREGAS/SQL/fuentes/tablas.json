@@ -1,0 +1,398 @@
+{
+ "fg_usuario": {
+  "modulo": "Usuarios, perfiles y permisos",
+  "descripcion": "Cuentas de acceso. La contraseña se guarda con bcrypt"
+ },
+ "fg_usuario_perfil": {
+  "modulo": "Usuarios, perfiles y permisos",
+  "descripcion": "Datos personales y de contacto de cada cuenta"
+ },
+ "fg_usuario_planta": {
+  "modulo": "Usuarios, perfiles y permisos",
+  "descripcion": "Sedes asignadas a cada usuario"
+ },
+ "fg_usuario_sesion": {
+  "modulo": "Usuarios, perfiles y permisos",
+  "descripcion": "Sesiones abiertas, renovadas y revocadas"
+ },
+ "fg_usuario_mfa": {
+  "modulo": "Usuarios, perfiles y permisos",
+  "descripcion": "Segundo factor de autenticación, cifrado"
+ },
+ "fg_usuario_credencial": {
+  "modulo": "Usuarios, perfiles y permisos",
+  "descripcion": "Historial del estado de las contraseñas, sin guardarlas"
+ },
+ "fg_credencial_custodia": {
+  "modulo": "Usuarios, perfiles y permisos",
+  "descripcion": "Copia cifrada de credenciales para su entrega autorizada"
+ },
+ "fg_perfil": {
+  "modulo": "Usuarios, perfiles y permisos",
+  "descripcion": "Perfiles de acceso"
+ },
+ "fg_permiso": {
+  "modulo": "Usuarios, perfiles y permisos",
+  "descripcion": "Catálogo de permisos del sistema"
+ },
+ "fg_perfil_permiso": {
+  "modulo": "Usuarios, perfiles y permisos",
+  "descripcion": "Permisos concedidos a cada perfil"
+ },
+ "fg_perfil_planta": {
+  "modulo": "Usuarios, perfiles y permisos",
+  "descripcion": "Sedes que abarca cada perfil"
+ },
+ "fg_empresa": {
+  "modulo": "Empresas, sedes y configuración",
+  "descripcion": "Empresas emisoras y sus datos de contacto"
+ },
+ "fg_planta": {
+  "modulo": "Empresas, sedes y configuración",
+  "descripcion": "Sedes, con su dirección, teléfono y correo corporativo"
+ },
+ "fg_empresa_facturador": {
+  "modulo": "Empresas, sedes y configuración",
+  "descripcion": "Proveedor de facturación por empresa y entorno"
+ },
+ "fg_ejecutivo": {
+  "modulo": "Empresas, sedes y configuración",
+  "descripcion": "Ejecutivos comerciales vinculados a descuentos"
+ },
+ "fg_taller_autorizado": {
+  "modulo": "Empresas, sedes y configuración",
+  "descripcion": "Talleres autorizados para GLP y GNV"
+ },
+ "fg_cliente": {
+  "modulo": "Clientes y vehículos",
+  "descripcion": "Clientes registrados por documento"
+ },
+ "fg_vehiculo": {
+  "modulo": "Clientes y vehículos",
+  "descripcion": "Últimos datos técnicos conocidos de cada placa"
+ },
+ "fg_categoria_servicio": {
+  "modulo": "Servicios, productos y tarifas",
+  "descripcion": "Categorías de servicio"
+ },
+ "fg_servicio": {
+  "modulo": "Servicios, productos y tarifas",
+  "descripcion": "Servicios ofrecidos, con su flujo y detracción"
+ },
+ "fg_tarifa": {
+  "modulo": "Servicios, productos y tarifas",
+  "descripcion": "Precio de cada servicio por sede"
+ },
+ "fg_producto_facturacion": {
+  "modulo": "Servicios, productos y tarifas",
+  "descripcion": "Productos y servicios fiscales usados en los comprobantes"
+ },
+ "fg_producto_sede": {
+  "modulo": "Servicios, productos y tarifas",
+  "descripcion": "Precio y disponibilidad del producto fiscal por sede"
+ },
+ "fg_descuento": {
+  "modulo": "Descuentos",
+  "descripcion": "Campañas, convenios y cortesías"
+ },
+ "fg_descuentodetalle": {
+  "modulo": "Descuentos",
+  "descripcion": "Valor del descuento por servicio"
+ },
+ "fg_descuentocliente": {
+  "modulo": "Descuentos",
+  "descripcion": "Descuentos asignados a un cliente o placa"
+ },
+ "fg_descuentocomprobante": {
+  "modulo": "Descuentos",
+  "descripcion": "Descuentos reservados o aplicados en un cobro"
+ },
+ "fg_tipo_certificado": {
+  "modulo": "Certificados",
+  "descripcion": "Tipos de certificado y su código DG"
+ },
+ "fg_certificado": {
+  "modulo": "Certificados",
+  "descripcion": "Certificados, desde el borrador hasta la emisión o anulación"
+ },
+ "fg_certificado_vehiculo": {
+  "modulo": "Certificados",
+  "descripcion": "Datos del vehículo tal como constan en el certificado"
+ },
+ "fg_certificado_titular": {
+  "modulo": "Certificados",
+  "descripcion": "Propietarios que constan en el certificado"
+ },
+ "fg_certificado_glp": {
+  "modulo": "Certificados",
+  "descripcion": "Datos técnicos de los certificados GLP"
+ },
+ "fg_certificado_glp_componente": {
+  "modulo": "Certificados",
+  "descripcion": "Componentes del equipo GLP"
+ },
+ "fg_certificado_glp_verificacion": {
+  "modulo": "Certificados",
+  "descripcion": "Verificaciones técnicas GLP"
+ },
+ "fg_certificado_gnv": {
+  "modulo": "Certificados",
+  "descripcion": "Datos técnicos de los certificados GNV"
+ },
+ "fg_certificado_gnv_componente": {
+  "modulo": "Certificados",
+  "descripcion": "Componentes del equipo GNV"
+ },
+ "fg_certificado_gnv_verificacion": {
+  "modulo": "Certificados",
+  "descripcion": "Verificaciones técnicas GNV"
+ },
+ "fg_certificado_conformidad": {
+  "modulo": "Certificados",
+  "descripcion": "Datos de los certificados de conformidad"
+ },
+ "fg_certificado_formato": {
+  "modulo": "Certificados",
+  "descripcion": "Formatos de impresión"
+ },
+ "fg_certificado_formato_version": {
+  "modulo": "Certificados",
+  "descripcion": "Versiones de cada formato de impresión"
+ },
+ "fg_certificado_version": {
+  "modulo": "Certificados",
+  "descripcion": "Versiones de un certificado rectificado y sus PDF"
+ },
+ "fg_certificado_duplicado": {
+  "modulo": "Rectificación, duplicado y esquela",
+  "descripcion": "Duplicados solicitados y emitidos"
+ },
+ "fg_certificado_reemplazo": {
+  "modulo": "Rectificación, duplicado y esquela",
+  "descripcion": "Cambios de número por rectificación o duplicado"
+ },
+ "fg_certificado_esquela": {
+  "modulo": "Rectificación, duplicado y esquela",
+  "descripcion": "Certificados emitidos por esquela y el original que reemplazan"
+ },
+ "fg_certificado_esquela_documento": {
+  "modulo": "Rectificación, duplicado y esquela",
+  "descripcion": "Documentos adjuntos a cada esquela"
+ },
+ "fg_solicitud_operacion": {
+  "modulo": "Rectificación, duplicado y esquela",
+  "descripcion": "Solicitudes administrativas que requieren aprobación"
+ },
+ "fg_solicitud_operacion_evento": {
+  "modulo": "Rectificación, duplicado y esquela",
+  "descripcion": "Historial inmutable de cada solicitud"
+ },
+ "fg_operacion_comercial": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Operación de venta, con o sin certificado"
+ },
+ "fg_operacion_detalle": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Líneas de cada operación"
+ },
+ "fg_operacion_detalle_chip": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Chips vendidos en cada línea"
+ },
+ "fg_venta": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Ventas directas registradas con el modelo inicial"
+ },
+ "fg_venta_detalle": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Líneas de las ventas del modelo inicial"
+ },
+ "fg_orden_pago": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Orden de cobro y su saldo"
+ },
+ "fg_pago": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Pagos registrados en cada orden"
+ },
+ "fg_pago_preparacion": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Pagos en borrador, todavía sin confirmar"
+ },
+ "fg_pago_confirmacion": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Confirmación de cada pago en caja"
+ },
+ "fg_pago_confirmacion_solicitud": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Evita confirmar dos veces la misma solicitud"
+ },
+ "fg_pago_devolucion": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Devoluciones de dinero"
+ },
+ "fg_pago_devolucion_detalle": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Pagos que cubre cada devolución"
+ },
+ "fg_pago_caja_corte": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Fecha desde la que rige la confirmación de caja"
+ },
+ "fg_cuenta_bancaria": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Cuentas bancarias propias de FAREGAS"
+ },
+ "fg_cuenta_bancaria_rotacion": {
+  "modulo": "Ventas, caja y pagos",
+  "descripcion": "Historial de altas y cambios de cuenta bancaria"
+ },
+ "fg_serie_comprobante": {
+  "modulo": "Facturación electrónica",
+  "descripcion": "Series y último número por sede y entorno"
+ },
+ "fg_facturacion": {
+  "modulo": "Facturación electrónica",
+  "descripcion": "Boletas y facturas"
+ },
+ "fg_facturacion_cuota": {
+  "modulo": "Facturación electrónica",
+  "descripcion": "Cuotas de las ventas al crédito"
+ },
+ "fg_facturacion_intento": {
+  "modulo": "Facturación electrónica",
+  "descripcion": "Envíos de comprobantes al proveedor"
+ },
+ "fg_facturacion_contingencia": {
+  "modulo": "Facturación electrónica",
+  "descripcion": "Comprobantes por regularizar tras una caída del proveedor"
+ },
+ "fg_credito": {
+  "modulo": "Facturación electrónica",
+  "descripcion": "Notas de crédito"
+ },
+ "fg_debito": {
+  "modulo": "Facturación electrónica",
+  "descripcion": "Notas de débito"
+ },
+ "fg_nota_credito_trabajo": {
+  "modulo": "Facturación electrónica",
+  "descripcion": "Cola de notas de crédito aprobadas"
+ },
+ "fg_documento_anulacion": {
+  "modulo": "Facturación electrónica",
+  "descripcion": "Comunicaciones de baja"
+ },
+ "fg_documento_electronico_operacion": {
+  "modulo": "Facturación electrónica",
+  "descripcion": "Intentos de notas y anulaciones ante el proveedor"
+ },
+ "fg_producto_inventariable": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Productos con control de stock"
+ },
+ "fg_producto_inventariable_sede": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Precio, stock y venta permitidos por sede"
+ },
+ "fg_inventario_cantidad_movimiento": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Movimientos de productos sin número de serie. Inmutable"
+ },
+ "fg_chip": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Chips identificados por su código, con sede y estado"
+ },
+ "fg_chip_movimiento": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Historial de cada chip"
+ },
+ "fg_certificado_chip": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Chip usado en cada certificado"
+ },
+ "fg_chip_codigo_reserva": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Códigos de chip reservados temporalmente"
+ },
+ "fg_chip_inventario_pendiente": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Chips recibidos o transferidos por cantidad, pendientes de consolidar"
+ },
+ "fg_chip_almacen_central": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Movimientos del almacén central de chips"
+ },
+ "fg_chip_almacen_central_saldo": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Saldo del almacén central de chips"
+ },
+ "fg_correlativo_certificado": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Numeración del modelo inicial. Se conserva por compatibilidad"
+ },
+ "fg_correlativo_certificado_sede": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Rangos de números DG recibidos por sede"
+ },
+ "fg_correlativo_tipo_config": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Hojas y stickers que consume cada tipo de certificado"
+ },
+ "fg_correlativo_sede_config": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Modo de control de correlativos en cada sede"
+ },
+ "fg_correlativo_saldo": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Saldo de números, hojas y stickers por sede"
+ },
+ "fg_correlativo_movimiento": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Kardex por sede. Inmutable"
+ },
+ "fg_correlativo_reserva": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Números y materiales reservados durante la emisión"
+ },
+ "fg_correlativo_numero_inutilizado": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Números perdidos o anulados"
+ },
+ "fg_correlativo_material_pendiente": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Materiales por conciliar tras un reemplazo"
+ },
+ "fg_correlativo_alerta": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Avisos de stock bajo y su entrega"
+ },
+ "fg_almacen_central_movimiento": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Movimientos del almacén central de correlativos"
+ },
+ "fg_almacen_central_saldo": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Saldos del almacén central"
+ },
+ "fg_almacen_central_tramo": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Rangos de números disponibles en el almacén central"
+ },
+ "fg_auditoria_acceso": {
+  "modulo": "Auditoría y notificaciones",
+  "descripcion": "Registro de accesos y acciones de los usuarios"
+ },
+ "fg_auditoria_config": {
+  "modulo": "Auditoría y notificaciones",
+  "descripcion": "Cambios de configuración"
+ },
+ "fg_notificacion": {
+  "modulo": "Auditoría y notificaciones",
+  "descripcion": "Avisos del sistema"
+ },
+ "fg_notificacion_destinatario": {
+  "modulo": "Auditoría y notificaciones",
+  "descripcion": "Usuarios que reciben cada aviso y su lectura"
+ }
+}

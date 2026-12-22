@@ -1,0 +1,62 @@
+# Historial de migraciones
+
+Los archivos originales se conservan completos. Las migraciones 000 a 013 están dentro de `database/MIGRACION_SCRIPT.sql`; las demás, en `modules/faregas/database/migrations/`.
+
+"Instalada en AWS" se basa en los reportes de instalación, no en una lectura del servidor. Para comprobarlo ejecute `FAREGAS_DATABASE_VERIFY.sql` en AWS, que es de solo lectura.
+
+## Esquema inicial: `database/MIGRACION_SCRIPT.sql`
+
+| N.º | Archivo original | Qué hizo |
+|---|---|---|
+| 000 | `000_faregas_schema_completo` | Tablas, relaciones, índices, secuencias y funciones base |
+| 001 | `001_faregas_datos_iniciales` | Perfiles, permisos, tipos de certificado y descuento de cortesía |
+| 002 | `002_ampliacion_auditoria_integral` | Más detalle en la auditoría |
+| 003 | `003_migracion_fg_usuario_perfil_independiente` | Datos personales de las cuentas en `fg_usuario_perfil`, para no escribir en `persona` de FARENET |
+| 004 | `004_implementacion_detracciones_spot` | Detracciones en comprobantes, notas y catálogos |
+| 005 | `005_optimizacion_eliminacion_usuarios_perfiles` | Reglas al eliminar usuarios y perfiles. Su resultado ya está en la 000 |
+| 006 | `006_codigos_chip_autogenerables` | Códigos de chip generados por producto |
+| 007 | `007_permisos_dashboard_perfiles_operativos` | Permisos del Dashboard para CONTADOR y OPERADOR |
+| 008 | `008_habilitar_naturaleza_fiscal_spot` | Clasificación de productos como bien o servicio |
+| 009 | `009_actualizacion_masiva_spot_productos` | Clasificación masiva por ID. Solo referencia: depende de los productos de cada base |
+| 010 | `010_crear_fg_usuario_mfa` | Segundo factor de autenticación |
+| 011 | `011_crear_fg_facturacion_contingencia` | Regularización de comprobantes en contingencia |
+| 012 | `012_credenciales_y_custodia` | Custodia cifrada de credenciales |
+| 013 | `013_rol_minimos_privilegios_faregas` | Cuenta `faregas_app_user` con escritura solo en tablas `fg_*` |
+
+Al final, ese archivo guarda comentadas otras propuestas: notificación de cortesías, plantilla de roles, fecha y hora de emisión, carga histórica de vehículos y un instalador anterior. No se ejecutan.
+
+## Migraciones posteriores
+
+| Orden | Archivo | Qué hizo | En AWS |
+|---|---|---|---|
+| 1 | `013_fg_cuenta_bancaria_minima_fase1` | Cuentas bancarias propias, sin tocar FARENET | Instalada |
+| 2 | `013_fg_cuenta_bancaria_minima_fase2_online` | Valida e indexa sin bloquear. Se ejecuta fuera de una transacción | Instalada |
+| 3 | `015_fg_confirmacion_y_devolucion_caja` | Separa pago preparado, confirmado y devuelto | Instalada |
+| 4 | `016_fg_kardex_correlativos` | Correlativos por sede y tipo, Kardex, reservas y alertas | Instalada |
+| 5 | `017_fg_reemplazos_archivo_chips` | Certificados reemplazados, archivo de rangos y chips con código largo | Instalada |
+| 6 | `018_fg_chip_inventario_pendiente` | Chips recibidos o transferidos que falta identificar | Instalada |
+| 7 | `019_fg_certificacion_esquela` | Certificación por esquela | Instalada |
+| 8 | `020_fg_almacen_central` | Almacén central de chips y de correlativos | Instalada |
+
+Las 016, 017, 019 y 020 tienen tres archivos de apoyo: `_previa` y `_verificacion`, de solo lectura, y `_reversion`, que se niega a actuar si el módulo ya se usó. `020_fg_almacen_central_primera_asignacion.sql` da los permisos del almacén central a los perfiles que ya manejaban inventario o correlativos. Se aplica una sola vez.
+
+### Archivos que no forman parte de la secuencia
+
+| Archivo | Motivo |
+|---|---|
+| `013_fg_cuenta_bancaria.sql` y `014_fg_independencia_pagos.sql` | Variante completa que la auditoría desaconsejó para la base compartida. **No instalar** |
+| `013_alta_y_rotacion_cuenta_bancaria_plantilla.sql` | Plantilla para registrar o cambiar una cuenta bancaria |
+
+## Relación con el SQL maestro
+
+`FAREGAS_DATABASE_MASTER.sql` contiene el resultado de esta secuencia, no la suma de los archivos. Se genera instalándolos en un PostgreSQL temporal y extrayendo la estructura final. Ese mismo proceso compara ambas bases y falla si difieren en una columna, restricción, índice, función, trigger o privilegio.
+
+No existe una tabla que registre la versión instalada. El maestro no la agrega, porque la haría distinta de AWS. `FAREGAS_DATABASE_VERIFY.sql` cumple esa función: dice si la base coincide con la versión actual y qué le falta.
+
+## Agregar una migración
+
+1. Cree `NNN_fg_descripcion.sql` en una sola transacción, con `lock_timeout`, que se pueda repetir y que solo toque objetos `fg_*`.
+2. Agregue sus archivos `_previa`, `_verificacion` y `_reversion`.
+3. Súmela a `modules/faregas/tests/laboratorio/servidor-pg17.cjs` y describa sus tablas en `fuentes/tablas.json`.
+4. Regenere los archivos SQL como indica [README_SQL.md](README_SQL.md) y anote la migración aquí.
+5. En AWS: respaldo, `_previa`, migración, `_verificacion` y después el código.
