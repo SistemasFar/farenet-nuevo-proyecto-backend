@@ -1,0 +1,37 @@
+FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL
+Informe de pruebas, 22/12/2026
+Código: ramas test y test_final de ambos repositorios.
+Laboratorio: PostgreSQL 17.12 local, Node 22 y Chromium. No se usaron datos de producción. NubeFact se simuló: no se emitió, anuló ni
+acreditó ningún documento real.
+
+RECTIFICACIÓN DE CORRELATIVOS (PostgreSQL 17, por la API): 21 de 21
+- Rango en el central, en una sede, en varias, usado en parte y agotado. Mil números, parte de un rango y distinta cantidad.
+- Comprobantes del día: anulación. De días anteriores: una sola nota de crédito, aunque se repita, se corte o se procese a la vez.
+- 60 certificados con comprobante, por lotes. Documentos ya anulados. Error del proveedor, respuesta perdida y reintento.
+- Rechaza superpuestos, usados, no registrados, longitud incorrecta, usuarios sin permiso o sin una sede.
+- Emisiones simultáneas, corte a la mitad y cobros pendientes de emitir.
+- Después de cada caso: Kardex central y de sede iguales a sus saldos, sin negativos ni números repetidos.
+
+REGRESIÓN
+- PostgreSQL 17: almacén central 15/15 y 5/5, stock 17/17, correlativos 32/32, 10/10, 11/11 y 6/6, chips 11/11 y 1/1, esquela 17/17,
+  anulación de ventas 6/6, correcciones 14/14 y 7/7, contacto 12/12, usuarios 6/6, propietario 1/1, contingencia (integración) 9/9.
+- Fallan igual que antes de estos cambios: cortesia-transaccion, spot-cierre, perfiles-dashboard, usuarios-integridad y contingencia.pg.
+  Las causas están en 09_PRUEBAS.
+- Backend sin base: 493 pruebas, 462 aprobadas, 30 omitidas y 1 fallida que necesita base. Frontend: 914 pruebas, 910 aprobadas y 4
+  fallidas, las mismas de la versión de partida.
+- SQL maestro: crea la base desde cero (103 tablas), repetirlo no cambia nada, da el mismo resultado que las migraciones y reconoce una
+  base ya migrada. El backend arranca sobre ella.
+- Navegador con PostgreSQL: vista previa y rectificación de 100 números, 60 en SURCO y 40 en el central, y Usuarios sin el botón de llave.
+
+INSTALADOR (simulado en Linux con PowerShell 7.4): 25 de 25
+- Se niega a instalar sin la 022, sin autorización, con un archivo alterado, con otra versión instalada o si ya está instalado.
+- Migración con respaldo comprobado y sin cambio en los datos, instalación 30/30, verificación y entrega del permiso.
+- Si la versión nueva no arranca, restaura sola la anterior. Revertir deja los archivos idénticos a los de partida.
+- La versión anterior del código funciona con la 022 puesta.
+
+LÍMITES
+- El instalador no se ejecutó en Windows PowerShell 5.1 ni en la EC2. El servicio, la tarea programada y la conexión RDS se simularon.
+- Requiere instalado FAREGAS_STOCK_CENTRAL_FINAL.
+- Un certificado de S/ 0.00, uno relacionado con una esquela, o uno sin fecha o importe claros no se puede anular con las reglas vigentes.
+  La rectificación lo avisa y no se completa hasta que se resuelva aparte.
+- Una baja que falla y se reintenta otro día puede quedar para revisión: el plazo de anulación es el mismo día de emisión.

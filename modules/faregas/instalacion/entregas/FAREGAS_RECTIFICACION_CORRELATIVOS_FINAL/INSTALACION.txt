@@ -1,0 +1,53 @@
+FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL
+Base exigida: FAREGAS_STOCK_CENTRAL_FINAL instalado, con su migracion 021. Si no esta, no se modifica nada: instale primero ese paquete.
+Trae la migracion 022. Se aplica desde este mismo instalador, sin pgAdmin. El orden es: primero la base, despues el codigo.
+
+QUE CAMBIA
+- Configuracion > Correlativos > Rectificar correlativos: corrige un rango mal registrado, este en el central o en sedes, usado o no.
+- Los certificados, comprobantes, esquelas y reportes se descargan con su numero o sus filtros en el nombre.
+- Usuarios: se retira el boton de llave. La consulta autorizada de la credencial queda en Editar > Seguridad.
+- Dos correcciones de anulaciones: una solicitud ya no queda en error si todo se anulo, y una baja que fallo se puede reintentar.
+- Backend: 30 archivos, 5 de ellos nuevos.
+
+QUE NO CAMBIA
+- Ningun saldo, movimiento, certificado, comprobante ni permiso existente.
+- NubeFact, credenciales, series, IIS, FARENET, FARECOM y la instancia. Solo se detiene el Node del puerto 3001 durante la instalacion.
+
+PASOS (PowerShell como administrador en la EC2, en la carpeta donde copio el ZIP)
+1. Verificar la huella del ZIP; debe ser igual al archivo .sha256 entregado:
+   (Get-FileHash .\FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL.zip -Algorithm SHA256).Hash
+2. Extraer y entrar en la carpeta:
+   Expand-Archive .\FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL.zip -DestinationPath C:\FAREGAS\INSTALL\RECTIFICACION
+   Set-Location C:\FAREGAS\INSTALL\RECTIFICACION
+   Get-ChildItem -Recurse | Unblock-File
+3. Prevalidar el codigo (solo lectura). Debe terminar en PREVALIDACION_APROBADA. Es normal que avise que falta la migracion 022:
+   .\Administrar-Rectificacion.ps1 -Accion Prevalidar
+4. Prevalidar la base (solo lectura). Debe terminar en PREVIA_022_APROBADA 10/10:
+   .\Administrar-Rectificacion.ps1 -Accion PrevalidarBase
+   Los pasos de base piden en una ventana la cuenta duena de las tablas fg_, no la de la aplicacion. No se guarda ni se muestra.
+5. Aplicar la migracion, sin nadie operando. Antes respalda en C:\FAREGAS\INSTALL\SQL022 las tablas que toca y comprueba la copia:
+   .\Administrar-Rectificacion.ps1 -Accion MigrarBase -Autorizacion AUTORIZO_SQL_022_FAREGAS
+   Debe terminar en VERIFICACION_022_APROBADA 11/11. Si falla, la base queda como estaba.
+   No vuelva a ejecutar la migracion 021 despues de este paso.
+6. Instalar el codigo (respaldo automatico en C:\FAREGAS\INSTALL\RECTIFICACION_RESPALDOS\<Id>):
+   $id = Get-Date -Format yyyyMMdd-HHmmss
+   .\Administrar-Rectificacion.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_RECTIFICACION
+   Si algo falla durante la instalacion, el script restaura solo la version anterior.
+7. Verificar. Debe mostrar FAREGAS_RECTIFICACION_VERIFICADO 30/30:
+   .\Administrar-Rectificacion.ps1 -Accion Verificar
+8. Entregar el permiso a UN perfil de confianza. Hasta hacerlo, nadie ve el submodulo. Desde ahi se administra en Usuarios > Perfiles:
+   .\Administrar-Rectificacion.ps1 -Accion AsignarPermiso -Perfil SISTEMAS -Autorizacion AUTORIZO_PERMISO_022
+   Use la clave del perfil. El perfil debe tener ya Configuracion > Correlativos. Sus usuarios deben volver a iniciar sesion.
+9. En el navegador, Ctrl+F5.
+
+ANTES DE RECTIFICAR UN RANGO CON DOCUMENTOS
+- La vista previa no guarda nada. Usela para revisar que se anula y que requiere nota de credito.
+- Al confirmar, las bajas y notas de credito se envian de verdad al proveedor configurado en el servidor. Lo que SUNAT acepta no se deshace.
+- Las notas de credito salen por la cola existente. Si NUBEFACT_NOTAS_AUTO_EMISSION_ENABLED no esta activo, quedan esperando.
+
+ROLLBACK DEL CODIGO (con el mismo Id)
+   .\Administrar-Rectificacion.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_RECTIFICACION
+   La migracion 022 puede quedar: la version anterior vende y emite con ella. No lo haga con una rectificacion en proceso.
+ROLLBACK DE LA BASE (solo despues del anterior y si hace falta)
+   .\Administrar-Rectificacion.ps1 -Accion RetirarBase -Autorizacion AUTORIZO_RETIRAR_SQL_022
+   Vuelve a la estructura de la 021. Se niega si ya hay una rectificacion registrada, para no perder su historial.
