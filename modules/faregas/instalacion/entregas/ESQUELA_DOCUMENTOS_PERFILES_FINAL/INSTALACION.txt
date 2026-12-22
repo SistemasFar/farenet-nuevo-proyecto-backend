@@ -1,0 +1,41 @@
+FAREGAS_ESQUELA_DOCUMENTOS_PERFILES_FINAL
+Base exigida: FAREGAS_ESQUELA_PERFILES_FINAL instalado (index CF2370CB...). Si la base no coincide, no se modifica nada.
+
+QUE CAMBIA
+- Consulta de un certificado emitido por esquela: 4 descargas funcionando (certificado nuevo, certificado anterior,
+  adjunto de la esquela y comprobante original). Antes quedaban bloqueadas dentro del formulario de solo lectura.
+- Sin boton "Rectificar certificado" en la consulta de esquela. La rectificacion ordinaria no cambia.
+- Solicitudes administrativas: detalle de esquela legible con "Documentos asociados" (solo los que existen) e historial.
+- Usuarios > Perfiles: editor por modulos (casilla de acceso en el titulo, submodulos, funcionalidades y acciones sensibles).
+- Backend: 4 archivos. Ruta nueva GET /api/faregas/certificados/esquelas/:id/descargas/:tipo
+  (permiso FAREGAS_ESQUELA_DOCUMENTOS + sede autorizada; cada descarga queda auditada).
+
+QUE NO CAMBIA
+- Sin SQL ni migraciones. No modifica perfiles, permisos ni sedes asignadas.
+- No emite en NubeFact ni genera comprobantes: el comprobante descargado es el original.
+- No toca correlativos, pagos, caja, Kardex, facturacion, IIS, FARENET ni FARECOM. Solo detiene el Node del puerto 3001.
+
+PASOS (PowerShell como administrador en la EC2)
+1. Verificar la huella del ZIP:
+   (Get-FileHash .\FAREGAS_ESQUELA_DOCUMENTOS_PERFILES_FINAL.zip -Algorithm SHA256).Hash
+   Debe ser igual al archivo .sha256 entregado.
+2. Extraer en C:\FAREGAS\INSTALL\ESQUELA_DOCUMENTOS_PERFILES y entrar en esa carpeta:
+   Expand-Archive .\FAREGAS_ESQUELA_DOCUMENTOS_PERFILES_FINAL.zip -DestinationPath C:\FAREGAS\INSTALL\ESQUELA_DOCUMENTOS_PERFILES
+   Set-Location C:\FAREGAS\INSTALL\ESQUELA_DOCUMENTOS_PERFILES
+   Get-ChildItem -Recurse | Unblock-File
+3. Prevalidar (solo lectura):
+   .\Administrar-EsquelaDocumentosPerfiles.ps1 -Accion Prevalidar
+   Debe terminar en PREVALIDACION_APROBADA.
+4. Instalar (respaldo automatico en C:\FAREGAS\INSTALL\ESQUELA_DOCUMENTOS_PERFILES_RESPALDOS\<Id>):
+   $id = Get-Date -Format yyyyMMdd-HHmmss
+   .\Administrar-EsquelaDocumentosPerfiles.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_ESQUELA_DOCUMENTOS_PERFILES
+   Si algo falla durante la instalacion, el script restaura solo la version anterior.
+5. Verificar:
+   .\Administrar-EsquelaDocumentosPerfiles.ps1 -Accion Verificar
+   Debe mostrar FAREGAS_ESQUELA_DOCUMENTOS_PERFILES_VERIFICADO 4/4.
+6. Prueba en el navegador (Ctrl+F5): abrir la consulta de ESQ-000001 (DG-41-017842) y descargar los 4 documentos;
+   abrir la solicitud de esa esquela en Solicitudes y descargar los mismos 4; abrir un perfil en Usuarios > Perfiles.
+
+ROLLBACK (con el mismo Id)
+   .\Administrar-EsquelaDocumentosPerfiles.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_ESQUELA_DOCUMENTOS_PERFILES
+   Devuelve los 4 archivos del backend y el index a FAREGAS_ESQUELA_PERFILES_FINAL. No hay datos que deshacer.

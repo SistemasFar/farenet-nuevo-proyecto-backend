@@ -1,0 +1,1 @@
+Paquete conciliado con las tres huellas de AWS y verificado localmente. Consulta INSTRUCCIONES_AWS.md y SHA256SUMS.txt. FFF1-00000006 queda pendiente de comprobación de solo lectura y de validación funcional autorizada en AWS.

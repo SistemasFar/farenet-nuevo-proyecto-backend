@@ -205,6 +205,8 @@ DB_PASSWORD=ficticia
         assert.equal(Number((await pool.query(`SELECT count(*) FROM pg_constraint
             WHERE conrelid='fg_pago'::regclass AND convalidated
             AND conname IN ('fk_fg_pago_cuenta_bancaria','ck_fg_pago_cuenta_bancaria')`)).rows[0].count),2);
+        // El reporte financiero vigente lee los reemplazos de la 017, que necesita la 016.
+        for (const nombre of ['016_fg_kardex_correlativos', '017_fg_reemplazos_archivo_chips']) await pool.query(sqlMigracion(nombre));
         await pool.query(`
             INSERT INTO fg_cuenta_bancaria(key,empresa_key,entidad_key,entidad_nombre,numero,numero_corto,cci)
                 VALUES ('QA-BANCO','FAREGAS','SINT','Banco sintético','1234','1234','00000000000000000001');

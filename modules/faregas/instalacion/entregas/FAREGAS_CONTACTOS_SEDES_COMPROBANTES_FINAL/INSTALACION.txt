@@ -1,0 +1,54 @@
+FAREGAS_CONTACTOS_SEDES_COMPROBANTES_FINAL
+Base exigida: FAREGAS_ESQUELA_DOCUMENTOS_PERFILES_FINAL instalado (index D60AD254...). Si la base no coincide, no se modifica nada.
+
+QUE CAMBIA
+- Configuracion > Empresas > "Empresa asignada por sede": telefono y correo corporativo editables por sede, con validacion,
+  confirmacion, auditoria y busqueda por telefono o correo.
+- Boletas, facturas, ventas directas y notas de credito: contacto de la sede emisora, fijado al emitir.
+  Un comprobante ya emitido no cambia aunque despues se edite la sede.
+- Configuracion > Sedes: editar una sede ya no borra su correo.
+- Certificados emitidos: se retira el boton "Rectificar certificado".
+- Solicitudes administrativas: opcion "Solicitar rectificacion de certificado", con busqueda por codigo o placa en la sede activa.
+  Usa el asistente y el motor existentes. La solicitud queda pendiente hasta que se apruebe y ejecute.
+- Rectificar sin aprobacion exige el permiso existente "Rectificar certificado directamente" (FAREGAS_CERTIFICADO_RECTIFICAR_EJECUTAR).
+  Antes bastaba con MENU_INICIO. No se asigna este ni ningun otro permiso a nadie.
+- NubeFact: el contacto de la sede va en observaciones, una sola vez. Si el texto pasa de 1000 caracteres se omite solo el contacto.
+- Backend: 10 archivos. Ruta nueva PUT /api/faregas/config/sedes/:key/contacto (permiso CONFIGURACION_EMPRESAS + sede autorizada).
+
+QUE NO CAMBIA
+- Sin migraciones: fg_planta y fg_facturacion ya tenian las columnas. La ultima migracion sigue siendo la 019.
+- Instalar no escribe en la base de datos. La carga inicial es el paso 6, aparte y con otra autorizacion.
+- No emite en NubeFact ni cambia credenciales, RUC, series, correlativos, pagos, inventario, perfiles ni permisos.
+- No toca IIS, FARENET, FARECOM ni la instancia. Solo detiene el Node del puerto 3001 durante la instalacion.
+
+PASOS (PowerShell como administrador en la EC2)
+1. Verificar la huella del ZIP; debe ser igual al archivo .sha256 entregado:
+   (Get-FileHash .\FAREGAS_CONTACTOS_SEDES_COMPROBANTES_FINAL.zip -Algorithm SHA256).Hash
+2. Extraer y entrar en la carpeta:
+   Expand-Archive .\FAREGAS_CONTACTOS_SEDES_COMPROBANTES_FINAL.zip -DestinationPath C:\FAREGAS\INSTALL\CONTACTOS_SEDES_COMPROBANTES
+   Set-Location C:\FAREGAS\INSTALL\CONTACTOS_SEDES_COMPROBANTES
+   Get-ChildItem -Recurse | Unblock-File
+3. Prevalidar (solo lectura). Debe terminar en PREVALIDACION_APROBADA:
+   .\Administrar-ContactosSedesComprobantes.ps1 -Accion Prevalidar
+4. Instalar (respaldo automatico en C:\FAREGAS\INSTALL\CONTACTOS_SEDES_COMPROBANTES_RESPALDOS\<Id>):
+   $id = Get-Date -Format yyyyMMdd-HHmmss
+   .\Administrar-ContactosSedesComprobantes.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_CONTACTOS_SEDES_COMPROBANTES
+   Si algo falla durante la instalacion, el script restaura solo la version anterior.
+5. Verificar. Debe mostrar FAREGAS_CONTACTOS_SEDES_COMPROBANTES_VERIFICADO 10/10:
+   .\Administrar-ContactosSedesComprobantes.ps1 -Accion Verificar
+6. Carga inicial de las 13 sedes. Primero la vista previa, de solo lectura; revise los valores "actual" y "nuevo":
+   .\Administrar-ContactosSedesComprobantes.ps1 -Accion PreverCarga
+   Si todo es correcto:
+   .\Administrar-ContactosSedesComprobantes.ps1 -Accion CargarContactos -Autorizacion AUTORIZO_CARGA_INICIAL_CONTACTOS_FAREGAS
+   Si un codigo de sede no corresponde al nombre esperado, no se escribe ninguna sede.
+   Repetirla no cambia sedes ya cargadas ni editadas por un administrador. ICA y las demas sedes no se tocan.
+   Los valores anteriores quedan en fg_auditoria_config (accion CARGA_INICIAL_CONTACTO).
+7. Prueba en el navegador (Ctrl+F5): Configuracion > Empresas, buscar SURCO y SURQUILLO y comprobar sus datos;
+   abrir un certificado emitido y comprobar que ya no aparece "Rectificar certificado"; en Solicitudes administrativas,
+   abrir "Solicitar rectificacion de certificado" y buscar por codigo y por placa (buscar no modifica nada).
+   Con el modo DEMO compartido encendido, ejecutar una solicitud de rectificacion sigue bloqueado (409), como antes.
+
+ROLLBACK (con el mismo Id)
+   .\Administrar-ContactosSedesComprobantes.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_CONTACTOS_SEDES_COMPROBANTES
+   Devuelve los 10 archivos del backend y el index a FAREGAS_ESQUELA_DOCUMENTOS_PERFILES_FINAL.
+   Los contactos de las sedes se conservan. En la version anterior, editar una sede en Configuracion > Sedes borra su correo.

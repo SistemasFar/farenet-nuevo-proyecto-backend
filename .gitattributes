@@ -1,0 +1,2 @@
+# sql018.cjs compara los bytes exactos de este archivo.
+modules/faregas/database/migrations/018_fg_chip_inventario_pendiente.sql -text

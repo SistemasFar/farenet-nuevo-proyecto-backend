@@ -81,6 +81,7 @@ test('API certificados usa el perfil vigente de PostgreSQL cuando el JWT está d
  const controlador=new Proxy({}, {get:()=>responder});
  stub('../controllers/faregas-certificados.controller',controlador);
  stub('../controllers/faregas-certificados-correlativos.controller',controlador);
+ stub('../controllers/faregas-almacen-central.controller',controlador);
  stub('../controllers/faregas-pagos.controller',controlador);
  stub('../controllers/faregas-facturacion.controller',controlador);
  stub('../controllers/faregas-documentos-electronicos.controller',controlador);

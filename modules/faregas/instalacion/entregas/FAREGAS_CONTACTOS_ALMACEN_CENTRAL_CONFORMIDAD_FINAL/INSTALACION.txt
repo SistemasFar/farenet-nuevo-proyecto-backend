@@ -1,0 +1,68 @@
+FAREGAS_CONTACTOS_ALMACEN_CENTRAL_CONFORMIDAD_FINAL
+Base exigida: FAREGAS_ESQUELA_DOCUMENTOS_PERFILES_FINAL instalado (index D60AD254...). Si la base no coincide, no se modifica nada.
+Reemplaza a FAREGAS_CONTACTOS_SEDES_COMPROBANTES_FINAL (954B22D5...): ya incluye todo su contenido. No instalar aquel ZIP.
+
+QUE CAMBIA
+- Inventario de chips > "Almacen central": recepciones generales por cantidad, distribucion por sede, resumen y Kardex.
+  Lo distribuido llega a la sede como pendiente de consolidar; los codigos se registran alli por Excel o a mano, como siempre.
+- Configuracion > Correlativos > "Almacen central": recepcion y distribucion total o parcial por codigo DG, con control
+  independiente de correlativos, hojas y stickers. Lo que esta en el central no sirve para emitir hasta distribuirlo.
+- Conformidad: asientos y pasajeros se pueden borrar y volver a escribir; el formato 02 se aplica al salir del campo.
+- Conformidad: la barra "/" de caracteristicas registrables solo aparece si el usuario la escribe. Los certificados ya emitidos no cambian.
+- Seis permisos nuevos y separados (consultar, recibir y distribuir, en chips y en correlativos), dentro de su modulo en el editor de perfiles.
+  Los entrega el SQL 4 segun el acceso actual: Inventario de chips recibe los de chips y Correlativos los de correlativos.
+  Tener solo Configuracion no entrega nada. Despues se activan o desactivan uno por uno en Usuarios > Perfiles.
+- Contactos: telefono y correo por sede en Configuracion > Empresas, y contacto de la sede emisora en los comprobantes nuevos y en NubeFact.
+- Certificados emitidos: sin boton "Rectificar certificado". Se solicita desde Solicitudes administrativas, con las aprobaciones de siempre.
+  Rectificar sin aprobacion exige el permiso existente FAREGAS_CERTIFICADO_RECTIFICAR_EJECUTAR (antes bastaba con MENU_INICIO).
+- Backend: 23 archivos (2 nuevos).
+
+QUE NO CAMBIA
+- La migracion 020 solo crea objetos fg_*, un disparador sobre fg_correlativo_certificado_sede y seis filas en fg_permiso.
+  No modifica certificados, comprobantes, chips, rangos, saldos ni perfiles.
+- No emite en NubeFact ni cambia credenciales, RUC, series, correlativos ni pagos.
+- No toca IIS, FARENET, FARECOM ni la instancia. Solo detiene el Node del puerto 3001 durante la instalacion.
+
+PASOS (PowerShell como administrador en la EC2)
+1. Verificar la huella del ZIP; debe ser igual al archivo .sha256 entregado:
+   (Get-FileHash .\FAREGAS_CONTACTOS_ALMACEN_CENTRAL_CONFORMIDAD_FINAL.zip -Algorithm SHA256).Hash
+2. Extraer y entrar en la carpeta:
+   Expand-Archive .\FAREGAS_CONTACTOS_ALMACEN_CENTRAL_CONFORMIDAD_FINAL.zip -DestinationPath C:\FAREGAS\INSTALL\CONTACTOS_ALMACEN_CONFORMIDAD
+   Set-Location C:\FAREGAS\INSTALL\CONTACTOS_ALMACEN_CONFORMIDAD
+   Get-ChildItem -Recurse | Unblock-File
+3. Base de datos (DBA, en pgAdmin o psql, base inspeccion, con la cuenta duena de las tablas fg_). Ejecutar cada archivo completo:
+   SQL\1_020_fg_almacen_central_previa.sql         Solo lectura. Continuar solo si ninguna fila dice BLOQUEA. Guardar la "foto".
+   SQL\2_020_fg_almacen_central.sql                Migracion. Es una sola transaccion y se puede repetir.
+   SQL\3_020_fg_almacen_central_verificacion.sql   Solo lectura. Todo debe decir OK y la "foto" debe ser identica.
+   La version instalada hoy sigue funcionando con la 020 aplicada.
+4. Prevalidar (solo lectura). Debe terminar en PREVALIDACION_APROBADA:
+   .\Administrar-ContactosAlmacenConformidad.ps1 -Accion Prevalidar
+5. Instalar (respaldo automatico en C:\FAREGAS\INSTALL\CONTACTOS_ALMACEN_CONFORMIDAD_RESPALDOS\<Id>):
+   $id = Get-Date -Format yyyyMMdd-HHmmss
+   .\Administrar-ContactosAlmacenConformidad.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_CONTACTOS_ALMACEN_CENTRAL_CONFORMIDAD
+   Si algo falla durante la instalacion, el script restaura solo la version anterior.
+6. Verificar. Debe mostrar FAREGAS_ALMACEN_CENTRAL_VERIFICADO 23/23:
+   .\Administrar-ContactosAlmacenConformidad.ps1 -Accion Verificar
+7. Asignacion inicial de permisos (DBA). Ejecutar completo, sin escribir nada; no depende del nombre de los perfiles:
+   SQL\4_020_fg_almacen_central_primera_asignacion.sql
+   Para ver antes que recibira cada perfil, seleccionar y ejecutar solo el bloque 1 (vista previa). Solo agrega permisos del almacen central; los demas permisos y las sedes no cambian.
+   Se aplica una sola vez: repetirlo no devuelve lo que despues se desactive en Usuarios > Perfiles.
+   Los usuarios alcanzados deben volver a iniciar sesion. Hasta este paso, las secciones "Almacen central" no aparecen para nadie.
+8. Carga inicial de contactos de las 13 sedes. Primero la vista previa, de solo lectura:
+   .\Administrar-ContactosAlmacenConformidad.ps1 -Accion PreverCarga
+   Si los valores son correctos:
+   .\Administrar-ContactosAlmacenConformidad.ps1 -Accion CargarContactos -Autorizacion AUTORIZO_CARGA_INICIAL_CONTACTOS_FAREGAS
+   Repetirla no cambia sedes ya cargadas ni editadas por un administrador. ICA y las demas sedes no se tocan.
+9. Prueba en el navegador (Ctrl+F5) sin registrar movimientos: abrir las dos secciones "Almacen central" y Configuracion > Empresas.
+   Los movimientos del almacen central son definitivos. Una recepcion equivocada se anula con motivo si aun no se distribuyo.
+
+LIMITES
+- Un rango ya distribuido y anulado en la sede no vuelve solo al almacen central: se recibe otra vez.
+- Cada usuario ve y distribuye solo a sus sedes asignadas.
+
+ROLLBACK (con el mismo Id)
+   .\Administrar-ContactosAlmacenConformidad.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_CONTACTOS_ALMACEN_CENTRAL_CONFORMIDAD
+   Devuelve el backend y el index a FAREGAS_ESQUELA_DOCUMENTOS_PERFILES_FINAL. La 020 puede quedar instalada.
+   Solo si nunca se uso y se quiere retirar, despues de revertir el codigo: SQL\REVERSION_020_fg_almacen_central_reversion.sql
+   Ese archivo se niega a continuar si ya hay movimientos centrales. Retira de los perfiles solo los seis permisos nuevos.
+   En la version anterior, editar una sede en Configuracion > Sedes borra su correo.

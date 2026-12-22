@@ -1,0 +1,28 @@
+# Archivo de instaladores y ejecutores entregados
+
+Estos archivos solo existían dentro de los ZIP entregados o en la carpeta de descargas. Se guardaron aquí el 22/12/2026 para que el
+repositorio no dependa de esos paquetes. Cada carpeta lleva el nombre de la entrega original y contiene la última versión de cada archivo.
+
+**Son un registro histórico. No los vuelva a ejecutar en AWS.** Cada instalador exige la versión exacta que había al entregarlo.
+
+| Carpeta | Contenido |
+|---|---|
+| `EJECUTORES_SQL` | `sql017.cjs`, `sql018.cjs` y `sql020.cjs`: aplican las migraciones 017, 018 y 020 desde PowerShell, sin pgAdmin |
+| `FAREGAS_CONTACTOS_ALMACEN_CENTRAL_CONFORMIDAD_FINAL` | Instalador y herramienta de la última versión instalada. Sirve de plantilla para el próximo paquete |
+| `ESQUELA_PERFILES_FINAL` | Notas técnicas de esquela y perfiles |
+| `FAREGAS_IMPORTADOR_DEFINITIVO_AWS`, `FAREGAS_MIGRACION_AUTORIZACION_UNICA`, `FAREGAS_CORRECCION_*` | Importador inicial de la base de AWS |
+| `HOTFIX_*`, `NUBEFACT_DEMO_*`, `CORRECCIONES_INTEGRALES`, resto | Un instalador por entrega, con sus instrucciones y pruebas |
+
+## Huellas de los SQL
+
+Los ejecutores comparan el SHA-256 de cada SQL, y el fin de línea cambia esa huella:
+
+- `sql020.cjs` espera los SQL de la 020 con fin de línea CRLF, como iban en el ZIP. En el repositorio están con LF. El texto es el mismo.
+- `sql018.cjs` espera los bytes exactos de `018_fg_chip_inventario_pendiente.sql`. Por eso `.gitattributes` impide que Git los convierta.
+
+## Qué no se copió
+
+- Los archivos de código, porque ya están en el repositorio.
+- Los programas incluidos en algunos paquetes: Node y Chromium.
+- Las hojas con usuarios y contraseñas, los certificados TLS y los resultados de auditorías de seguridad.
+- Las versiones intermedias que otra posterior reemplazó.

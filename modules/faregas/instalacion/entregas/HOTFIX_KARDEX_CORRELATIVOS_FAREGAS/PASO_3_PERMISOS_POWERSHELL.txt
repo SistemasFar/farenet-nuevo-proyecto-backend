@@ -1,0 +1,57 @@
+& {
+    $ErrorActionPreference = 'Stop'
+    $ruta = 'C:\FAREGAS\INSTALL\KARDEX\permisos016.cjs'
+    $codigo = @'
+'use strict';
+// SOLO LECTURA. Indica si la cuenta de FAREGAS puede ejecutar la migracion 016. No muestra credenciales.
+const fs = require('fs'), path = require('path');
+const { createRequire } = require('module');
+const raiz = process.argv[2];
+const CONSULTA = `SELECT * FROM (VALUES
+ (1, 'Ampliar fg_correlativo_certificado_sede: columnas, restricciones, indice y disparador (exige ser duena)',
+   (SELECT pg_has_role(relowner, 'USAGE') FROM pg_class WHERE oid = 'public.fg_correlativo_certificado_sede'::regclass)),
+ (2, 'Crear las 7 tablas y las 4 funciones nuevas en el esquema public', has_schema_privilege('public', 'CREATE')),
+ (3, 'Enlazar con fg_tipo_certificado (REFERENCES)', has_table_privilege('public.fg_tipo_certificado', 'REFERENCES')),
+ (4, 'Enlazar con fg_certificado (REFERENCES)', has_table_privilege('public.fg_certificado', 'REFERENCES')),
+ (5, 'Enlazar con fg_planta (REFERENCES)', has_table_privilege('public.fg_planta', 'REFERENCES')),
+ (6, 'Enlazar con fg_notificacion (REFERENCES)', has_table_privilege('public.fg_notificacion', 'REFERENCES')),
+ (7, 'Enlazar con fg_correlativo_certificado_sede (REFERENCES)', has_table_privilege('public.fg_correlativo_certificado_sede', 'REFERENCES')),
+ (8, 'Crear la tabla temporal de control', has_database_privilege(current_database(), 'TEMP')),
+ (9, 'Registrar los 6 permisos en fg_permiso y fg_perfil_permiso', has_table_privilege('public.fg_permiso', 'INSERT')
+   AND has_table_privilege('public.fg_permiso', 'SELECT') AND has_table_privilege('public.fg_perfil_permiso', 'INSERT')
+   AND has_table_privilege('public.fg_perfil', 'SELECT')),
+ (10, 'Extension btree_gist ya instalada', EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'btree_gist'))
+) v(n, operacion, puede) ORDER BY n`;
+const DUENOS = `SELECT pg_get_userbyid(relowner) AS cuenta, string_agg(relname, ', ' ORDER BY relname) AS tablas, bool_or(pg_has_role(relowner, 'USAGE')) AS propia
+ FROM pg_class WHERE oid IN ('public.fg_correlativo_certificado_sede'::regclass, 'public.fg_tipo_certificado'::regclass, 'public.fg_certificado'::regclass,
+ 'public.fg_planta'::regclass, 'public.fg_notificacion'::regclass) GROUP BY relowner ORDER BY 1`;
+(async () => {
+  const back = createRequire(path.join(raiz, 'BACKEND', 'package.json'));
+  const env = back('dotenv').parse(fs.readFileSync(path.join(raiz, 'CONFIG', 'prevalidacion.env')));
+  const host = String(env.DB_HOST || '').trim();
+  if (!/^[a-z0-9.-]+\.rds\.amazonaws\.com$/i.test(host) || String(env.DB_NAME || '').trim() !== 'inspeccion') throw { code: 'PERFIL_NO_VERIFICADO' };
+  const { Client } = back('pg');
+  const db = new Client({ host, port: Number(env.DB_PORT || 5432), database: 'inspeccion', user: String(env.DB_USER || '').trim(), password: env.DB_PASSWORD,
+    ssl: { ca: fs.readFileSync(path.join(raiz, 'CONFIG', 'rds-global-bundle.pem')), rejectUnauthorized: true },
+    connectionTimeoutMillis: 10000, application_name: 'faregas_permisos_016',
+    options: '-c default_transaction_read_only=on -c statement_timeout=15000 -c lock_timeout=2000' });
+  db.on('error', () => {});
+  await db.connect();
+  let filas, duenos;
+  try { filas = (await db.query(CONSULTA)).rows; duenos = (await db.query(DUENOS)).rows; } finally { await db.end(); }
+  filas.forEach((f) => console.log((f.puede ? 'PUEDE         ' : 'REQUIERE_DBA  ') + f.operacion));
+  duenos.forEach((d) => console.log(`Cuenta duena: ${d.cuenta}${d.propia ? ' (la usa FAREGAS)' : ''} | ${d.tablas}`));
+  const faltan = filas.filter((f) => !f.puede).length;
+  console.log(faltan ? `PERMISOS_INSUFICIENTES: ${faltan} operaciones requieren al DBA (no se modifico nada)` : 'PERMISOS_SUFICIENTES (no se modifico nada)');
+})().catch((e) => {
+  const c = String((e && e.code) || '');
+  console.log('DETENIDO ' + (/^[A-Z0-9_]{1,60}$/.test(c) ? c : 'ERROR_NO_IDENTIFICADO'));
+  process.exitCode = 1;
+});
+'@
+    [IO.File]::WriteAllText($ruta, $codigo.Replace("`r`n", "`n") + "`n")
+    if ((Get-FileHash -LiteralPath $ruta -Algorithm SHA256).Hash -cne '44CE469A417299920FB3B535626F8B876DC51289C89AEF28C223BA5F6BD7928E') { throw 'TEXTO_PEGADO_INCOMPLETO' }
+    $node = @(Get-ChildItem -LiteralPath 'C:\FAREGAS\runtime\node' -Directory | ForEach-Object { Join-Path $_.FullName 'node.exe' } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+    if ($node.Count -ne 1) { throw 'NODE_DE_FAREGAS_NO_IDENTIFICADO' }
+    & $node[0] $ruta 'C:\FAREGAS'
+}
