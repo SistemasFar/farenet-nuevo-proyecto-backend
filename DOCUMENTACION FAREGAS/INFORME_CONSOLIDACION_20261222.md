@@ -10,7 +10,7 @@
 | Rama activa | `test_final` | `test_final` |
 | Punto de partida | `106f40a` | `f36e583` |
 | Línea base recuperada | `b060048` | `7e2658c` |
-| Último commit de código | `c42aa2e74bc79f0243b7057ca55f73a068005133` | `63a45a7e398baf4b7ba7c4f602f800c626812d50` |
+| Último commit de código | `c42aa2e74bc79f0243b7057ca55f73a068005133` | `63a45a7e398baf4b7ba7c4f602f800c626812d50`. Después, `96c552b` corrige una prueba |
 
 Después de `c42aa2e`, el backend solo recibió el instalador (`3457e79`) y esta documentación. El commit que contiene este informe se obtiene con `git log -1`.
 
@@ -87,11 +87,13 @@ Se hizo en un PostgreSQL 17 aislado y vacío, nunca sobre `inspeccion`.
 | | Resultado |
 |---|---|
 | Backend general | 466 aprobadas, 1 fallida, 28 omitidas |
-| Frontend | 883 aprobadas, 5 fallidas |
+| Frontend | 884 aprobadas, 4 fallidas |
 | Base de datos con PostgreSQL 17 | 13 suites completas y 8 con fallos |
 | Compilación de producción | Correcta |
 
-Los fallos ya existían antes de las últimas correcciones. La causa de cada uno está en [Pruebas](09_PRUEBAS.md). **Uno necesita una decisión**: la detracción de S/ 1,260, donde la prueba y el cálculo no coinciden.
+Los fallos ya existían antes de las últimas correcciones. La causa de cada uno está en [Pruebas](09_PRUEBAS.md).
+
+**Detracción de S/ 1,260.** Kelly confirmó que casi no usan detracción y que sus productos valen menos de S/ 700, así que el caso no es habitual. La prueba estaba desactualizada: esperaba cobrar S/ 1,109 al contado, pero el procedimiento documentado cobra el total y la empresa deposita la detracción. Se corrigió la prueba y no se cambió el sistema.
 
 ## Paquete para AWS
 

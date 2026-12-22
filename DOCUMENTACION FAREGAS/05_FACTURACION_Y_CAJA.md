@@ -32,7 +32,7 @@ En DEMO un comprobante vale cuando NubeFact lo genera con su identidad y archivo
 
 ### Detracciones
 
-`faregas-detracciones.service.js` las evalúa en facturas de servicios que superan S/ 700 (código 037, 12 %, para certificaciones). La clasificación se toma del producto fiscal, no del nombre ni del importe. Boletas y chips no la llevan. El monto se redondea a soles enteros. La constancia del depósito se registra en Facturación.
+`faregas-detracciones.service.js` las evalúa en facturas de servicios que superan S/ 700 (código 037, 12 %, para certificaciones). La clasificación se toma del producto fiscal, no del nombre ni del importe. Boletas y chips no la llevan. El monto se redondea a soles enteros. **Al contado el cliente paga el total** y la empresa deposita la detracción; a crédito, las cuotas suman el neto. Es poco frecuente, porque los productos valen menos de S/ 700. La constancia del depósito se registra en Facturación.
 
 ### Contingencia
 

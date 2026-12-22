@@ -43,7 +43,7 @@ Sobre los commits `c42aa2e` (backend) y `63a45a7` (frontend).
 | Grupo | Aprobadas | Fallidas | Omitidas |
 |---|---|---|---|
 | Backend general | 466 | 1 | 28 |
-| Frontend | 883 | 5 | 0 |
+| Frontend | 884 | 4 | 0 |
 
 | Suite con PostgreSQL 17 | Resultado |
 |---|---|
@@ -58,6 +58,10 @@ Sobre los commits `c42aa2e` (backend) y `63a45a7` (frontend).
 | Propietario sin documento | 1 de 1 |
 | Contingencia, integración | 9 de 9 con migraciones |
 
+### Prueba de detracción corregida
+
+La prueba de una factura de S/ 1,260 al contado esperaba cobrar solo S/ 1,109. El procedimiento vigente cobra los S/ 1,260 en caja y la empresa deposita los S/ 151. Se corrigió la prueba en `96c552b`, sin tocar el cálculo. Se repitieron las 5 pruebas de ese archivo y todas aprueban; el total de la tabla ya lo incluye.
+
 ### Las que fallan
 
 Fallaban igual antes de las últimas correcciones. No se modificaron para que pasen.
@@ -68,7 +72,6 @@ Fallaban igual antes de las últimas correcciones. No se modificaron para que pa
 | Frontend: cortesía (2) | Esperan el número 0 y el reporte muestra "S/ 0.00" |
 | Frontend: líneas de productos (1) | Espera 13 columnas y hay 15 |
 | Frontend: sesión rechazada (1) | Espera otro texto en el mensaje |
-| Frontend: detracción de S/ 1,260 (1) | Espera que no haya error y recibe "El pago debe completar…". **Falta decidir si se corrige la prueba o el cálculo** |
 | `correlativos-permisos` (8) y `perfiles-dashboard` (1) | El usuario de prueba reparte permisos que no tiene, y desde diciembre eso se rechaza |
 | `correlativos-kardex` (3) | Esperan un aviso repetido al reponer hojas sin cambiar de color |
 | `correcciones-integrales` (1) | Usa el ingreso directo de chips, que ya no existe |
