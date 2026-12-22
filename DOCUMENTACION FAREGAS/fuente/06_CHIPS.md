@@ -21,13 +21,7 @@ La pantalla tiene tres pestañas:
 
 ## Recorrido de un chip
 
-```
-Recepción central ─> Distribución ─> Pendiente de consolidar en la sede ─> Consolidación ─> DISPONIBLE
-                                                                                            │
-                                              Transferencia a otra sede <───────────────────┤
-                                                                                            ├─> RESERVADO ─> VENDIDO
-                                                                                            └─> BAJA
-```
+![Un chip se recibe, se distribuye, queda pendiente en la sede y se consolida antes de venderse](imagenes/recorrido_chip.png)
 
 - **Recepción**: ingresa una cantidad, en el almacén central o directamente en la sede.
 - **Distribución**: descuenta del central y deja la misma cantidad pendiente en la sede.

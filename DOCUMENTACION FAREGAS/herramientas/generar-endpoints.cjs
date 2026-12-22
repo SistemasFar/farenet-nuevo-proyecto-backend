@@ -92,7 +92,7 @@ Cómo leer la columna **Acceso**:
         texto.push(`## ${path.basename(archivo, '.routes.js')}\n\nArchivo: \`${archivo}\`\n\n| Método | Ruta | Acceso | Función |\n|---|---|---|---|\n${rutasArchivo.map((e) =>
             `| ${e.metodo} | \`${e.ruta}\` | ${describir(e.guardias)} | ${nombres.has(e.final) ? `\`${nombres.get(e.final)}\`` : 'En el propio archivo'} |`).join('\n')}`);
     }
-    fs.writeFileSync(path.join(__dirname, '../ENDPOINTS.md'), `${texto.join('\n\n')}\n`);
+    fs.writeFileSync(path.join(__dirname, '../fuente/ENDPOINTS.md'), `${texto.join('\n\n')}\n`);
     console.log(`${lista.length} rutas`);
 }
 process.exit(0);

@@ -4,15 +4,7 @@
 
 FAREGAS emite certificados de GNV, GLP y conformidad, cobra, factura y controla chips y correlativos por sede.
 
-```
-Navegador ── React (farenetFrontend) ── /api ──> Express (farenetBackend) ──> PostgreSQL 17
-                    │                                 │
-                    └── Socket.IO (notificaciones) ───┤
-                                                      ├──> NubeFact (comprobantes electrónicos)
-                                                      ├──> Consulta de DNI y RUC
-                                                      ├──> Correo SMTP
-                                                      └──> Chrome o Edge sin ventana (genera los PDF)
-```
+![El navegador usa la API del backend, que guarda en PostgreSQL y se conecta con NubeFact, la consulta de DNI y RUC, el correo y el navegador que genera los PDF](imagenes/arquitectura.png)
 
 - El **frontend** muestra pantallas y valida formularios. Oculta lo que el usuario no puede usar, pero eso es comodidad, no seguridad.
 - El **backend** decide. Comprueba sesión, permisos, sede, importes y estados en cada petición.

@@ -21,7 +21,7 @@ npm ci
 
 ## 3. Base de datos
 
-Siga [SQL/README_SQL.md](SQL/README_SQL.md). Al terminar tendrá la base, los catálogos, la cuenta `faregas_app_user`, una sede y el primer administrador.
+Siga [SQL/README_SQL.md](../SQL/README_SQL.md). Al terminar tendrá la base, los catálogos, la cuenta `faregas_app_user`, una sede y el primer administrador.
 
 Configuración de PostgreSQL:
 

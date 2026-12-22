@@ -7,10 +7,10 @@
 | | Backend | Frontend |
 |---|---|---|
 | Ruta | `C:\Users\Sistemas2\Desktop\farenet nuevo proyecto\farenetBackend` | `C:\Users\Sistemas2\Desktop\farenet nuevo proyecto\farenetFrontend` |
-| Rama activa | `test_final` | `test_final` |
-| Punto de partida | `106f40a` | `f36e583` |
-| Línea base recuperada | `b060048` | `7e2658c` |
-| Último commit de código | `c42aa2e74bc79f0243b7057ca55f73a068005133` | `63a45a7e398baf4b7ba7c4f602f800c626812d50`. Después, `96c552b` corrige una prueba |
+| Rama | `test_final` | `test_final` |
+| Antes | `106f40a` | `f36e583` |
+| Línea base | `b060048` | `7e2658c` |
+| Código final | `c42aa2e74bc79f0243b7057ca55f73a068005133` | `63a45a7e398baf4b7ba7c4f602f800c626812d50`. Después, `96c552b` corrige una prueba |
 
 Después de `c42aa2e`, el backend solo recibió el instalador (`3457e79`) y esta documentación. El commit que contiene este informe se obtiene con `git log -1`.
 
@@ -81,6 +81,10 @@ Se hizo en un PostgreSQL 17 aislado y vacío, nunca sobre `inspeccion`.
 | Arrancar el backend con la cuenta de la aplicación | Correcto |
 | Ingreso, sede y sesión del primer administrador | Correcto. Rechaza una contraseña errónea |
 | Recorrer 179 consultas de la API | 175 responden como se espera. 4 dan error interno en una base recién creada: 3 dependen de tablas de FARENET y 1 de la cuenta bancaria |
+
+## Documentación
+
+La carpeta `farenetBackend\DOCUMENTACION FAREGAS` contiene 18 documentos de Word: el índice general, 16 temas numerados y este informe. Todos usan el mismo diseño, con contenido, títulos y tablas. Los textos originales están en `fuente/`, y los scripts, en `SQL/`.
 
 ## Pruebas y compilación
 

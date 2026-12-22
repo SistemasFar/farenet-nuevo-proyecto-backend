@@ -1,6 +1,6 @@
 # Historial de cambios
 
-El detalle está en Git: `git log test_final`. Las migraciones se explican en [SQL/HISTORIAL_MIGRACIONES.md](SQL/HISTORIAL_MIGRACIONES.md).
+El detalle está en Git: `git log test_final`. Las migraciones se explican en [SQL/HISTORIAL_MIGRACIONES.md](../SQL/HISTORIAL_MIGRACIONES.md).
 
 ## Etapas
 
@@ -46,5 +46,5 @@ No cambian la base de datos ni los permisos asignados. Están en el paquete `FAR
 2. Si cambia la base, cree una migración nueva con `_previa`, `_verificacion` y `_reversion`. No edite una que ya se instaló.
 3. Agréguela a `pasosDelEsquema()` en `modules/faregas/tests/laboratorio/servidor-pg17.cjs` y a la tabla de migraciones.
 4. Regenere el SQL maestro con `generar-sql.cjs` y las rutas con `generar-endpoints.cjs`.
-5. Ejecute las pruebas, actualice el documento del tema y agregue una línea aquí.
+5. Ejecute las pruebas, actualice en `fuente/` el texto del tema, agregue una línea a este historial y genere los Word con `generar-word.cjs`.
 6. Guarde el instalador en `entregas/`.

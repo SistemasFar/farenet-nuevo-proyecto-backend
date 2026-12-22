@@ -25,6 +25,6 @@ API REST de FAREGAS en Node.js y Express, con PostgreSQL para persistencia y Soc
 3. Ejecuta `npm run dev`. Consulta `/api/health` para arranque y `/api/ready` para disponibilidad de PostgreSQL.
 4. Ejecuta `npm test` para el grupo de facturación o selecciona suites con `node --test`. Las pruebas PostgreSQL requieren un entorno aislado y habilitación explícita.
 
-**La documentación completa empieza en [DOCUMENTACION FAREGAS](DOCUMENTACION%20FAREGAS/README.md).** Consulta también la [guía técnica](docs/FAREGAS_TECNICO.md) para variables, seguridad, integraciones, pruebas, publicación y reversión.
+**La documentación completa empieza en [DOCUMENTACION FAREGAS](DOCUMENTACION%20FAREGAS/fuente/README.md).** Consulta también la [guía técnica](docs/FAREGAS_TECNICO.md) para variables, seguridad, integraciones, pruebas, publicación y reversión.
 
 
