@@ -648,7 +648,13 @@ const registrarEvento = async (executor, {
  * los certificados emitidos por esquela. Ninguna solicitud fiscal puede dejar a uno de ellos sin sustento.
  */
 const TIPOS_FISCALES_ESQUELA = new Set(['ANULAR_COMPROBANTE', 'ANULAR_AMBOS', 'EMITIR_NOTA_CREDITO', 'RECTIFICAR_COMPROBANTE', 'RECTIFICAR_AMBOS']);
+const TIPOS_ANULACION_O_NOTA = new Set(['ANULAR_CERTIFICADO', 'ANULAR_COMPROBANTE', 'ANULAR_AMBOS', 'EMITIR_NOTA_CREDITO']);
+const validarNoReemplazadoPorEsquela = async (client, certificadoId, tipo) => {
+    if (!certificadoId || !TIPOS_ANULACION_O_NOTA.has(tipo)) return;
+    await require('./faregas-certificado-esquela.service').exigirNoReemplazado(client, certificadoId);
+};
 const validarRelacionEsquela = async (client, certificadoId, tipo) => {
+    await validarNoReemplazadoPorEsquela(client, certificadoId, tipo);
     if (!TIPOS_FISCALES_ESQUELA.has(tipo)) return;
     const { rows: [instalada] } = await client.query("SELECT to_regclass('public.fg_certificado_esquela') IS NOT NULL AS ok");
     if (!instalada?.ok) return;
@@ -701,6 +707,8 @@ const crearServicio = (database = db, config = {}) => {
         const tiposDisponibles = soloNotaCredito ? ['EMITIR_NOTA_CREDITO'] : ['ANULAR_AMBOS', 'EMITIR_NOTA_CREDITO', 'RECTIFICAR_CERTIFICADO'];
         const importeFinal = evaluarImporteFinalCertificado(row);
         const bloqueoImporte = importeFinal.determinable !== true || importeFinal.esCero === true;
+        const esquelaService = require('./faregas-certificado-esquela.service');
+        const reemplazadoPorEsquela = await esquelaService.reemplazoVigente(database, id);
 
         return {
             certificado: {
@@ -710,14 +718,19 @@ const crearServicio = (database = db, config = {}) => {
                 anulacionImporteCero: importeFinal.determinable === true && importeFinal.esCero === true,
                 anulacionImporteNoDeterminable: importeFinal.determinable !== true
             },
-            puedeSolicitarAnulacionTotal: !bloqueoImporte,
-            motivoBloqueoAnulacion: bloqueoImporte
+            reemplazadoPorEsquela,
+            puedeSolicitarAnulacionTotal: !bloqueoImporte && !reemplazadoPorEsquela,
+            motivoBloqueoAnulacion: reemplazadoPorEsquela
+                ? esquelaService.MENSAJES.CERTIFICADO_REEMPLAZADO_POR_ESQUELA
+                : bloqueoImporte
                 ? (importeFinal.esCero === true ? MENSAJE_IMPORTE_CERO : 'No se pudo determinar el importe final del certificado; la anulación está bloqueada.')
                 : null,
             comprobante: snapshotComprobante(row),
             empresa: { key: row.empresa_key, nombre: row.empresa_nombre },
             planta: { key: row.planta_key, nombre: row.planta_nombre },
-            tiposDisponibles,
+            tiposDisponibles: reemplazadoPorEsquela
+                ? tiposDisponibles.filter((tipo) => !TIPOS_ANULACION_O_NOTA.has(tipo))
+                : tiposDisponibles,
             camposRectificables: camposTecnicos,
             camposRectificablesPorTipo: {
                 RECTIFICAR_CERTIFICADO: camposTecnicos,
@@ -1030,10 +1043,16 @@ const crearServicio = (database = db, config = {}) => {
         const esVentaInventario = esAnulacionInventario(row);
         const esAutorizacionNota = row.tipo_operacion === 'EMITIR_NOTA_CREDITO';
         const importeFinalSolicitud = evaluarImporteFinalCertificado(row);
-        const bloqueoImporte = row.tipo_operacion === 'ANULAR_AMBOS' && (
+        const esquelaServicio = require('./faregas-certificado-esquela.service');
+        const reemplazadoPorEsquela = TIPOS_ANULACION_O_NOTA.has(row.tipo_operacion)
+            ? await esquelaServicio.reemplazoVigente(database, row.certificado_id)
+            : null;
+        const bloqueoImporte = Boolean(reemplazadoPorEsquela) || (row.tipo_operacion === 'ANULAR_AMBOS' && (
             importeFinalSolicitud.determinable !== true || importeFinalSolicitud.esCero === true
-        );
-        const mensajeBloqueoImporte = importeFinalSolicitud.determinable !== true
+        ));
+        const mensajeBloqueoImporte = reemplazadoPorEsquela
+            ? esquelaServicio.MENSAJES.CERTIFICADO_REEMPLAZADO_POR_ESQUELA
+            : importeFinalSolicitud.determinable !== true
             ? 'No se pudo determinar el importe final del certificado; la anulación está bloqueada hasta regularizar el importe.'
             : MENSAJE_IMPORTE_CERO;
         const permisosAutoejecucion = [
@@ -1269,7 +1288,9 @@ const crearServicio = (database = db, config = {}) => {
             detalle: {
                 estadoAdministrativo: row.estado,
                 bloqueoImporte: bloqueoImporte ? {
-                    codigo: importeFinalSolicitud.determinable !== true
+                    codigo: reemplazadoPorEsquela
+                        ? 'CERTIFICADO_REEMPLAZADO_POR_ESQUELA'
+                        : importeFinalSolicitud.determinable !== true
                         ? 'CERTIFICADO_IMPORTE_FINAL_NO_DETERMINABLE'
                         : 'CERTIFICADO_IMPORTE_CERO_NO_ANULABLE',
                     motivo: mensajeBloqueoImporte,
@@ -1397,6 +1418,7 @@ const crearServicio = (database = db, config = {}) => {
         );
         const version = enteroPositivo(entrada?.version, 'VERSION_SOLICITUD_INVALIDA');
         if (version !== Number(row.version)) throw errorNegocio('SOLICITUD_VERSION_DESACTUALIZADA', 409);
+        if (accion === 'APROBAR') await validarNoReemplazadoPorEsquela(client, row.certificado_id, row.tipo_operacion);
         if (accion === 'APROBAR' && row.tipo_operacion === 'ANULAR_AMBOS') {
             exigirAnulacionPermitidaPorImporte(
                 evaluarImporteFinalCertificado(row),
@@ -2338,6 +2360,8 @@ const crearServicio = (database = db, config = {}) => {
                 throw errorNegocio('CERTIFICADO_NO_EMITIDO', 409, { estadoActual: cert.estado });
             }
             if (!cert.numero_certificado) throw errorNegocio('CERTIFICADO_SIN_NUMERO_DG', 409);
+            // Antes de cualquier baja o nota: la sincronización solo consulta una operación fiscal ya iniciada.
+            if (!esSincronizacion) await validarNoReemplazadoPorEsquela(client1, cert.id, row.tipo_operacion);
 
             // Facturación si existe
             if (row.facturacion_id) {

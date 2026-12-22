@@ -10,6 +10,7 @@ const {
 } = require('../services/faregas-notas-credito.constants');
 
 const mensajes = {
+    CERTIFICADO_REEMPLAZADO_POR_ESQUELA: 'El certificado fue reemplazado por una certificación por esquela. No admite anulación ni nota de crédito; sus documentos e historial siguen disponibles.',
     FACTURACION_FALTANTE: 'Primero debe guardar los datos de facturación.',
     PLANTA_NO_AUTORIZADA: 'No tiene acceso a la sede del certificado.',
     COMPROBANTE_NO_ACEPTADO: 'El comprobante original no está listo: PRODUCCIÓN requiere aceptación SUNAT y DEMO requiere generación completa en NubeFact.',

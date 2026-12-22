@@ -1423,6 +1423,8 @@ exports.anularCertificadoEmitido = async ({ client, certificadoId, justificacion
         throw new Error('SEPARACION_FUNCIONES_VIOLADA');
     }
 
+    await require('./faregas-certificado-esquela.service').exigirNoReemplazado(client, cid);
+
     // Última barrera antes de cambiar el estado irreversible del certificado.
     // Ningún flujo técnico puede omitir la regla de importe final, incluso si
     // invoca este servicio directamente en lugar del motor de solicitudes.

@@ -355,7 +355,83 @@ test('certificación por esquela con el DEMO compartido', { skip: !activo }, asy
         const r = await pedir('operador', 'POST', '/', { tipoOperacion: 'EMITIR_NOTA_CREDITO', certificadoId: original, motivo: 'Prueba', datosPropuestos: { motivoCodigo: '01' },
             idempotenciaClave: randomUUID() }, '/solicitudes-operacion');
         assert.equal(r.status, 409, JSON.stringify(r.body));
-        assert.equal(r.body.codigo || r.body.code, 'COMPROBANTE_SUSTENTA_ESQUELA');
+        assert.equal(r.body.codigo || r.body.code, 'CERTIFICADO_REEMPLAZADO_POR_ESQUELA');
+        assert.match(r.body.message, /reemplazado por una certificación por esquela/);
+    });
+
+    await t.test('certificado reemplazado: la API rechaza anulación y nota de crédito por todas las rutas y no toca NubeFact', async () => {
+        const REEMPLAZADO = 'CERTIFICADO_REEMPLAZADO_POR_ESQUELA';
+        const SOL = '/solicitudes-operacion';
+        await admin.query(`INSERT INTO fg_perfil_permiso (perfil_clave, permiso_clave)
+            SELECT 'SISTEMAS', clave FROM fg_permiso
+            WHERE clave LIKE 'FAREGAS_SOLICITUD_%' OR clave LIKE 'FAREGAS_NOTA_CREDITO%' OR clave LIKE 'FAREGAS_%ANULA%'
+            ON CONFLICT DO NOTHING`);
+        const facturaDe = (id) => uno(`SELECT estado, nro_comprobante, enlace_pdf, importe_total FROM fg_facturacion WHERE certificado_id = $1`, [id]);
+        const marcarEsquela = async (estado) => {
+            const cliente = await admin.connect();
+            await cliente.query('SET session_replication_role = replica');
+            await cliente.query('UPDATE fg_certificado_esquela SET estado = $1 WHERE certificado_id = $2', [estado, esquelaId]);
+            await cliente.query('SET session_replication_role = origin');
+            cliente.release();
+        };
+        const previa = await facturaDe(original);
+        const cuerpo = (tipoOperacion, certificadoId, extra = {}) => ({ tipoOperacion, certificadoId, motivo: 'Prueba', idempotenciaClave: randomUUID(), ...extra });
+
+        // Mientras no está reemplazado sí admite la solicitud: la regla no alcanza a los demás certificados.
+        await marcarEsquela('DESAPROBADO');
+        const normal = bien(await pedir('operador', 'GET', `/certificados/${original}/contexto`, undefined, SOL)).data;
+        assert.deepEqual([normal.puedeSolicitarAnulacionTotal, normal.reemplazadoPorEsquela], [true, null]);
+        const solicitud = bien(await pedir('operador', 'POST', '/', cuerpo('ANULAR_AMBOS', original), SOL)).data;
+        await marcarEsquela('EMITIDO');
+        const enviadosAntes = enviados.length;
+
+        // Una solicitud que ya existía no puede aprobarse ni ejecutarse.
+        mal(await pedir('sistemas', 'POST', `/${solicitud.id}/aprobar`, { version: solicitud.version }, SOL), 409, REEMPLAZADO);
+        const detalle = bien(await pedir('sistemas', 'GET', `/${solicitud.id}`, undefined, SOL)).data;
+        assert.deepEqual([detalle.detalle.puedeAprobar, detalle.detalle.ejecucion.puedeEjecutar, detalle.detalle.bloqueoImporte.codigo], [false, false, REEMPLAZADO]);
+        await db.query("UPDATE fg_solicitud_operacion SET estado = 'APROBADA', usuario_decision = 'f_sistemas', fecha_decision = now() WHERE id = $1", [solicitud.id]);
+        for (const ruta of ['ejecutar', 'ejecutar-anulacion-total']) {
+            mal(await pedir('sistemas', 'POST', `/${solicitud.id}/${ruta}`, { version: solicitud.version }, SOL), 409, REEMPLAZADO);
+        }
+        await db.query("UPDATE fg_solicitud_operacion SET estado = 'CANCELADA' WHERE id = $1", [solicitud.id]);
+
+        // Solicitudes nuevas, de cualquier tipo de anulación o nota.
+        for (const tipo of ['ANULAR_CERTIFICADO', 'ANULAR_COMPROBANTE', 'ANULAR_AMBOS', 'EMITIR_NOTA_CREDITO']) {
+            const r = await pedir('sistemas', 'POST', '/', cuerpo(tipo, original, tipo === 'EMITIR_NOTA_CREDITO' ? { datosPropuestos: { motivoCodigo: '01' } } : {}), SOL);
+            assert.ok(r.status === 409 || r.status === 400, `${tipo}: ${JSON.stringify(r.body)}`);
+            if (r.status === 409) assert.equal(r.body.codigo, REEMPLAZADO, tipo);
+            t.diagnostic(`${tipo}: ${r.status} ${r.body.codigo}`);
+        }
+
+        // Emisión directa de la nota y de la baja, aun con una solicitud aprobada antes del reemplazo.
+        await db.query("UPDATE fg_solicitud_operacion SET estado = 'APROBADA' WHERE id = $1", [solicitud.id]);
+        await db.query("UPDATE fg_facturacion SET fecha_documento = fecha_documento - 1 WHERE certificado_id = $1", [original]);
+        mal(await pedir('sistemas', 'POST', `/borradores/${original}/facturacion/notas`, { tipo: 'CREDITO', motivoCodigo: '01', sustento: 'Prueba',
+            solicitudId: solicitud.id }), 409, REEMPLAZADO);
+        await db.query("UPDATE fg_facturacion SET fecha_documento = fecha_documento + 1 WHERE certificado_id = $1", [original]);
+        mal(await pedir('sistemas', 'POST', `/borradores/${original}/facturacion/anulaciones`, { tipoDocumento: 'FACTURACION', motivo: 'Prueba', solicitudId: solicitud.id }), 409, REEMPLAZADO);
+        // Última barrera: ni llamando al servicio con una solicitud aprobada se anula el certificado.
+        const cliente = await db.connect();
+        try {
+            await cliente.query('BEGIN');
+            await assert.rejects(certificados.anularCertificadoEmitido({ client: cliente, certificadoId: original, justificacion: 'x',
+                solicitudId: solicitud.id, usuario: 'f_sistemas' }), { code: REEMPLAZADO });
+        } finally { await cliente.query('ROLLBACK'); cliente.release(); }
+        await db.query("UPDATE fg_solicitud_operacion SET estado = 'CANCELADA' WHERE id = $1", [solicitud.id]);
+
+        assert.equal(enviados.length, enviadosAntes, 'ninguna petición llegó al facturador');
+        assert.equal((await uno('SELECT estado FROM fg_certificado WHERE id = $1', [original])).estado, 'EMITIDO');
+        assert.deepEqual(await facturaDe(original), previa);
+        assert.equal(await contar('fg_credito'), 0);
+        assert.equal(await contar('fg_documento_anulacion'), 0);
+
+        // El contexto y el historial siguen disponibles e informan el reemplazo.
+        const contexto = bien(await pedir('operador', 'GET', `/certificados/${original}/contexto`, undefined, SOL)).data;
+        assert.equal(contexto.puedeSolicitarAnulacionTotal, false);
+        assert.equal(contexto.reemplazadoPorEsquela.numero, numeroNuevo);
+        assert.deepEqual(contexto.tiposDisponibles, ['RECTIFICAR_CERTIFICADO']);
+        const documentos = bien(await pedir('operador', 'GET', `/borradores/${original}/facturacion/documentos`)).data;
+        assert.equal(documentos.reemplazadoPorEsquela.certificadoId, Number(esquelaId));
     });
 
     await t.test('reporte extendido: una sola fila por comprobante, el ingreso no se duplica y las columnas de esquela van al final', async () => {

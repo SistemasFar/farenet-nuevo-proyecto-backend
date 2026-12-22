@@ -1430,7 +1430,7 @@ exports.kardexAlmacenCentral = async ({ desde, hasta, tipo, page, pageSize } = {
     const tamano = Math.min(Math.max(parseInt(pageSize, 10) || 50, 1), 200);
     const pagina = Math.max(parseInt(page, 10) || 1, 1);
     const { rows } = await db.query(`
-        SELECT COUNT(*) OVER ()::int AS total_filas, m.solicitud, m.fecha, m.tipo, m.cantidad, m.saldo_anterior::float8 AS "saldoAnterior",
+        SELECT COUNT(*) OVER ()::int AS total_filas, m.id::int AS id, m.solicitud, m.fecha, m.tipo, m.cantidad, m.saldo_anterior::float8 AS "saldoAnterior",
                m.saldo_posterior::float8 AS "saldoPosterior", m.sede_destino AS "sedeDestino", p.nombre AS destino,
                m.documento, m.observacion, m.usuario,
                EXISTS (SELECT 1 FROM fg_chip_almacen_central a WHERE a.anula_solicitud = m.solicitud) AS anulado
@@ -1563,7 +1563,7 @@ const kardexSql = (deCentral) => `
     SELECT *, SUM(entrada - salida) OVER (ORDER BY fecha, clave ROWS UNBOUNDED PRECEDING)::bigint AS acumulado
     FROM todos ORDER BY fecha, clave`;
 
-exports.kardexChips = async (plantaKey, { desde, hasta, page, pageSize } = {}, user) => {
+exports.kardexChips = async (plantaKey, { desde, hasta, tipo, page, pageSize } = {}, user) => {
     validarSedeAlmacenChips(plantaKey);
     await validarAcceso(user, plantaKey);
     if ((desde && !FECHA_KARDEX.test(desde)) || (hasta && !FECHA_KARDEX.test(hasta)) || (desde && hasta && desde > hasta)) {
@@ -1582,6 +1582,7 @@ exports.kardexChips = async (plantaKey, { desde, hasta, page, pageSize } = {}, u
         const saldo = saldoInicial + Number(r.acumulado);
         if (desde && dia(r.fecha) < desde) { saldoAntes = saldo; continue; }
         if (hasta && dia(r.fecha) > hasta) continue;
+        if (tipo && r.tipo !== tipo) continue; // El saldo de cada fila sigue siendo el real de la sede.
         filas.push({
             fecha: r.fecha, tipo: r.tipo, origen: r.origen, entrada: Number(r.entrada), salida: Number(r.salida),
             informativo: Number(r.informativo), saldo, otraSede: r.otra_sede || null, usuario: r.usuario,

@@ -122,8 +122,8 @@ exports.movimientosChipSede = async (req, res) => {
 };
 exports.kardexChips = async (req, res) => {
     try {
-        const { desde, hasta, page, pageSize } = req.query || {};
-        res.json({ success: true, ...await service.kardexChips(sedeInventario(req), { desde, hasta, page, pageSize }, req.user) });
+        const { desde, hasta, tipo, page, pageSize } = req.query || {};
+        res.json({ success: true, ...await service.kardexChips(sedeInventario(req), { desde, hasta, tipo, page, pageSize }, req.user) });
     } catch (error) { respond(res, error); }
 };
 exports.inventarioFisico = async (req, res) => {

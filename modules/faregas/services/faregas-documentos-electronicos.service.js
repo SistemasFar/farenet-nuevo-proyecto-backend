@@ -384,6 +384,8 @@ const reservarNota = async (certificadoId, tipoEntrada, data, userContext, notaI
             sedeDemo = obtenerSedeDemo(facturacion.planta_key);
             verificarDocumentoRelacionadoCompartido(facturacion, sedeDemo);
         }
+        // Vale para la emisión directa, el reintento y la cola fiscal, que comparten esta reserva.
+        if (tipo === 'CREDITO') await require('./faregas-certificado-esquela.service').exigirNoReemplazado(client, facturacion.certificado_id);
         if (tipo === 'CREDITO' && !notaId) exigirVentanaDiaFiscal(facturacion.fecha_documento_fiscal_dia, 'NOTA_CREDITO');
         if (!esDocumentoBaseOperable(facturacion)) throw errorNegocio('COMPROBANTE_NO_ACEPTADO', 409);
         await validarSinAnulacionActiva(client, facturacion.id);
@@ -994,6 +996,8 @@ exports.listarDocumentos = async (certificadoId, userContext) => {
             ORDER BY id DESC`, [facturacion.id])
     ]);
     return {
+        // La pantalla retira nota y anulación; el historial y los PDF se siguen consultando.
+        reemplazadoPorEsquela: await require('./faregas-certificado-esquela.service').reemplazoVigente(db, facturacion.certificado_id),
         notas: [
             ...creditos.rows.map(row => respuestaNota(row, 'CREDITO')),
             ...debitos.rows.map(row => respuestaNota(row, 'DEBITO'))
@@ -1046,6 +1050,7 @@ const tipoDocumentoCliente = (codigo) => ({
 exports.obtenerContextoNotaCredito = async (certificadoId, userContext) => {
     await validarPermisoNotaCredito(db, userContext);
     const facturacion = await validarAccesoFacturacion(db, certificadoId, userContext);
+    await require('./faregas-certificado-esquela.service').exigirNoReemplazado(db, facturacion.certificado_id);
     if (!esDocumentoBaseOperable(facturacion)) throw errorNegocio('COMPROBANTE_NO_ACEPTADO', 409);
     const snapshot = await obtenerSnapshotFiscalOriginal(db, facturacion);
     const solicitudes = await db.query(`
@@ -1253,6 +1258,7 @@ const generarAnulacionConAcceso = async (referenciaId, data, userContext, depend
             `, [facturacion.id]);
             if (notas.rowCount) throw errorNegocio('OPERACION_FISCAL_INCOMPATIBLE', 409);
         }
+        await require('./faregas-certificado-esquela.service').exigirNoReemplazado(client, facturacion.certificado_id);
         await validarImporteAnulacionCertificado(client, facturacion, 'GENERAR_ANULACION_FISCAL');
         await validarSinAnulacionActiva(client, facturacion.id);
         const objetivo = await obtenerObjetivoAnulacion(client, facturacion, data.tipoDocumento, data.documentoId);

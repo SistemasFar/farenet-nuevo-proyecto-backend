@@ -420,7 +420,8 @@ const crearWorker = ({
                 'PERMISO_DENEGADO_NOTA_CREDITO',
                 'SOLICITUD_SEDE_NO_AUTORIZADA',
                 'DESCRIPCION_CORREGIDA_REQUERIDA',
-                'OPERACION_FISCAL_INCOMPATIBLE'
+                'OPERACION_FISCAL_INCOMPATIBLE',
+                'CERTIFICADO_REEMPLAZADO_POR_ESQUELA'
             ]);
             const estadoTrabajo = bloqueos.has(error.code) ? 'BLOQUEADA' : 'ERROR';
             await finalizarTrabajo(trabajo, estadoTrabajo, null, error);

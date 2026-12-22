@@ -69,6 +69,7 @@ const MENSAJES = Object.freeze({
     ESQUELA_DOCUMENTO_NO_ENCONTRADO: 'El documento de esquela no existe.',
     ESQUELA_SIN_COBRO: 'La certificación por esquela no admite pagos, comprobantes ni facturación: se respalda en el comprobante original.',
     ESQUELA_EMISION_DEDICADA: 'Este certificado es una certificación por esquela: se emite desde su etapa "Emisión del certificado".',
+    CERTIFICADO_REEMPLAZADO_POR_ESQUELA: 'El certificado fue reemplazado por una certificación por esquela. No admite anulación ni nota de crédito; sus documentos e historial siguen disponibles.',
     ESQUELA_OBSERVACION_REQUERIDA: 'Describa el resultado desaprobado de la reinspección (máximo 500 caracteres).'
 });
 
@@ -111,6 +112,27 @@ const relacionPorCertificado = async (queryable, certificadoId, bloquear = false
     const { rows: [fila] } = await queryable.query(
         `SELECT * FROM fg_certificado_esquela WHERE certificado_id = $1${bloquear ? ' FOR UPDATE' : ''}`, [certificadoId]);
     return fila || null;
+};
+
+/** Certificado emitido por esquela que reemplazó a este, o null. Un intento en borrador, desaprobado o anulado no reemplaza. */
+const reemplazoVigente = async (queryable, certificadoId) => {
+    if (!certificadoId || !await tablasInstaladas(queryable)) return null;
+    const { rows: [fila] } = await queryable.query(
+        `SELECT e.certificado_id, n.numero_certificado
+         FROM fg_certificado_esquela e JOIN fg_certificado n ON n.id = e.certificado_id
+         WHERE e.origen_certificado_id = $1 AND e.estado = 'EMITIDO'
+         ORDER BY e.id DESC LIMIT 1`, [certificadoId]);
+    return fila ? { certificadoId: Number(fila.certificado_id), numero: fila.numero_certificado || null } : null;
+};
+
+/** Regla única: un certificado reemplazado por esquela conserva su comprobante y no admite anulación ni nota de crédito. */
+const exigirNoReemplazado = async (queryable, certificadoId) => {
+    const reemplazo = await reemplazoVigente(queryable, certificadoId);
+    if (reemplazo) {
+        throw errorNegocio('CERTIFICADO_REEMPLAZADO_POR_ESQUELA', 409, {
+            certificadoReemplazanteId: reemplazo.certificadoId, certificadoReemplazante: reemplazo.numero
+        });
+    }
 };
 
 const esCertificadoEsquela = async (queryable, certificadoId) => Boolean(await relacionPorCertificado(queryable, certificadoId));
@@ -973,7 +995,7 @@ const desaprobar = async (certificadoId, { observacion }, user) => {
 
 module.exports = {
     PERMISOS, MENSAJES, TIPO_SOLICITUD, TAMANO_MAXIMO, VIGENCIA_BORRADOR_MS,
-    tablasInstaladas, relacionPorCertificado, servicioOriginal, heredarModalidad, asegurarModalidadBorrador, esCertificadoEsquela, evaluarOrigen, resolverOrigen,
+    tablasInstaladas, relacionPorCertificado, reemplazoVigente, exigirNoReemplazado, servicioOriginal, heredarModalidad, asegurarModalidadBorrador, esCertificadoEsquela, evaluarOrigen, resolverOrigen,
     buscar, crear, subirDocumento, descargarDocumento, descargarAsociado, resumenPorCertificado, situacionReemplazo, historial,
     emitir, desaprobar, validarDocumento, normalizarPlaca,
     _private: { entradasZip, comprobanteValido, copiarFilas, ganchosEmision }

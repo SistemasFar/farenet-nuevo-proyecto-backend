@@ -143,6 +143,9 @@ test('almacén central', { skip: !activo }, async (t) => {
         assert.deepEqual(movimientos.map((m) => [m.tipo, m.destino, m.cantidad, m.saldoAnterior, m.saldoPosterior, m.usuario]), [
             ['DISTRIBUCION', 'COLINA', 25, 25, 0, 'central'], ['DISTRIBUCION', 'SURQUILLO', 35, 60, 25, 'central'],
             ['DISTRIBUCION', 'SURCO', 40, 100, 60, 'central'], ['RECEPCION', null, 100, 0, 100, 'central']]);
+        // La trazabilidad es el identificador interno: cada movimiento tiene el suyo aunque no lleve documento.
+        assert.ok(movimientos.every((m) => Number.isInteger(m.id)));
+        assert.equal(new Set(movimientos.map((m) => m.id)).size, 4);
         const sede = bien(await pedir('central', 'GET', '/chips/inventario-fisico/kardex?plantaKey=98')).movimientos;
         assert.deepEqual(sede.map((m) => [m.tipo, m.entrada, m.otraSede, m.saldo]), [['RECEPCION', 40, 'ALMACEN_CENTRAL', 40]]);
     });
@@ -170,6 +173,10 @@ test('almacén central', { skip: !activo }, async (t) => {
         assert.equal(fisicos(await estado()).SURCO, 34);
         const k = bien(await pedir('central', 'GET', '/chips/inventario-fisico/kardex?plantaKey=98'));
         assert.deepEqual([k.saldoActual, k.saldoInicial], [34, 0], 'el Kardex de la sede cuadra sin saldo inicial inventado');
+        // El filtro por tipo solo recorta filas: el saldo de cada una sigue siendo el real.
+        const ventas = bien(await pedir('central', 'GET', '/chips/inventario-fisico/kardex?plantaKey=98&tipo=VENTA')).movimientos;
+        assert.deepEqual(ventas.map((m) => [m.tipo, m.salida, m.saldo]), [['VENTA', 1, 34]]);
+        assert.deepEqual(ventas, k.movimientos.filter((m) => m.tipo === 'VENTA'));
     });
 
     await t.test('chips: distribuciones simultáneas no exceden el saldo y una recepción repartida no se anula', async () => {
@@ -178,6 +185,9 @@ test('almacén central', { skip: !activo }, async (t) => {
         const r = await Promise.all(['13', '98', '160', '13'].map((plantaKey) => chip('central', 'distribuciones', { plantaKey, cantidad: 4 })));
         assert.deepEqual(r.map((x) => x.status).sort(), [201, 201, 409, 409]);
         assert.equal((await estado()).saldo, 2);
+        const recepcion = await uno('SELECT documento, usuario, fecha FROM fg_chip_almacen_central WHERE solicitud = $1', [solicitud]);
+        assert.deepEqual([recepcion.documento, recepcion.usuario], [null, 'central'], 'se recibe sin número de documento');
+        assert.ok(recepcion.fecha);
         mal(await chip('central', `recepciones/${solicitud}/anular`, { observacion: 'Error' }), 409);
         const otra = randomUUID();
         bien(await chip('central', 'recepciones', { cantidad: 7, solicitud: otra }));

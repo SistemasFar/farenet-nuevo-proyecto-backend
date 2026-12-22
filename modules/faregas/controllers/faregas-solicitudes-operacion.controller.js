@@ -37,6 +37,7 @@ const MENSAJES = {
     SOLICITUD_PERMISO_DENEGADO: 'No tiene autorización para realizar esta acción.',
     SOLICITUD_SEDE_NO_AUTORIZADA: 'No tiene acceso a la sede de esta solicitud.',
     ESQUELA_SIN_COMPROBANTE_PROPIO: 'Este certificado se emitió por esquela y no tiene comprobante propio: solo admite solicitudes sobre el certificado.',
+    CERTIFICADO_REEMPLAZADO_POR_ESQUELA: 'El certificado fue reemplazado por una certificación por esquela. No admite anulación ni nota de crédito; sus documentos e historial siguen disponibles.',
     COMPROBANTE_SUSTENTA_ESQUELA: 'El comprobante sustenta una certificación por esquela. No admite anulación, nota de crédito ni rectificación fiscal.',
     SOLICITUD_AUTODECISION_PROHIBIDA: 'El solicitante no puede aprobar ni rechazar su propia solicitud. La autoejecución exige el permiso excepcional FAREGAS_SOLICITUD_AUTOEJECUTAR.',
     SOLICITUD_AUTOEJECUCION_NO_AUTORIZADA: 'Emitir con una autorización propia requiere el permiso excepcional FAREGAS_SOLICITUD_AUTOEJECUTAR.',
