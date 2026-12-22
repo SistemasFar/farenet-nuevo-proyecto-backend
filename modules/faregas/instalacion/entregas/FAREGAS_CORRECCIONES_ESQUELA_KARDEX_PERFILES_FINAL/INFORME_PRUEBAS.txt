@@ -1,0 +1,51 @@
+﻿FAREGAS_CORRECCIONES_ESQUELA_KARDEX_PERFILES_FINAL
+Informe de pruebas, 22/12/2026
+Código: rama test_final, backend c42aa2e, frontend 63a45a7 (commits locales, sin publicar).
+Laboratorio: PostgreSQL 17.12 local con las migraciones 013 a 020, Node 22, Google Chrome. NubeFact sustituido: no salió ninguna petición real.
+
+CAUSA DEL ERROR 409 (caso DG-41-017843)
+Al emitir, los datos de facturación se guardan por la propia emisión, pero el control de cambios del asistente nunca se enteraba.
+Al pulsar IR A INICIO comparaba contra una copia vieja, creía que había cambios pendientes y enviaba PUT .../facturacion sobre un
+certificado ya emitido. El backend respondía 409 con razón. Se reprodujo con la versión instalada, recorriendo el asistente completo:
+la misma petición y el mismo mensaje. Con la versión nueva, el mismo recorrido sale a Inicio sin mensajes y sin ninguna petición.
+La validación 409 del backend no se tocó y se comprobó que sigue respondiendo.
+
+NAVEGADOR CONTRA POSTGRESQL (todo aprobado)
+- Emisión normal e IR A INICIO: sin 409, sin guardados posteriores; un comprobante, un pago y un número por operación.
+- Emisión por esquela e IR A INICIO: sin error, sin comprobante ni pago nuevos.
+- Borrador real: el autoguardado sigue activo y conserva los cambios al salir.
+- Certificado emitido desde otra pestaña mientras se editaba: el 409 se reconoce y se sale a Inicio sin mensaje.
+- Certificado reemplazado: sin acciones de anulación ni nota de crédito y con el motivo a la vista.
+- Chips: tres pestañas, un solo selector de sede, recepción central de 100 sin documento, distribución de 40 a SURCO y Kardex cuadrado.
+- Correlativos: tres submódulos con sus formularios.
+- Perfiles: módulos y submódulos en azul #052A79 y funcionalidades en dorado #F59E0B. Los seis permisos centrales se asignaron
+  a un perfil común (CAJERO), quedaron guardados y no se perdió ninguno de los que ya tenía.
+
+INTEGRACIÓN CON POSTGRESQL 17
+Aprobadas completas:
+  certificación por esquela 17/17 (incluye las rutas directas de la API sobre certificados reemplazados)
+  almacén central 15/15 (saldos, solapamientos, stock negativo, concurrencia, permisos, sedes y recepción sin documento)
+  chips por sede 11/11, inventario físico de chips 1/1, contactos por sede 12/12, asignación inicial de permisos 5/5
+  flujo de correlativos 10/10, reinicio de correlativos 6/6, correcciones de laboratorio 7/7, propietario sin documento 1/1
+Con fallos que ya existían antes de estos cambios, idénticos en la versión de partida:
+  Kardex de correlativos 28/32, permisos de correlativos 2/11, correcciones integrales 12/14, anulación de ventas DEMO 0/1
+  Las causas revisadas son de las propias pruebas: esperan reglas anteriores (alcance del administrador al asignar permisos,
+  ingreso directo de chips retirado) o les faltan privilegios de laboratorio.
+  Los 3 casos del Kardex son de avisos de stock bajo (campanita); su causa no se investigó. Los saldos y movimientos sí aprueban.
+
+REGRESIÓN
+- Backend sin base de datos: 464 pruebas, 445 aprobadas, 5 fallidas, 14 omitidas. Las 5 fallidas son las mismas de la versión de partida.
+- Frontend: 888 pruebas, 883 aprobadas, 5 fallidas, y 2 archivos de scripts que no cargan. Los mismos fallos de la versión de partida.
+- Después de esa ejecución solo cambiaron la zona horaria y dos rótulos de Chips; se repitieron las pruebas de Chips, aprobadas.
+- Compilación TypeScript sin errores. Build de producción correcto desde el commit del repositorio.
+
+INSTALADOR (simulado en Linux con PowerShell 7.4)
+- Prevalidación aprobada, instalación 9/9, verificación de archivos, base, HTTP y versión publicada.
+- Versión nueva que no arranca: restaura sola la anterior y queda en marcha, con archivos idénticos a los de partida.
+- Reversión: archivos idénticos a los de partida. Repetir la instalación, base distinta, archivo alterado o falta de autorización: se niega.
+
+LÍMITES
+- El instalador no se ejecutó en Windows PowerShell 5.1 ni en la EC2. Las rutas de Windows, el proceso del puerto 3001 y la tarea
+  programada se simularon; esas funciones son las mismas del instalador anterior.
+- Un administrador solo puede asignar permisos que él mismo tiene. Es una regla de seguridad existente y no depende del nombre del perfil.
+- Si en el paso Vehículo se cambia solo el teléfono de facturación y se sale sin avanzar, ese dato no se guarda. Ya ocurría antes.

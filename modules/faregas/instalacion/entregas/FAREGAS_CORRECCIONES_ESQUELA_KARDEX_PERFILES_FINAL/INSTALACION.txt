@@ -1,0 +1,40 @@
+FAREGAS_CORRECCIONES_ESQUELA_KARDEX_PERFILES_FINAL
+Base exigida: FAREGAS_CONTACTOS_ALMACEN_CENTRAL_CONFORMIDAD_FINAL instalado (index C0BACD5D...). Si la base no coincide, no se modifica nada.
+No hay SQL que ejecutar ni pasos en pgAdmin. Las migraciones 018, 019 y 020 no se vuelven a ejecutar.
+
+QUE CAMBIA
+- Certificados reemplazados por esquela: sin anulacion ni nota de credito, en las pantallas y en la API. El certificado, su comprobante,
+  sus PDF, su historial y la relacion con el certificado nuevo se conservan. Los demas certificados siguen igual.
+- Inventario de chips: tres pestanas (Inventario por sede, Ventas, Almacen central). El Kardex de la sede esta dentro de Inventario por sede
+  y un solo selector de sede controla el stock, los chips identificados y el Kardex.
+- Configuracion > Correlativos: tres submodulos (Kardex por sede, Almacen / Recepcion por sede, Almacen central).
+- Recepciones del Almacen central (chips y correlativos) sin numero de documento. Cada movimiento muestra su numero interno.
+  Los documentos ya registrados se siguen viendo.
+- Despues de emitir, IR A INICIO sale directo, sin intentar guardar un borrador y sin el error 409.
+- Usuarios > Perfiles: nombres nuevos de los submodulos; casillas azules en modulos y submodulos y doradas en funcionalidades.
+- Backend: 9 archivos. Ninguno nuevo.
+
+QUE NO CAMBIA
+- Base de datos, permisos ya asignados, claves de permisos, saldos, Kardex, correlativos, contactos y empresas.
+- NubeFact, credenciales, series, IIS, FARENET, FARECOM y la instancia. Solo se detiene el Node del puerto 3001 durante la instalacion.
+
+PASOS (PowerShell como administrador en la EC2, en la carpeta donde copio el ZIP)
+1. Verificar la huella del ZIP; debe ser igual al archivo .sha256 entregado:
+   (Get-FileHash .\FAREGAS_CORRECCIONES_ESQUELA_KARDEX_PERFILES_FINAL.zip -Algorithm SHA256).Hash
+2. Extraer y entrar en la carpeta:
+   Expand-Archive .\FAREGAS_CORRECCIONES_ESQUELA_KARDEX_PERFILES_FINAL.zip -DestinationPath C:\FAREGAS\INSTALL\CORRECCIONES_ESQUELA_KARDEX
+   Set-Location C:\FAREGAS\INSTALL\CORRECCIONES_ESQUELA_KARDEX
+   Get-ChildItem -Recurse | Unblock-File
+3. Prevalidar (solo lectura). Debe terminar en PREVALIDACION_APROBADA:
+   .\Administrar-CorreccionesFaregas.ps1 -Accion Prevalidar
+4. Instalar (respaldo automatico en C:\FAREGAS\INSTALL\CORRECCIONES_ESQUELA_KARDEX_RESPALDOS\<Id>):
+   $id = Get-Date -Format yyyyMMdd-HHmmss
+   .\Administrar-CorreccionesFaregas.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_CORRECCIONES_ESQUELA_KARDEX_PERFILES
+   Si algo falla durante la instalacion, el script restaura solo la version anterior.
+5. Verificar. Debe mostrar FAREGAS_CORRECCIONES_VERIFICADAS 9/9:
+   .\Administrar-CorreccionesFaregas.ps1 -Accion Verificar
+6. En el navegador, Ctrl+F5. Quien tenia un certificado abierto debe recargar la pagina antes de emitir.
+
+ROLLBACK (con el mismo Id)
+   .\Administrar-CorreccionesFaregas.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_CORRECCIONES_ESQUELA_KARDEX_PERFILES
+   Devuelve el backend y el index a FAREGAS_CONTACTOS_ALMACEN_CENTRAL_CONFORMIDAD_FINAL. La base de datos no cambia.
