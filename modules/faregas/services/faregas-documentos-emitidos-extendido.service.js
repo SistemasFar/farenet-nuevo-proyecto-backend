@@ -1,4 +1,57 @@
 const db = require('../../../config/database');
+const { numeroOriginalSql, numeroDuplicadoSql } = require('./faregas-certificado-numero.sql');
+
+/**
+ * Columnas de certificación por esquela, al final de cada comprobante. La esquela no tiene comprobante propio:
+ * se anota sobre la fila del comprobante original, así el ingreso aparece una sola vez (S/80, nunca S/160).
+ */
+async function anotarEsquelas(filas) {
+    const vacio = { tipo_operacion_certificacion: 'Certificación normal', certificado_operacion_original: '', certificado_reemplazante: '',
+        estado_reemplazo: '', comprobante_original_asociado: '', fecha_certificacion_esquela: null, importe_nuevo_cobro: null,
+        referencia_esquela: '', estado_vigencia: '', documento_esquela: '' };
+    const vigenciaSinEsquela = (fila) => {
+        if (!fila.certificado_id || fila.tipo_comprobante === 'NOTA DE CRÉDITO') return '';
+        const estado = String(fila.estado_certificado_consolidado || fila.estado_certificado || '').toUpperCase();
+        if (!estado) return '';
+        return estado === 'ANULADO' ? 'Anulado' : estado === 'EMITIDO' ? 'Vigente' : estado;
+    };
+    const ids = [...new Set(filas.filter((f) => f.certificado_id && f.tipo_comprobante !== 'NOTA DE CRÉDITO').map((f) => Number(f.certificado_id)))];
+    let porRaiz = new Map();
+    if (ids.length) {
+        const { rows: [instalada] } = await db.query("SELECT to_regclass('public.fg_certificado_esquela') IS NOT NULL AS ok");
+        if (instalada?.ok) {
+            const { rows } = await db.query(`
+                SELECT e.raiz_certificado_id, e.tipo_origen, e.id, e.fecha_cierre, n.numero_certificado AS nuevo, r.numero_certificado AS raiz,
+                       (SELECT d.nombre_original FROM fg_certificado_esquela_documento d
+                        WHERE d.esquela_id = e.id AND d.vigente ORDER BY d.id DESC LIMIT 1) AS documento
+                FROM fg_certificado_esquela e
+                JOIN fg_certificado n ON n.id = e.certificado_id
+                JOIN fg_certificado r ON r.id = e.raiz_certificado_id
+                WHERE e.estado = 'EMITIDO' AND e.raiz_certificado_id = ANY($1::bigint[])
+                ORDER BY e.fecha_cierre, e.id`, [ids]);
+            porRaiz = rows.reduce((mapa, fila) => mapa.set(Number(fila.raiz_certificado_id),
+                [...(mapa.get(Number(fila.raiz_certificado_id)) || []), fila]), new Map());
+        }
+    }
+    return filas.map((fila) => {
+        const cadena = fila.tipo_comprobante === 'NOTA DE CRÉDITO' ? null : porRaiz.get(Number(fila.certificado_id));
+        if (!cadena?.length) return { ...fila, ...vacio, estado_vigencia: vigenciaSinEsquela(fila) };
+        const ultima = cadena[cadena.length - 1];
+        return {
+            ...fila,
+            tipo_operacion_certificacion: 'Certificación por esquela',
+            certificado_operacion_original: ultima.raiz || `Operación ${fila.certificado_id}`,
+            certificado_reemplazante: cadena.map((e) => e.nuevo).filter(Boolean).join(' → '),
+            estado_reemplazo: cadena[0].tipo_origen === 'CERTIFICADO_EMITIDO' ? 'Reemplazado por esquela' : 'Atendido por esquela',
+            comprobante_original_asociado: [fila.serie, fila.numero].filter((v) => v !== null && v !== undefined && v !== '').join('-'),
+            fecha_certificacion_esquela: ultima.fecha_cierre,
+            importe_nuevo_cobro: 0,
+            referencia_esquela: cadena.map((e) => `ESQ-${String(e.id).padStart(6, '0')}`).join(', '),
+            estado_vigencia: `${cadena[0].tipo_origen === 'CERTIFICADO_EMITIDO' ? 'Reemplazado' : 'Atendido'} · vigente: ${ultima.nuevo || '-'}`,
+            documento_esquela: cadena.map((e) => e.documento).filter(Boolean).join(', ')
+        };
+    });
+}
 
 async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasFiltro, desde, hasta }) {
     const plantas = (plantasFiltro?.length ? plantasFiltro : plantasAutorizadas)
@@ -127,6 +180,7 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                     comercial.forma_pago,
                     comercial.monto_pagado,
                     comercial.referencia_pago,
+                    comercial.referencia_pago_detallada,
                     cuotas.cuotas_count,
                     cuotas.max_cuota,
                    COALESCE(comercial.tipos_producto, comercial.tipo_certificado_directo) AS tipos_producto,
@@ -278,6 +332,29 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                            OR (d.venta_id IS NOT NULL AND op_pago.venta_id = d.venta_id)
                            OR (d.certificado_id IS NOT NULL AND op_pago.certificado_id = d.certificado_id))
                           AND p.estado = 'CAN') AS referencia_pago,
+                       (SELECT STRING_AGG(DISTINCT r.detalle, ' | ' ORDER BY r.detalle)
+                        FROM (
+                            SELECT CONCAT(etiqueta.medio, ': ', referencia.numero) AS detalle
+                            FROM fg_pago p
+                            JOIN fg_orden_pago op_pago ON op_pago.id = p.orden_pago_id
+                            LEFT JOIN tarjeta t ON t.key = p.tarjeta_key
+                            CROSS JOIN LATERAL (SELECT COALESCE(NULLIF(BTRIM(p.nrooperacionbanco), ''),
+                                NULLIF(BTRIM(p.nrooperaciontarjeta), '')) AS numero) referencia
+                            CROSS JOIN LATERAL (SELECT CASE
+                                WHEN UPPER(COALESCE(t.nombre, p.tarjeta_key, '')) LIKE '%YAPE%' THEN 'Yape'
+                                WHEN UPPER(COALESCE(t.nombre, p.tarjeta_key, '')) LIKE '%PLIN%' THEN 'Plin'
+                                WHEN NULLIF(BTRIM(p.nrooperacionbanco), '') IS NOT NULL THEN 'Transferencia o depósito bancario'
+                                WHEN UPPER(p.modalidad_tarjeta) = 'CREDITO' THEN 'Tarjeta de crédito'
+                                WHEN UPPER(p.modalidad_tarjeta) = 'DEBITO' THEN 'Tarjeta de débito'
+                                WHEN p.tarjeta_key IS NOT NULL THEN COALESCE(NULLIF(BTRIM(t.nombre), ''), 'Tarjeta')
+                                WHEN LOWER(p.tipocontado_key) = 'efectivo' THEN 'Efectivo'
+                                ELSE 'Pago registrado' END AS medio) etiqueta
+                            WHERE (CASE WHEN d.operacion_id IS NOT NULL THEN op_pago.operacion_id = d.operacion_id
+                                        WHEN d.venta_id IS NOT NULL THEN op_pago.venta_id = d.venta_id
+                                        ELSE op_pago.certificado_id = d.certificado_id
+                                          AND op_pago.operacion_id IS NULL AND op_pago.venta_id IS NULL END)
+                              AND p.estado = 'CAN' AND referencia.numero IS NOT NULL
+                        ) r) AS referencia_pago_detallada,
                        (SELECT STRING_AGG(DISTINCT clase.nombre, ', ' ORDER BY clase.nombre)
                         FROM (
                             SELECT
@@ -301,13 +378,14 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                             FROM fg_venta_detalle vd
                             WHERE vd.venta_id = d.venta_id
                         ) clase WHERE clase.nombre IS NOT NULL) AS tipos_producto,
-                       (SELECT STRING_AGG(DISTINCT COALESCE(c.numero_certificado, dup.numero_certificado_snapshot), ', ' ORDER BY COALESCE(c.numero_certificado, dup.numero_certificado_snapshot))
+                       (SELECT STRING_AGG(DISTINCT numeros.numero, ', ' ORDER BY numeros.numero)
                         FROM fg_operacion_detalle od
                         LEFT JOIN fg_certificado c ON c.id = od.certificado_id
                         LEFT JOIN fg_certificado_duplicado dup ON dup.operacion_id = od.operacion_id
+                        CROSS JOIN LATERAL (SELECT COALESCE(${numeroOriginalSql('c')}, ${numeroDuplicadoSql('dup')}) AS numero) numeros
                         WHERE ((d.operacion_id IS NOT NULL AND od.operacion_id = d.operacion_id)
                             OR (d.certificado_id IS NOT NULL AND od.certificado_id = d.certificado_id))
-                          AND COALESCE(c.numero_certificado, dup.numero_certificado_snapshot) IS NOT NULL) AS certificados,
+                          AND numeros.numero IS NOT NULL) AS certificados,
                        (SELECT STRING_AGG(DISTINCT COALESCE(cv.placa, dup.placa), ', ' ORDER BY COALESCE(cv.placa, dup.placa))
                         FROM fg_operacion_detalle od
                         LEFT JOIN fg_certificado_vehiculo cv ON cv.certificado_id = od.certificado_id
@@ -315,8 +393,7 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                         WHERE ((d.operacion_id IS NOT NULL AND od.operacion_id = d.operacion_id)
                             OR (d.certificado_id IS NOT NULL AND od.certificado_id = d.certificado_id))
                           AND COALESCE(cv.placa, dup.placa) IS NOT NULL) AS placas,
-                       (SELECT STRING_AGG(DISTINCT c.numero_certificado, ', ' ORDER BY c.numero_certificado)
-                        FROM fg_certificado c WHERE d.certificado_id = c.id) AS certificado_directo,
+                       (SELECT ${numeroOriginalSql('c')} FROM fg_certificado c WHERE d.certificado_id = c.id) AS certificado_directo,
                        (SELECT STRING_AGG(DISTINCT cv.placa, ', ' ORDER BY cv.placa)
                         FROM fg_certificado_vehiculo cv WHERE d.certificado_id = cv.certificado_id) AS placa_directa,
                         (SELECT STRING_AGG(DISTINCT tc.nombre, ', ' ORDER BY tc.nombre)
@@ -418,7 +495,7 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                    END AS unidad, od.cantidad, od.precio_unitario,
                    pf.valor_referencial_unitario, od.afectacion_igv_snapshot AS codigo_afectacion_igv,
                    od.base_imponible, od.igv, od.importe_total,
-                   COALESCE(c.numero_certificado, dup.numero_certificado_snapshot) AS certificado,
+                   numeros.numero AS certificado,
                    COALESCE(cv.placa, dup.placa) AS placa
             FROM fg_operacion_detalle od
             JOIN fg_operacion_comercial oc ON oc.id = od.operacion_id
@@ -431,6 +508,7 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
             LEFT JOIN fg_certificado c ON c.id = od.certificado_id
             LEFT JOIN fg_certificado_vehiculo cv ON cv.certificado_id = c.id
             LEFT JOIN fg_certificado_duplicado dup ON dup.operacion_id = oc.id
+            CROSS JOIN LATERAL (SELECT COALESCE(${numeroOriginalSql('c')}, ${numeroDuplicadoSql('dup')}) AS numero) numeros
             WHERE oc.planta_key = ANY($1::varchar[])
               AND ${filtroFechaFact} >= $2::date AND ${filtroFechaFact} < $3::date
               AND f.estado <> 'BORRADOR'
@@ -439,7 +517,7 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                      pf.codigo_sku, od.codigo_sku_snapshot, pf.descripcion, s.nombre, od.descripcion_snapshot,
                      pf.unidad, od.unidad_snapshot, od.cantidad, od.precio_unitario, pf.valor_referencial_unitario,
                      od.afectacion_igv_snapshot, od.base_imponible, od.igv,
-                     od.importe_total, c.numero_certificado, dup.numero_certificado_snapshot, cv.placa, dup.placa
+                     od.importe_total, numeros.numero, dup.numero_certificado_snapshot, cv.placa, dup.placa
             ORDER BY oc.id, od.orden, od.id
         `, [plantas, inicio, fin]),
         db.query(`
@@ -469,7 +547,7 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
         `, [plantas, inicio, fin])
     ]);
 
-    return { cabeceras: cabeceras.rows, lineas: [...lineasOperacion.rows, ...lineasVenta.rows] };
+    return { cabeceras: await anotarEsquelas(cabeceras.rows), lineas: [...lineasOperacion.rows, ...lineasVenta.rows] };
 }
 
 module.exports = { obtenerDocumentosEmitidosExtendido };

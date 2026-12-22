@@ -1,8 +1,9 @@
 const { resolverClasificacion } = require('./faregas-spot-clasificacion.service');
 const { createHash } = require('node:crypto');
-const { registrarConfirmacion, errorCaja } = require('./faregas-caja.service');
+const { registrarConfirmacion, errorCaja, PERMISO_DEVOLVER } = require('./faregas-caja.service');
 const db = require('../../../config/database');
 const faregasAuthService = require('./faregas-auth.service');
+const kardexService = require('./faregas-correlativos-kardex.service');
 const tarifasService = require('./faregas-tarifas.service');
 const descuentosService = require('./faregas-descuentos.service');
 const { validarCuentaFaregas } = require('./faregas-cuenta-bancaria.service');
@@ -11,6 +12,7 @@ const {
     redondear,
     obtenerTarifaConfigurada,
     normalizarPagos,
+    exigirMedioPagoVigente,
     validarCreditoSinPagos,
     construirSnapshotProducto,
     esProductoFiscalChipValido
@@ -18,7 +20,7 @@ const {
 
 const obtenerCertificado = async (queryable, certificadoId, userContext, bloquear = false) => {
     const result = await queryable.query(
-        `SELECT c.id, c.estado, c.planta_key, c.tipo_certificado_clave, c.tarifa_codigo, c.cliente_id,
+        `SELECT c.id, c.estado, c.planta_key, c.tipo_certificado_clave, c.tarifa_codigo, c.cliente_id, c.numero_certificado,
                 c.producto_facturacion_certificado_id, c.precio_certificado,
                 c.producto_chip_id, c.producto_facturacion_chip_id, c.precio_chip, c.importe_total,
                 s.tipo_flujo AS servicio_tipo_flujo
@@ -166,13 +168,11 @@ const validarReferenciaPago = async (client, pago) => {
         if (!pago.tarjetaKey || !pago.nroOperacion) throw new Error('DATOS_TARJETA_INCOMPLETOS');
         const tarjeta = await client.query('SELECT nombre FROM tarjeta WHERE key = $1', [pago.tarjetaKey]);
         if (tarjeta.rowCount === 0) throw new Error('TARJETA_NOT_FOUND');
+        exigirMedioPagoVigente({ key: pago.tarjetaKey, nombre: tarjeta.rows[0].nombre });
         const nombre = String(tarjeta.rows[0].nombre || '').toUpperCase();
-        const esMedioAlternativo = nombre.includes('CUPONIDAD') || nombre.includes('YAPE') || nombre.includes('PLIN');
+        const esMedioAlternativo = nombre.includes('YAPE') || nombre.includes('PLIN');
         if (!esMedioAlternativo && !['DEBITO', 'CREDITO'].includes(String(pago.modalidadTarjeta || '').toUpperCase())) {
             throw new Error('MODALIDAD_TARJETA_REQUERIDA');
-        }
-        if (nombre.includes('CUPONIDAD') && String(pago.nroOperacion).trim().length !== 10) {
-            throw new Error('OPERACION_CUPONIDAD_INVALIDA');
         }
         if ((nombre.includes('YAPE') || nombre.includes('PLIN')) && !/^\d{4,10}$/.test(String(pago.nroOperacion).trim())) {
             throw new Error('OPERACION_BILLETERA_INVALIDA');
@@ -517,6 +517,24 @@ async function validarVersionCobros(client, certificadoId, esperados) {
     }
 }
 
+/**
+ * El cupo se asegura junto con el cobro. Un medio externo (tarjeta, billetera o banco) puede haber recibido
+ * ya el dinero: en ese caso, y solo si el usuario lo confirma, el pago se registra y el cupo queda pendiente.
+ */
+const reservarCorrelativo = async (client, certificadoId, { pagos, confirmacion, data, username }) => {
+    const dineroExterno = Boolean(confirmacion) && pagos.some(pago => pago.tipo !== 'efectivo');
+    try {
+        await kardexService.reservar(client, certificadoId, {
+            usuario: username,
+            origen: confirmacion ? 'COBRO' : (data.condicionPago === 'CREDITO' ? 'CREDITO' : 'CORTESIA'),
+            permitirPendiente: dineroExterno && data.registrarSinCupo === true
+        });
+    } catch (error) {
+        if (error.code === 'CUPO_NO_DISPONIBLE') error.detalles.permiteRegistrarSinCupo = dineroExterno;
+        throw error;
+    }
+};
+
 exports.guardarPagos = async (certificadoId, data, userContext, confirmacion = false) => {
     const client = await db.connect();
     try {
@@ -560,8 +578,18 @@ exports.guardarPagos = async (certificadoId, data, userContext, confirmacion = f
             }
             if (certificado.estado !== 'BORRADOR') throw new Error('CERTIFICADO_NO_EDITABLE');
             await validarVersionCobros(client, certificadoId, data.pagosConfirmadosIds);
-        } else if (pagos.length || datosPreparados.pagos.length) {
-            if (data.pagosConfirmadosIds !== undefined) {
+        } else if (data.soloPreparacion === true || pagos.length || datosPreparados.pagos.length) {
+            const tarjetasPreparadas = new Set([...pagos, ...datosPreparados.pagos]
+                .filter(pago => pago.tipo === 'tarjeta' && pago.tarjetaKey)
+                .map(pago => String(pago.tarjetaKey)));
+            if (tarjetasPreparadas.size) {
+                for (const key of tarjetasPreparadas) exigirMedioPagoVigente({ key });
+                const catalogo = await client.query(
+                    'SELECT key, nombre FROM tarjeta WHERE key::text = ANY($1::text[])', [[...tarjetasPreparadas]]
+                );
+                for (const medio of catalogo.rows) exigirMedioPagoVigente(medio);
+            }
+            if (data.soloPreparacion === true || data.pagosConfirmadosIds !== undefined) {
                 await validarVersionCobros(client, certificadoId, data.pagosConfirmadosIds);
             }
             await client.query(`
@@ -773,6 +801,9 @@ exports.guardarPagos = async (certificadoId, data, userContext, confirmacion = f
         const pagosGuardados = await exports.listarPagosPorOrden(orden.id, client);
         const resumenComercial = await obtenerResumenComercial(client, certificado);
         await client.query('DELETE FROM fg_pago_preparacion WHERE certificado_id=$1', [certificadoId]);
+        if (confirmacion || esCredito || esCortesia) {
+            await reservarCorrelativo(client, certificadoId, { pagos, confirmacion, data, username: userContext.username });
+        }
         if (confirmacion) {
             await client.query(`
                 INSERT INTO fg_pago_confirmacion_solicitud(certificado_id,id,huella,usuario) VALUES ($1,$2,$3,$4)
@@ -858,6 +889,96 @@ const consultarPagosCertificado = async (queryable, certificado) => {
         fechaVencimientoCredito: orden.fecha_vencimiento_credito || null,
         resumenComercial: await obtenerResumenComercial(queryable, certificado)
     };
+};
+
+exports.revertirCobroBorrador = async (certificadoId, pagoId, data, userContext) => {
+    const motivo = typeof data?.motivo === 'string' ? data.motivo.trim() : '';
+    if (!/^[1-9]\d{0,18}$/.test(String(pagoId)) || !motivo || motivo.length > 500 || data?.confirmado !== true) {
+        throw errorCaja('CORRECCION_PAGO_DATOS_INVALIDOS', 400);
+    }
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const certificado = await obtenerCertificado(client, certificadoId, userContext, true);
+        if (certificado.estado !== 'BORRADOR') throw errorCaja('CERTIFICADO_NO_EDITABLE');
+        if (certificado.numero_certificado) throw errorCaja('CORRECCION_COMPROBANTE_PROTEGIDO');
+        const { rowCount: tienePermiso } = await client.query(`
+            SELECT 1 FROM fg_usuario u
+            JOIN fg_perfil_permiso pp ON pp.perfil_clave=u.perfil_id
+            JOIN fg_permiso p ON p.clave=pp.permiso_clave AND p.activo
+            WHERE u.username=$1 AND u.estado AND p.clave=$2
+        `, [userContext.username, PERMISO_DEVOLVER]);
+        if (!tienePermiso || String(userContext.planta_key) !== String(certificado.planta_key)) {
+            throw errorCaja('CORRECCION_PAGO_NO_AUTORIZADA', 403);
+        }
+        const { rows: [orden] } = await client.query(
+            'SELECT * FROM fg_orden_pago WHERE certificado_id=$1 FOR UPDATE', [certificadoId]
+        );
+        if (!orden || !['PENDIENTE', 'PAGADO'].includes(orden.estado) || orden.formapago_key !== 'contado') {
+            throw errorCaja('CORRECCION_ORDEN_NO_ELEGIBLE');
+        }
+        // Mismo bloqueo de certificado y orden que la emisión. Cualquier
+        // comprobante numerado o transición fiscal protege el cobro.
+        const { rows: documentos } = await client.query(`
+            SELECT estado, numero, nro_comprobante, aceptada_sunat
+            FROM fg_facturacion WHERE certificado_id=$1 OR operacion_id=$2 FOR UPDATE
+        `, [certificadoId, orden.operacion_id]);
+        if (documentos.some(f => f.estado !== 'BORRADOR' || Number(f.numero) > 0 || f.nro_comprobante?.trim() || f.aceptada_sunat)) {
+            throw errorCaja('CORRECCION_COMPROBANTE_PROTEGIDO');
+        }
+        const { rows: [pago] } = await client.query(`
+            SELECT p.id, p.estado, p.importe, p.tipocontado_key, p.sendedtooffisis,
+                   c.importe AS importe_confirmado, c.planta_key,
+                   EXISTS (SELECT 1 FROM fg_pago_devolucion_detalle d WHERE d.pago_id=p.id) AS devuelto
+            FROM fg_pago p JOIN fg_pago_confirmacion c ON c.pago_id=p.id
+            WHERE p.id=$1 AND p.orden_pago_id=$2 FOR UPDATE OF p
+        `, [pagoId, orden.id]);
+        if (!pago || pago.planta_key !== certificado.planta_key || pago.devuelto || pago.sendedtooffisis) {
+            throw errorCaja('CORRECCION_PAGO_NO_ELEGIBLE');
+        }
+        if (pago.estado !== 'REV') {
+            const importe = Number(pago.importe);
+            const antes = Number(orden.importe_pagado);
+            if (pago.estado !== 'CAN' || !Number.isFinite(importe) || importe <= 0
+                || redondear(pago.importe_confirmado) !== redondear(importe) || redondear(antes - importe) < 0) {
+                throw errorCaja('CORRECCION_PAGO_NO_ELEGIBLE');
+            }
+            const { rows: [total] } = await client.query(
+                "SELECT COALESCE(sum(importe),0) AS importe FROM fg_pago WHERE orden_pago_id=$1 AND estado='CAN'", [orden.id]
+            );
+            if (redondear(total.importe) !== redondear(antes)) throw errorCaja('CORRECCION_PAGO_NO_ELEGIBLE');
+            const pagado = redondear(antes - importe);
+            const saldo = redondear(Number(orden.saldo_pendiente) + importe);
+            await client.query("UPDATE fg_pago SET estado='REV' WHERE id=$1", [pagoId]);
+            await client.query(`
+                UPDATE fg_orden_pago SET importe_pagado=$2, saldo_pendiente=$3, estado='PENDIENTE',
+                    fechmodi=CURRENT_TIMESTAMP, usuariomodi_username=$4 WHERE id=$1
+            `, [orden.id, pagado, saldo, userContext.username]);
+            if (orden.operacion_id) {
+                const actualizada = await client.query(`
+                    UPDATE fg_operacion_comercial SET estado='PENDIENTE_PAGO', usuario_modificacion=$2,
+                        fecha_modificacion=CURRENT_TIMESTAMP WHERE id=$1 AND estado IN ('PAGADO','PENDIENTE_PAGO')
+                `, [orden.operacion_id, userContext.username]);
+                if (actualizada.rowCount !== 1) throw errorCaja('CORRECCION_ORDEN_NO_ELEGIBLE');
+            }
+            await client.query(`
+                INSERT INTO fg_auditoria_acceso (username,evento,exitoso,mensaje,planta_key,categoria,
+                    entidad,entidad_id,certificado_id,modulo,resultado,datos)
+                VALUES ($1,'PAGO_BORRADOR_REVERTIDO',TRUE,'Corrección de registro de cobro en borrador',$2,
+                    'PAGO','fg_pago',$3,$4,'CERTIFICADOS','EXITO',$5::jsonb)
+            `, [userContext.username, certificado.planta_key, pagoId, certificadoId,
+                JSON.stringify({ motivo, ordenId: orden.id, importe, medio: pago.tipocontado_key, pagado, saldo })]);
+        }
+        await kardexService.liberarSiCorresponde(client, certificadoId, 'COBRO_REVERTIDO', userContext.username);
+        const resultado = await consultarPagosCertificado(client, certificado);
+        await client.query('COMMIT');
+        return resultado;
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
 };
 
 exports.obtenerPagos = async (certificadoId, userContext) => consultarPagosCertificado(

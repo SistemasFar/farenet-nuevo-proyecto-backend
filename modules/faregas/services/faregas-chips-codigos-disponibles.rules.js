@@ -1,6 +1,7 @@
 const MAX_CODIGOS_POR_PROPUESTA = 500;
 const MAX_INTENTOS_BUSQUEDA = 50000;
 const MAX_LONGITUD_CODIGO = 120;
+const MAX_DIGITOS = 40;
 
 const crearError = (codigo, detalles) => {
     const error = new Error(codigo);
@@ -21,13 +22,16 @@ const normalizarSolicitudCodigosDisponibles = ({ prefijo, cantidad, digitos, min
     const digitosMinimos = minimo === undefined || minimo === null || String(minimo).trim() === ''
         ? 1n
         : (() => {
-            try { return BigInt(String(minimo).trim()); } catch { return -1n; }
+            // Siempre como texto: un Number ya habría perdido las cifras finales de un número largo.
+            const texto = String(minimo).trim();
+            return new RegExp(`^\\d{1,${MAX_DIGITOS}}$`).test(texto) && (typeof minimo !== 'number' || Number.isSafeInteger(minimo))
+                ? BigInt(texto) : -1n;
         })();
 
     if (!Number.isInteger(cantidadNumerica) || cantidadNumerica < 1 || cantidadNumerica > MAX_CODIGOS_POR_PROPUESTA
-        || !Number.isInteger(digitosNumericos) || digitosNumericos < 1 || digitosNumericos > 15
+        || !Number.isInteger(digitosNumericos) || digitosNumericos < 1 || digitosNumericos > MAX_DIGITOS
         || digitosMinimos < 0n) {
-        throw crearError('CODIGOS_DISPONIBLES_SOLICITUD_INVALIDA', `Cantidad entre 1 y ${MAX_CODIGOS_POR_PROPUESTA}, dígitos entre 1 y 15 y número mínimo entero no negativo.`);
+        throw crearError('CODIGOS_DISPONIBLES_SOLICITUD_INVALIDA', `Cantidad entre 1 y ${MAX_CODIGOS_POR_PROPUESTA}, dígitos entre 1 y ${MAX_DIGITOS} y número mínimo entero no negativo de hasta ${MAX_DIGITOS} dígitos.`);
     }
 
     return {
@@ -82,6 +86,7 @@ const generarCodigosDisponibles = ({ prefijo, cantidad, digitos, minimo = 1, ocu
 module.exports = {
     MAX_CODIGOS_POR_PROPUESTA,
     MAX_INTENTOS_BUSQUEDA,
+    MAX_DIGITOS,
     normalizarSolicitudCodigosDisponibles,
     formatearCodigoDisponible,
     generarCodigosDisponibles

@@ -3,8 +3,11 @@ const path = require('path');
 const crypto = require('crypto');
 const certificadoPdfService = require('./faregas-certificado-pdf.service');
 
-const DIRECTORIO_VERSIONES = process.env.FAREGAS_RECTIFICACION_PDF_PATH
-    || path.join(__dirname, '../../../uploads/faregas/certificados-versiones');
+const RAIZ_BACKEND = path.resolve(__dirname, '../../..');
+const rutaConfigurada = process.env.FAREGAS_RECTIFICACION_PDF_PATH?.trim();
+const DIRECTORIO_VERSIONES = path.resolve(
+    RAIZ_BACKEND, rutaConfigurada || 'uploads/faregas/certificados-versiones'
+);
 
 const limpiarSegmento = (valor) => String(valor || '')
     .normalize('NFD')
@@ -13,7 +16,7 @@ const limpiarSegmento = (valor) => String(valor || '')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
 
-const rutaRelativa = (rutaAbsoluta) => path.relative(path.join(__dirname, '../../..'), rutaAbsoluta)
+const rutaRelativa = (rutaAbsoluta) => path.relative(RAIZ_BACKEND, rutaAbsoluta)
     .split(path.sep)
     .join('/');
 
@@ -23,7 +26,7 @@ const resolverRutaAlmacenada = (enlace) => {
     if (!valor) return null;
     const absoluta = path.isAbsolute(valor)
         ? valor
-        : path.join(__dirname, '../../..', valor);
+        : path.resolve(RAIZ_BACKEND, valor);
     return path.resolve(absoluta);
 };
 
@@ -39,20 +42,38 @@ const generarPdfVersionPersistente = async ({
     tipo = 'RECTIFICACION'
 }) => {
     let temporal = null;
+    let copia = null;
+    let operacion = 'preparar_destino';
     try {
-        temporal = await certificadoPdfService.generarPdfTemporal({
-            html,
-            certificadoId,
-            numeroCertificado
-        });
         const carpeta = path.join(DIRECTORIO_VERSIONES, String(Number(certificadoId) || 'sin-id'));
         fs.mkdirSync(carpeta, { recursive: true });
         const referencia = limpiarSegmento(numeroCertificado || certificadoId) || 'CERTIFICADO';
         const version = limpiarSegmento(numeroVersion || 'v');
         const tipoArchivo = limpiarSegmento(tipo) || 'RECTIFICACION';
-        const nombre = `${referencia}-${version}-${tipoArchivo}-${crypto.randomUUID()}.pdf`;
-        const destino = path.join(carpeta, nombre);
-        fs.copyFileSync(temporal.pdfPath, destino);
+        const destino = path.join(carpeta, `${version}-${tipoArchivo}-${crypto.randomUUID()}.pdf`);
+
+        operacion = 'renderizar';
+        temporal = await certificadoPdfService.generarPdfTemporal({
+            html,
+            certificadoId,
+            numeroCertificado
+        });
+        operacion = 'validar_resultado';
+        const cabecera = Buffer.alloc(5);
+        const archivoTemporal = fs.openSync(temporal.pdfPath, 'r');
+        try {
+            fs.readSync(archivoTemporal, cabecera);
+        } finally {
+            fs.closeSync(archivoTemporal);
+        }
+        if (cabecera.toString('ascii') !== '%PDF-') {
+            throw Object.assign(new Error('El motor no devolvió un archivo PDF válido.'), { code: 'PDF_INVALIDO' });
+        }
+        operacion = 'persistir';
+        copia = path.join(carpeta, `.${crypto.randomUUID()}.tmp`);
+        fs.copyFileSync(temporal.pdfPath, copia, fs.constants.COPYFILE_EXCL);
+        fs.renameSync(copia, destino);
+        copia = null;
         return {
             pdfPath: destino,
             enlace: rutaRelativa(destino),
@@ -65,7 +86,20 @@ const generarPdfVersionPersistente = async ({
                 }
             }
         };
+    } catch (error) {
+        error.operacionPdf = operacion;
+        error.tipoPdf = tipo;
+        throw error;
     } finally {
+        if (copia) {
+            try {
+                fs.unlinkSync(copia);
+            } catch (error) {
+                if (error.code !== 'ENOENT') {
+                    console.error('[FAREGAS_RECTIFICACION_PDF_CLEANUP]', error.code);
+                }
+            }
+        }
         temporal?.limpiar?.();
     }
 };

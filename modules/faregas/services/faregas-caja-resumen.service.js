@@ -76,7 +76,7 @@ exigible_por_orden AS (
 saldos AS (
     SELECT greatest(0,
         coalesce((SELECT sum(c.importe) FROM fg_pago_confirmacion c JOIN fg_pago p ON p.id=c.pago_id
-            WHERE p.orden_pago_id=o.id AND c.fecha_efectiva < $3::timestamptz),0)
+            WHERE p.orden_pago_id=o.id AND p.estado IS DISTINCT FROM 'REV' AND c.fecha_efectiva < $3::timestamptz),0)
         - coalesce((SELECT sum(d.importe) FROM fg_pago_devolucion d
             WHERE d.orden_pago_id=o.id AND d.fecha_efectiva < $3::timestamptz),0)
         - o.exigible
@@ -89,8 +89,9 @@ historicos AS (
       AND h.fecha_registro >= $2::timestamptz AND h.fecha_registro < $3::timestamptz
 )
 SELECT
-    coalesce((SELECT sum(importe) FROM fg_pago_confirmacion
-        WHERE planta_key=ANY($1::varchar[]) AND fecha_efectiva >= $2 AND fecha_efectiva < $3),0) AS brutos,
+    coalesce((SELECT sum(c.importe) FROM fg_pago_confirmacion c JOIN fg_pago p ON p.id=c.pago_id
+        WHERE c.planta_key=ANY($1::varchar[]) AND c.fecha_efectiva >= $2 AND c.fecha_efectiva < $3
+          AND p.estado IS DISTINCT FROM 'REV'),0) AS brutos,
     coalesce((SELECT sum(importe) FROM fg_pago_devolucion
         WHERE planta_key=ANY($1::varchar[]) AND fecha_efectiva >= $2 AND fecha_efectiva < $3),0) AS devoluciones,
     coalesce((SELECT sum(importe) FROM variaciones WHERE fecha >= $2 AND fecha < $3),0) AS ventas_netas,

@@ -2,6 +2,7 @@ const contingencia = require('../services/faregas-contingencia.service');
 const certificados = require('../services/faregas-certificados.service');
 const auditoria = require('../services/faregas-auditoria.service');
 const worker = require('../services/faregas-contingencia-worker.service');
+const { responderErrorCorrelativo } = require('./faregas-certificados-correlativos.controller');
 
 const leerId = (value) => {
     const id = Number(value);
@@ -33,6 +34,7 @@ const motivos = {
 };
 
 const responder = (res, error) => {
+    if (error.esCorrelativo) return responderErrorCorrelativo(res, error);
     if (!error.statusCode) console.error('[FAREGAS_CONTINGENCIA]', error.code || 'ERROR_INTERNO');
     const status = error.statusCode || 500;
     const codigo = error.code || error.message;

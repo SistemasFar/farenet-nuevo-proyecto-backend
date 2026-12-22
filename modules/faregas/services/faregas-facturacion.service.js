@@ -4,7 +4,7 @@ const nubefactService = require('../integrations/nubefact-faregas.client');
 const nubefactConfigService = require('./faregas-nubefact-config.service');
 const resumenTributarioService = require('./faregas-resumen-tributario.service');
 const correlativosNubefactService = require('./faregas-correlativos-nubefact.service');
-const sedeRangos = require('./faregas-correlativos-sede.service');
+const kardexService = require('./faregas-correlativos-kardex.service');
 const {
     validarCorrelativoDisponible,
     _private: { esNoEncontrado: esDocumentoNoEncontradoNubefact }
@@ -374,7 +374,7 @@ exports.guardarFacturacion = async (certificadoId, data, userContext) => {
         const demoActivo = modoDemoCompartido() && integrationsConfig.nubefact.enabled;
         const sedeDemo = demoActivo ? obtenerSedeDemo(certificado.planta_key) : null;
         if (demoActivo) {
-            await sedeRangos.verificarRangoDemoCompartido(client, certificado);
+            await kardexService.verificarRangoDemo(client, certificado);
             verificarDocumentoCompartido({ tipo_comprobante: normalizada.tipoComprobante, estado: 'BORRADOR' }, sedeDemo);
         }
         const orden = await obtenerOrdenFacturable(client, certificadoId, normalizada.condicionPago);
@@ -562,7 +562,8 @@ const reservarEmision = async (certificadoId, userContext, dependencies = {}, op
         const certService = require('./faregas-certificados.service');
         certService.exigirBorradorVigente(certificado);
         if (certificado.estado !== 'BORRADOR') throw errorNegocio('CERTIFICADO_NO_EDITABLE', 409);
-        const rangoDemoId = await sedeRangos.verificarRangoDemoCompartido(client, certificado);
+        const cupo = await kardexService.exigirCupo(client, certificado);
+        const rangoDemoId = await kardexService.verificarRangoDemo(client, certificado, cupo);
         const factResult = await client.query(
             'SELECT *, fecha_documento::text AS fecha_documento_iso FROM fg_facturacion WHERE certificado_id = $1 FOR UPDATE',
             [certificadoId]
@@ -1046,7 +1047,8 @@ async function persistirRespuestaNubeFact(reserva, resultadoEmision, recuperacio
 }
 
 exports.emitirFacturacion = async (certificadoId, userContext, dependencies = {}, opciones = {}) => {
-    const reserva = await reservarEmision(certificadoId, userContext, dependencies, opciones);
+    const reserva = await kardexService.conCupoAsegurado(certificadoId, userContext,
+        () => reservarEmision(certificadoId, userContext, dependencies, opciones));
     if (reserva.yaAceptada) {
         const client = await db.connect();
         try {
@@ -1445,6 +1447,13 @@ const reservarEmisionOperacion = async (operacionId, userContext, opciones = {},
                 estado = 'PENDIENTE', serie = $1, numero = $2, nro_comprobante = $3,
                 fecha_documento = CASE WHEN COALESCE(intentos, 0) = 0 OR fecha_documento IS NULL
                     THEN (clock_timestamp() AT TIME ZONE 'America/Lima')::date ELSE fecha_documento END,
+                -- Sede emisora congelada en el primer intento, igual que en los certificados.
+                sede_nombre_snapshot = COALESCE(sede_nombre_snapshot, (SELECT p.nombre FROM fg_planta p WHERE p.key = $5)),
+                sede_direccion_snapshot = COALESCE(sede_direccion_snapshot, (SELECT p.direccion FROM fg_planta p WHERE p.key = $5)),
+                sede_telefono_snapshot = CASE WHEN COALESCE(intentos, 0) > 0 AND sede_telefono_snapshot IS NOT NULL
+                    THEN sede_telefono_snapshot ELSE (SELECT p.telefono FROM fg_planta p WHERE p.key = $5) END,
+                sede_correo_snapshot = CASE WHEN COALESCE(intentos, 0) > 0 AND sede_correo_snapshot IS NOT NULL
+                    THEN sede_correo_snapshot ELSE (SELECT p.correo FROM fg_planta p WHERE p.key = $5) END,
                 intentos = $4, fecha_ultimo_intento = CURRENT_TIMESTAMP,
                 planta_key = $5, empresa_key = $6, ruc_emisor = $7,
                 razon_social_emisor = $8, direccion_emisor = $9,

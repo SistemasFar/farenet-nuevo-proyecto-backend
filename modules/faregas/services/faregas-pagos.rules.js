@@ -29,6 +29,19 @@ const normalizarPagos = (pagos = []) => {
     return normalizados;
 };
 
+const esMedioPagoRetirado = ({ key, nombre } = {}) => {
+    const codigo = String(key ?? '').trim().toUpperCase();
+    const etiqueta = String(nombre ?? '').trim().toUpperCase().replace(/[\s_-]+/g, ' ');
+    return ['5', '6', 'CUPONIDAD', 'PAGO_WEB', 'PAGO WEB'].includes(codigo)
+        || etiqueta.includes('CUPONIDAD') || /\bPAGO WEB\b/.test(etiqueta);
+};
+
+const exigirMedioPagoVigente = (medio) => {
+    if (esMedioPagoRetirado(medio)) {
+        throw Object.assign(new Error('MEDIO_PAGO_RETIRADO'), { code: 'MEDIO_PAGO_RETIRADO', statusCode: 400 });
+    }
+};
+
 const validarCreditoSinPagos = (periodoCredito, pagosSolicitados, pagosPersistidos = 0) => {
     if (periodoCredito?.condicionPago !== 'CREDITO') return;
     if (pagosSolicitados.length > 0) throw new Error('CREDITO_NO_ADMITE_PAGOS');
@@ -70,6 +83,8 @@ module.exports = {
     redondear,
     obtenerTarifaConfigurada,
     normalizarPagos,
+    esMedioPagoRetirado,
+    exigirMedioPagoVigente,
     validarCreditoSinPagos,
     construirSnapshotProducto,
     esCodigoClasificacionSunatValidoOpcional,

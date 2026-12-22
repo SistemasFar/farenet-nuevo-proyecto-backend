@@ -716,7 +716,7 @@ async function consultarKpisDuplicadosPeriodo(plantas, inicio, fin, tipoDuplicad
             SELECT COALESCE(SUM(p.importe_confirmado), 0) AS total
             FROM duplicados_base db
             JOIN fg_orden_pago op ON op.operacion_id = db.operacion_id
-            JOIN fg_pago_caja p ON p.orden_pago_id = op.id
+            JOIN (SELECT * FROM fg_pago_caja WHERE estado IS DISTINCT FROM 'REV') p ON p.orden_pago_id = op.id
             WHERE p.planta_caja_key = ANY($1::varchar[])
               AND p.fecha_efectiva >= $2::timestamptz
               AND p.fecha_efectiva < $3::timestamptz
@@ -876,7 +876,7 @@ async function consultarKpisPeriodo(plantas, inicio, fin, tipoCertificado) {
         pagos_reales AS (
             SELECT 
                 COALESCE(SUM(p.importe_confirmado), 0) AS total_cobrado
-            FROM fg_pago_caja p
+            FROM (SELECT * FROM fg_pago_caja WHERE estado IS DISTINCT FROM 'REV') p
             JOIN fg_orden_pago op ON op.id = p.orden_pago_id
             WHERE (
                 EXISTS (SELECT 1 FROM fg_operacion_comercial oc WHERE oc.id = op.operacion_id AND oc.planta_key = ANY($1::varchar[]))
@@ -1169,7 +1169,7 @@ async function consultarDistribucionPagos(plantas, inicio, fin) {
             p.tipocontado_key AS medio,
             COALESCE(SUM(p.importe_confirmado), 0) AS total,
             COUNT(p.id) AS cantidad
-        FROM fg_pago_caja p
+        FROM (SELECT * FROM fg_pago_caja WHERE estado IS DISTINCT FROM 'REV') p
         JOIN fg_orden_pago op ON op.id = p.orden_pago_id
         WHERE p.planta_caja_key = ANY($1::varchar[])
         AND p.fecha_efectiva >= $2::timestamptz AND p.fecha_efectiva < $3::timestamptz
@@ -1320,7 +1320,7 @@ async function obtenerDetalleSedes({ plantasAutorizadas, desde, hasta, tipoCerti
                         ), 0) / oc.importe_total
                     ELSE 1
                 END) AS total_cobrado
-            FROM fg_pago_caja pg
+            FROM (SELECT * FROM fg_pago_caja WHERE estado IS DISTINCT FROM 'REV') pg
             JOIN fg_orden_pago op ON op.id = pg.orden_pago_id
             LEFT JOIN fg_certificado c ON c.id = op.certificado_id
             LEFT JOIN fg_operacion_comercial oc ON oc.id = op.operacion_id
@@ -1418,7 +1418,7 @@ async function obtenerDetalleSedes({ plantasAutorizadas, desde, hasta, tipoCerti
             SELECT d.planta_key, COALESCE(SUM(pg.importe_confirmado), 0) AS total
             FROM fg_certificado_duplicado d
             JOIN fg_orden_pago op ON op.operacion_id = d.operacion_id
-            JOIN fg_pago_caja pg ON pg.orden_pago_id = op.id
+            JOIN (SELECT * FROM fg_pago_caja WHERE estado IS DISTINCT FROM 'REV') pg ON pg.orden_pago_id = op.id
             WHERE pg.planta_caja_key = ANY($1::varchar[])
               AND pg.fecha_efectiva >= $2::timestamptz
               AND pg.fecha_efectiva < $3::timestamptz
@@ -1566,8 +1566,8 @@ async function obtenerDetalleCertificados({ plantasAutorizadas, plantasFiltro, d
 }
 
 /**
- * Detalle paginado de duplicados emitidos. El ordinal se calcula por
- * certificado original sin alterar su número, fecha ni contenido técnico.
+ * Detalle paginado de duplicados emitidos, con el número que reemplazan y el
+ * que recibieron. El ordinal se calcula por certificado original.
  */
 async function obtenerDetalleDuplicados({
     plantasAutorizadas,
@@ -1613,7 +1613,8 @@ async function obtenerDetalleDuplicados({
                    d.placa,
                    d.tipo_certificado_clave,
                    d.modalidad,
-                   d.numero_certificado_snapshot,
+                   COALESCE(r.numero_anterior, d.numero_certificado_snapshot) AS numero_certificado_snapshot,
+                   r.numero_nuevo AS numero_certificado_nuevo,
                    d.tipo_nombre_snapshot,
                    d.fecha_emision_snapshot,
                    d.fecha_disponible,
@@ -1630,6 +1631,7 @@ async function obtenerDetalleDuplicados({
             JOIN fg_operacion_comercial oc ON oc.id = d.operacion_id
             JOIN fg_facturacion f ON f.operacion_id = d.operacion_id
             LEFT JOIN fg_planta p ON p.key = d.planta_key
+            LEFT JOIN fg_certificado_reemplazo r ON r.duplicado_id = d.id
             WHERE d.planta_key = ANY($1::varchar[])
               AND ${SQL_COMPROBANTE_EMITIDO_EXITOSAMENTE}
               AND d.fecha_disponible >= $2::timestamptz
@@ -1666,6 +1668,7 @@ async function obtenerDetalleDuplicados({
             tipoNombre: row.tipo_nombre_snapshot,
             modalidad: row.modalidad,
             numeroCertificadoOriginal: row.numero_certificado_snapshot,
+            numeroCertificadoNuevo: row.numero_certificado_nuevo || null,
             fechaCertificadoOriginal: row.fecha_emision_snapshot,
             fechaEmisionDuplicado: row.fecha_disponible,
             numeroDuplicado: Number(row.numero_duplicado),
@@ -1889,7 +1892,7 @@ async function obtenerDetallePagos({ plantasAutorizadas, plantasFiltro, desde, h
 
     const countQuery = `
         SELECT COUNT(p.id) AS total
-        FROM fg_pago_caja p
+        FROM (SELECT * FROM fg_pago_caja WHERE estado IS DISTINCT FROM 'REV') p
         JOIN fg_orden_pago op ON op.id = p.orden_pago_id
         LEFT JOIN fg_certificado c ON c.id = op.certificado_id
         LEFT JOIN fg_operacion_comercial oc ON oc.id = op.operacion_id
@@ -1914,7 +1917,7 @@ async function obtenerDetallePagos({ plantasAutorizadas, plantasFiltro, desde, h
             p.confirmado_por AS registrado_por,
             p.planta_caja_key AS planta_key,
             pl.nombre AS planta_nombre
-        FROM fg_pago_caja p
+        FROM (SELECT * FROM fg_pago_caja WHERE estado IS DISTINCT FROM 'REV') p
         JOIN fg_orden_pago op ON op.id = p.orden_pago_id
         LEFT JOIN fg_certificado c ON c.id = op.certificado_id
         LEFT JOIN fg_operacion_comercial oc ON oc.id = op.operacion_id

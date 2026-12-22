@@ -14,6 +14,7 @@ const PERMISOS_ORDINARIOS_POR_SUBMODULO = Object.freeze({
         'CONFIGURACION_CATEGORIAS', 'CONFIGURACION_PRODUCTOS', 'CONFIGURACION_SERVICIOS'
     ]),
     MENU_CONFIGURACION_TARIFAS: Object.freeze(['CONFIGURACION_TARIFAS']),
+    // Clave antigua: ya no abre ninguna ruta. Se conserva aquí para retirarla al quitar el submódulo.
     MENU_CONFIGURACION_CORRELATIVOS: Object.freeze(['CONFIGURACION_SERIES']),
     MENU_CONFIGURACION_EMPRESAS: Object.freeze(['CONFIGURACION_EMPRESAS']),
     MENU_DESCUENTOS: Object.freeze(['DESCUENTOS_ADMINISTRAR']),

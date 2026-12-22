@@ -210,6 +210,17 @@ const previsualizarProximo = async (queryable, plantaKey) => {
 };
 
 /**
+ * Números que alguna vez identificaron un certificado, incluidos los reemplazados. Antes de la migración 017 solo
+ * existen los vigentes.
+ */
+const origenNumeros = async (queryable) => {
+    const { rows } = await queryable.query("SELECT to_regclass('public.fg_certificado_numero') IS NOT NULL AS con_reemplazos");
+    return rows?.[0]?.con_reemplazos === true
+        ? '(SELECT n.planta_key, c.tipo_certificado_clave, n.numero AS numero_certificado FROM fg_certificado_numero n JOIN fg_certificado c ON c.id = n.certificado_id) nums'
+        : 'fg_certificado';
+};
+
+/**
  * Números de certificado YA emitidos, por sede. Un rango no puede cubrir
  * números que ya se entregaron: eso sería reutilizar un número.
  */
@@ -217,7 +228,7 @@ const obtenerEmitidosPorSede = async (queryable) => {
     const { rows } = await queryable.query(`
         SELECT planta_key,
                split_part(numero_certificado, '-', 3) AS numero
-        FROM fg_certificado
+        FROM ${await origenNumeros(queryable)}
         WHERE numero_certificado IS NOT NULL
           AND numero_certificado ~ '^[A-Z]+-[0-9]+-[0-9]+$'
           AND split_part(numero_certificado, '-', 3) ~ '^[0-9]+$'
@@ -431,13 +442,14 @@ exports.editarRango = async (id, datos) => {
     const client = await db.connect();
     try {
         await client.query('BEGIN');
+        const previo = await obtenerRangoPorId(client, id);
+        if (!previo) throw errorNegocio('RANGO_NO_ENCONTRADO', 404, { mensaje: 'El rango indicado no existe.' });
+        // Se relee con la sede bloqueada: una emisión simultánea pudo avanzar el consumo.
+        await bloquearSede(client, previo.planta_key);
         const rango = await obtenerRangoPorId(client, id);
-        if (!rango) throw errorNegocio('RANGO_NO_ENCONTRADO', 404, { mensaje: 'El rango indicado no existe.' });
         if (rango.estado === 'CERRADO') {
             throw errorNegocio('RANGO_CERRADO_NO_EDITABLE', 409, { mensaje: MENSAJES.RANGO_CERRADO_NO_EDITABLE });
         }
-
-        await bloquearSede(client, rango.planta_key);
 
         const actual = numero(rango.numero_actual);
         const inicioViejo = numero(rango.rango_inicio);
@@ -475,6 +487,7 @@ exports.editarRango = async (id, datos) => {
             UPDATE fg_correlativo_certificado_sede
             SET rango_inicio = $2,
                 rango_fin = $3,
+                numero_actual = CASE WHEN numero_actual >= rango_inicio THEN numero_actual ELSE $2::bigint - 1 END,
                 fecha_asignacion = $4::timestamp,
                 observacion = $5,
                 fecha_modificacion = CURRENT_TIMESTAMP
@@ -715,6 +728,7 @@ exports.listarRangos = listarRangos;
 exports.obtenerResumenPorSede = obtenerResumenPorSede;
 exports.previsualizarProximo = previsualizarProximo;
 exports.obtenerEmitidosPorSede = obtenerEmitidosPorSede;
+exports.origenNumeros = origenNumeros;
 exports.validarRango = validarRango;
 exports.encontrarPrimerBloqueLibre = encontrarPrimerBloqueLibre;
 exports.sugerirRango = sugerirRango;

@@ -14,6 +14,25 @@ const textoOpcional = (value) => {
     return texto || null;
 };
 
+/** Un teléfono, o varios separados por "/": dígitos, espacios, guiones, paréntesis y prefijo "+". */
+const telefonoValido = (value) => value.length <= 100 && value.split('/').every((parte) => {
+    const numero = parte.trim();
+    const digitos = numero.replace(/\D/g, '').length;
+    return /^\+?[\d\s()-]+$/.test(numero) && digitos >= 6 && digitos <= 15;
+});
+const correoValido = (value) => value.length <= 150
+    && /^[A-Z0-9_%+-]+(?:\.[A-Z0-9_%+-]+)*@(?:[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?\.)+[A-Z]{2,}$/i.test(value);
+
+const validarContactoSede = ({ telefono, correo }) => {
+    if (telefono && !telefonoValido(telefono)) {
+        return { campo: 'telefono', message: 'Teléfono no válido. Use de 6 a 15 dígitos, por ejemplo 932601537.' };
+    }
+    if (correo && !correoValido(correo)) {
+        return { campo: 'correo', message: 'Correo no válido. Use un formato como cert_surco@faregas.pe.' };
+    }
+    return null;
+};
+
 exports.getEmpresas = async (_req, res) => {
     try {
         res.json({ success: true, empresas: await configService.getEmpresas() });
@@ -121,6 +140,28 @@ exports.asignarEmpresaSede = async (req, res) => {
     }
 };
 
+/** Teléfono y correo corporativo de una sede, desde Configuración > Empresas. */
+exports.actualizarContactoSede = async (req, res) => {
+    try {
+        const { telefono, correo } = req.body || {};
+        if ([telefono, correo].some((valor) => valor !== null && typeof valor !== 'string')) {
+            return res.status(400).json({ success: false, message: 'Envíe el teléfono y el correo de la sede.' });
+        }
+        const contacto = { telefono: textoOpcional(telefono), correo: textoOpcional(correo) };
+        const invalido = validarContactoSede(contacto);
+        if (invalido) return res.status(400).json({ success: false, ...invalido });
+        const sede = await configService.actualizarContactoSede(req.params.key, contacto, req.user, req.ip);
+        res.json({ success: true, message: `Contacto de ${sede.nombre} guardado.`, sede });
+    } catch (error) {
+        const mapa = {
+            SEDE_NO_ENCONTRADA: [404, 'Sede no encontrada.'],
+            SEDE_NO_AUTORIZADA: [403, 'Su usuario no tiene asignada esta sede.']
+        };
+        const [status, message] = mapa[error.message] || [500, 'No se pudo guardar el contacto de la sede.'];
+        res.status(status).json({ success: false, message });
+    }
+};
+
 exports.getSedes = async (req, res) => {
     try {
         const resultado = await configService.getSedes({
@@ -152,9 +193,12 @@ exports.getSedes = async (req, res) => {
 exports.crearSede = async (req, res) => {
     try {
         const { key, nombre, direccion, telefono } = req.body;
+        const correo = textoOpcional(req.body.correo);
         if (!key || !nombre) return res.status(400).json({ success: false, message: 'Código y nombre son obligatorios.' });
+        const invalido = validarContactoSede({ correo });
+        if (invalido) return res.status(400).json({ success: false, ...invalido });
         
-        await configService.crearSede({ key, nombre, direccion, telefono }, req.user.username, req.ip);
+        await configService.crearSede({ key, nombre, direccion, telefono, correo }, req.user.username, req.ip);
         res.json({ success: true, message: 'Sede creada exitosamente (Inactiva por defecto).' });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message || 'Error al crear sede.' });
@@ -165,9 +209,13 @@ exports.editarSede = async (req, res) => {
     try {
         const { key } = req.params;
         const { nombre, direccion, telefono } = req.body;
+        // Sin `correo` en la petición se conserva el registrado; vacío lo quita.
+        const correo = req.body.correo === undefined ? undefined : textoOpcional(req.body.correo);
         if (!nombre) return res.status(400).json({ success: false, message: 'El nombre es obligatorio.' });
+        const invalido = validarContactoSede({ correo });
+        if (invalido) return res.status(400).json({ success: false, ...invalido });
         
-        await configService.editarSede(key, { nombre, direccion, telefono }, req.user.username, req.ip);
+        await configService.editarSede(key, { nombre, direccion, telefono, correo }, req.user.username, req.ip);
         res.json({ success: true, message: 'Sede actualizada exitosamente.' });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message || 'Error al editar sede.' });

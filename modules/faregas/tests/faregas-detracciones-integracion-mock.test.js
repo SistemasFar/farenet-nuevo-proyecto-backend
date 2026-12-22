@@ -437,6 +437,7 @@ describe('Integración simulada SPOT FAREGAS (sin PostgreSQL ni NubeFact)', () =
                     })) };
                 }
                 if (statement.includes('FROM FG_PRODUCTO_INVENTARIABLE PI')) return { rowCount: 1, rows: [configProducto] };
+                if (statement.startsWith('SELECT CHIP_ID FROM FG_CERTIFICADO_CHIP')) return { rowCount: 0, rows: [] };
                 if (statement.startsWith('SELECT ID, TIPO_DOCUMENTO')) return { rowCount: 1, rows: [{
                     id: 55, tipo_documento: 'RUC', nro_documento: '20100070970',
                     nombre_razon_social: 'CLIENTE PRUEBA', direccion: 'SURCO', telefono: '987654321', correo: null
@@ -503,6 +504,7 @@ describe('Integración simulada SPOT FAREGAS (sin PostgreSQL ni NubeFact)', () =
                     })) };
                 }
                 if (statement.includes('FROM FG_PRODUCTO_INVENTARIABLE PI')) return { rowCount: 1, rows: [configPendiente] };
+                if (statement.startsWith('SELECT CHIP_ID FROM FG_CERTIFICADO_CHIP')) return { rowCount: 0, rows: [] };
                 throw new Error(`No debía llegar a una consulta de persistencia: ${statement}`);
             },
             release: () => llamadas.push('RELEASE')

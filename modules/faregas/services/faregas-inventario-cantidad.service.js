@@ -1,5 +1,6 @@
 const db = require('../../../config/database');
 const authService = require('./faregas-auth.service');
+const { esHojaInventarioRetirada } = require('./faregas-chips.rules');
 const { redondear } = require('./faregas-pagos.rules');
 const { validarProductoFiscalChip } = require('./faregas-chips-fiscal.rules');
 
@@ -52,7 +53,7 @@ const consultarStock = async (queryable, productoInventariableId, plantaKey) => 
     };
 };
 
-const obtenerConfiguracion = async (queryable, productoInventariableId, plantaKey, { bloquear = false } = {}) => {
+const obtenerConfiguracion = async (queryable, productoInventariableId, plantaKey, { bloquear = false, historico = false } = {}) => {
     validarSedeProductoCantidad(plantaKey);
     const result = await queryable.query(`
         SELECT pi.id, pi.codigo, pi.nombre, pi.tipo, pi.control_stock, pi.activo,
@@ -79,6 +80,7 @@ const obtenerConfiguracion = async (queryable, productoInventariableId, plantaKe
     if (!result.rowCount) throw new Error('PRODUCTO_CANTIDAD_NO_CONFIGURADO_SEDE');
 
     const config = result.rows[0];
+    if (!historico && esHojaInventarioRetirada(config)) throw new Error('PRODUCTO_INVENTARIO_RETIRADO');
     if (config.control_stock !== true || config.stock_permitido !== true) {
         throw new Error('STOCK_PRODUCTO_NO_PERMITIDO');
     }
@@ -144,6 +146,67 @@ const registrarSalidaVenta = async (client, { detalle, detalleId, plantaKey, ope
     ]);
 };
 
+// Un chip pertenece a una sola venta vigente. Sólo se traslada el vínculo si la
+// venta anterior fue anulada y el chip ya regresó al stock por esa anulación.
+const vincularChipVenta = async (client, { detalleId, chipId }) => {
+    const result = await client.query(`
+        INSERT INTO fg_operacion_detalle_chip AS v (operacion_detalle_id, chip_id) VALUES ($1, $2)
+        ON CONFLICT (chip_id) DO UPDATE SET operacion_detalle_id = EXCLUDED.operacion_detalle_id
+        WHERE EXISTS (
+            SELECT 1 FROM fg_chip_movimiento m
+            WHERE m.chip_id = v.chip_id AND m.tipo_movimiento = 'AJUSTE'
+              AND m.detalles->>'origen' = 'ANULACION_VENTA'
+              AND m.detalles->>'operacion_detalle_id' = v.operacion_detalle_id::text
+        )
+    `, [detalleId, chipId]);
+    if (result.rowCount !== 1) throw new Error('CHIP_NO_DISPONIBLE');
+};
+
+// Devuelve al stock lo vendido en una operación cuya baja fiscal fue aceptada.
+// Corre dentro de la transacción que registra la aceptación; repetirla no duplica.
+const regularizarVentaAnulada = async (client, { operacionId, anulacionId, username }) => {
+    const referencia = `Anulación de la operación comercial #${operacionId}`;
+    await client.query(`
+        WITH devueltos AS (
+            UPDATE fg_chip c
+            SET estado = 'DISPONIBLE', actualizado_por = $2::varchar, actualizado_en = CURRENT_TIMESTAMP
+            FROM fg_operacion_detalle_chip dc
+            JOIN fg_operacion_detalle d ON d.id = dc.operacion_detalle_id
+            JOIN fg_operacion_comercial o ON o.id = d.operacion_id
+            WHERE o.id = $1 AND d.certificado_id IS NULL AND dc.chip_id = c.id
+              AND c.estado = 'VENDIDO' AND c.planta_actual_key = o.planta_key
+              AND NOT EXISTS (SELECT 1 FROM fg_certificado_chip cc WHERE cc.chip_id = c.id)
+              AND NOT EXISTS (
+                SELECT 1 FROM fg_chip_movimiento m
+                WHERE m.chip_id = c.id AND m.tipo_movimiento = 'AJUSTE'
+                  AND m.detalles->>'origen' = 'ANULACION_VENTA'
+                  AND m.detalles->>'operacion_detalle_id' = d.id::text
+              )
+            RETURNING c.id, c.planta_actual_key, d.id AS detalle_id
+        )
+        INSERT INTO fg_chip_movimiento
+            (chip_id, tipo_movimiento, planta_destino_key, usuario, operacion_comercial_id, referencia, detalles)
+        SELECT id, 'AJUSTE', planta_actual_key, $2::varchar, $1, $3::varchar,
+               jsonb_build_object('origen', 'ANULACION_VENTA', 'operacion_detalle_id', detalle_id, 'anulacion_id', $4::bigint)
+        FROM devueltos
+    `, [operacionId, username, referencia, anulacionId]);
+    await client.query(`
+        INSERT INTO fg_inventario_cantidad_movimiento
+            (producto_inventariable_id, planta_key, tipo_movimiento, sentido, cantidad, usuario, referencia, detalles)
+        SELECT v.producto_inventariable_id, v.planta_key, 'DEVOLUCION', 'ENTRADA', v.cantidad, $2::varchar, $3::varchar,
+               jsonb_build_object('origen', 'ANULACION_VENTA', 'operacion_detalle_id', d.id,
+                                  'operacion_comercial_id', $1::bigint, 'anulacion_id', $4::bigint)
+        FROM fg_operacion_detalle d
+        JOIN fg_inventario_cantidad_movimiento v ON v.operacion_detalle_id = d.id AND v.tipo_movimiento = 'VENTA'
+        WHERE d.operacion_id = $1 AND d.certificado_id IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM fg_inventario_cantidad_movimiento x
+            WHERE x.tipo_movimiento = 'DEVOLUCION' AND x.producto_inventariable_id = v.producto_inventariable_id
+              AND x.detalles->>'operacion_detalle_id' = d.id::text
+          )
+    `, [operacionId, username, referencia, anulacionId]);
+};
+
 const validarAcceso = async (user, plantaKey) => {
     validarSedeProductoCantidad(plantaKey);
     const planta = await authService.validarAccesoPlanta(user.username, user.perfil_id, plantaKey);
@@ -182,7 +245,7 @@ const registrarIngreso = async ({ productoInventariableId, cantidad, referencia,
 
 const listarMovimientos = async ({ productoInventariableId, plantaKey, limite = 100 }, user) => {
     await validarAcceso(user, plantaKey);
-    await obtenerConfiguracion(db, productoInventariableId, plantaKey);
+    await obtenerConfiguracion(db, productoInventariableId, plantaKey, { historico: true });
     const limit = Math.min(Math.max(Number(limite) || 100, 1), 500);
     const result = await db.query(`
         SELECT id, tipo_movimiento, sentido, cantidad, usuario, referencia,
@@ -214,6 +277,8 @@ module.exports = {
     construirDetalleCantidad,
     prepararVentaEnTransaccion,
     registrarSalidaVenta,
+    vincularChipVenta,
+    regularizarVentaAnulada,
     validarSedeProductoCantidad,
     normalizarCantidad,
     validarStockDisponible,

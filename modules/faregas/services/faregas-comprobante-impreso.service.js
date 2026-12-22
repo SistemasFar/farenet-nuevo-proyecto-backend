@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const db = require('../../../config/database');
+const { numeroOriginalSql } = require('./faregas-certificado-numero.sql');
 const { renderBoletaHtml } = require('../templates/comprobante-boleta.template');
 const { renderFacturaHtml } = require('../templates/comprobante-factura.template');
 const { generarPdfDesdeHtml } = require('./faregas-pdf-generator.service');
@@ -348,7 +349,7 @@ async function obtenerDatosComprobanteImpreso(facturacionId) {
     const qFact = await db.query(
         `SELECT f.*, f.fecha_documento::text AS fecha_documento_iso,
                 f.fecha_vencimiento::text AS fecha_vencimiento_iso,
-                c.numero_certificado, c.estado AS certificado_estado,
+                ${numeroOriginalSql('c')} AS numero_certificado, c.estado AS certificado_estado,
                 c.formato_datos_snapshot,
                 s.tipo_flujo AS servicio_tipo_flujo,
                 v.placa AS veh_placa, v.marca AS veh_marca, v.modelo AS veh_modelo,

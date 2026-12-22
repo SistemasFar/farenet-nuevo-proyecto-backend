@@ -235,7 +235,20 @@ const VARIABLES_CONFORMIDAD = [
   variableConformidad('conformidad.uso_original_vehiculo', 'Uso original del vehículo', 'Conformidad', 'PERSONAS')
 ];
 
-const VARIABLES_DISPONIBLES = [...VARIABLES_CATALOG, ...VARIABLES_CONFORMIDAD];
+// Certificación por esquela: disponibles para quien decida incluirlas en un formato. Los formatos oficiales no las
+// usan; en un certificado normal se resuelven vacías, salvo el tipo de operación.
+const variableEsquela = (key, label, demo) => ({ key, label, grupo: 'Certificación por esquela', tipo: 'text', demo, requerido: false });
+const VARIABLES_ESQUELA = [
+  variableEsquela('esquela.tipo_operacion', 'Tipo de operación', 'CERTIFICACIÓN POR ESQUELA'),
+  variableEsquela('esquela.certificado_anterior', 'Certificado anterior', 'GNV-0001234'),
+  variableEsquela('esquela.operacion_original', 'Operación original', '1520'),
+  variableEsquela('esquela.certificado_nuevo', 'Certificado nuevo', 'GNV-0001290'),
+  variableEsquela('esquela.comprobante_original', 'Comprobante original', 'B001-00000123'),
+  variableEsquela('esquela.fecha_reinspeccion', 'Fecha de reinspección', '18/12/2026'),
+  variableEsquela('esquela.referencia', 'Referencia de esquela', 'ESQ-15')
+];
+
+const VARIABLES_DISPONIBLES = [...VARIABLES_CATALOG, ...VARIABLES_CONFORMIDAD, ...VARIABLES_ESQUELA];
 
 const CLAVE_PERSONALIZADA = /^personalizado\.[a-z0-9_]{1,60}$/;
 

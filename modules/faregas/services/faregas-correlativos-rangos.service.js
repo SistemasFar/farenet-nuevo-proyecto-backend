@@ -65,7 +65,7 @@ const obtenerNumerosHistoricos = async (queryable) => {
         SELECT tipo_certificado_clave AS tipo,
                split_part(numero_certificado, '-', 3) AS numero,
                numero_certificado
-        FROM fg_certificado
+        FROM ${await require('./faregas-correlativos-sede.service').origenNumeros(queryable)}
         WHERE numero_certificado ~ '^[A-Z]+-[0-9]+-[0-9]+$'
           AND split_part(numero_certificado, '-', 3) ~ '^[0-9]+$'
     `);

@@ -400,6 +400,72 @@ DB_PASSWORD=ficticia
         assert.deepEqual(panelHttp.json.data.caja,excel.caja);
         assert.deepEqual(reporteHttp.json.data.caja,excel.caja);
         assert.equal((await http('/dashboard/resumen?' + rango, 'GET', undefined, restringido)).status,403);
+
+        await pool.query(`
+            INSERT INTO fg_certificado(id,tipo_certificado_clave,planta_key,estado,usuario_creacion,
+                tarifa_codigo,precio_certificado,producto_facturacion_certificado_id)
+            SELECT 11,tipo_certificado_clave,planta_key,'BORRADOR',usuario_creacion,
+                tarifa_codigo,precio_certificado,producto_facturacion_certificado_id FROM fg_certificado WHERE id=10;
+            INSERT INTO fg_perfil_permiso(perfil_clave,permiso_clave) VALUES ('LECTOR','MENU_INICIO');
+            INSERT INTO fg_perfil_planta(perfil_clave,planta_key) VALUES ('LECTOR','QA');
+            INSERT INTO fg_usuario_planta(usuario_username,plantas_key) VALUES ('sin_permiso','QA');
+        `);
+        const rutaCorreccion = '/certificados/borradores/11/pagos';
+        const preparadoIncorrecto = { ...preparacion, pagos: [{ tipo:'efectivo', importe:80 }] };
+        assert.equal((await http(rutaCorreccion, 'PUT', preparadoIncorrecto)).status,200);
+        const eliminarPreparado = await http(rutaCorreccion,'PUT',{
+            ...preparadoIncorrecto, pagos:[], pagosPreparados:[], soloPreparacion:true
+        });
+        assert.equal(eliminarPreparado.status,200,JSON.stringify(eliminarPreparado.json));
+        assert.deepEqual((await http(rutaCorreccion,'GET')).json.data.pagosPreparados,[]);
+        const confirmarPago = async (pagos, pagosConfirmadosIds=[]) => {
+            const r = await http(rutaCorreccion + '/confirmar','POST',{
+                ...preparacion, pagos, pagosConfirmadosIds, recepcionConfirmada:true, idempotencia:randomUUID()
+            });
+            assert.equal(r.status,200,JSON.stringify(r.json));
+            return r.json.data;
+        };
+        const efectivo = await confirmarPago([{ tipo:'efectivo', importe:80 }]);
+        const pagoActivo = (r, tipo) => r.pagos.find(p => p.estado === 'CAN' && p.tipoContadoKey === tipo);
+        const motivo = { confirmado:true, motivo:'Corrección de medio de pago QA' };
+        const quitar = (p, credencial) => http(rutaCorreccion + '/' + p.id + '/revertir','POST',motivo,credencial);
+        const pagoEfectivo = pagoActivo(efectivo,'efectivo');
+        const denegado = await quitar(pagoEfectivo,restringido);
+        assert.equal(denegado.status,403,JSON.stringify(denegado.json));
+        assert.equal(denegado.json.code,'CORRECCION_PAGO_NO_AUTORIZADA');
+        const intentosReversion = await Promise.all([quitar(pagoEfectivo),quitar(pagoEfectivo)]);
+        for (const r of intentosReversion) {
+            assert.equal(r.status,200,JSON.stringify(r.json));
+            assert.equal(Number(r.json.data.orden.saldo_pendiente),80);
+        }
+        const tarjeta = { tipo:'tarjeta', importe:50, tarjetaKey:'1', modalidadTarjeta:'DEBITO', nroOperacion:'QA-001' };
+        const mixto = await confirmarPago([tarjeta,{ tipo:'efectivo', importe:30 }]);
+        const conservado = pagoActivo(mixto,'efectivo');
+        const reversionTarjeta = await quitar(pagoActivo(mixto,'tarjeta'));
+        assert.equal(reversionTarjeta.status,200,JSON.stringify(reversionTarjeta.json));
+        assert.equal(Number(reversionTarjeta.json.data.orden.saldo_pendiente),50);
+        const hoy = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',dateStyle:'short'}).format(new Date());
+        const fechaBanco = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+        assert.match(fechaBanco,/^\d{4}-\d{2}-\d{2}$/,hoy);
+        const filtrosHoy = { ...filtros, desde:fechaBanco, hasta:fechaBanco };
+        const cajaAntesBanco = (await dashboard.obtenerResumenDashboard(filtrosHoy)).caja;
+        const banco = await confirmarPago([{ tipo:'efectivo', importe:30 },{
+            tipo:'banco', importe:50, cuentaCorrienteKey:'QA-BANCO', entidadFinancieraKey:'SINT',
+            nroOperacion:'QA-DEP-001', fechaDeposito:fechaBanco
+        }],[conservado.id]);
+        assert.equal(Number(banco.orden.importe_pagado),80);
+        const cajaDespuesBanco = (await dashboard.obtenerResumenDashboard(filtrosHoy)).caja;
+        assert.equal(cajaDespuesBanco.cobrosBrutos - cajaAntesBanco.cobrosBrutos,50);
+        assert.equal(cajaDespuesBanco.devoluciones,cajaAntesBanco.devoluciones);
+        assert.deepEqual((await reporte.obtenerReporteFinanciero(filtrosHoy)).caja,cajaDespuesBanco);
+        const movimientos = (await pool.query(`SELECT p.estado,p.tipocontado_key,p.importe
+            FROM fg_pago p WHERE p.orden_pago_id=$1 ORDER BY p.id`,[banco.orden.id])).rows;
+        assert.deepEqual(movimientos.map(p=>[p.estado,p.tipocontado_key,Number(p.importe)]),[
+            ['REV','efectivo',80],['CAN','efectivo',30],['REV','tarjeta',50],['CAN','banco',50]
+        ]);
+        assert.equal((await pool.query("SELECT count(*) FROM fg_auditoria_acceso WHERE certificado_id=11 AND evento='PAGO_BORRADOR_REVERTIDO'")).rows[0].count,'2');
+        assert.equal((await pool.query('SELECT count(*) FROM fg_pago_devolucion WHERE orden_pago_id=$1',[banco.orden.id])).rows[0].count,'0');
+        assert.equal((await pool.query('SELECT count(*) FROM fg_facturacion WHERE certificado_id=11')).rows[0].count,'0');
     } finally {
         if (server) await new Promise(resolve => server.close(resolve));
         await app.end();

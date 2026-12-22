@@ -24,6 +24,24 @@ describe('FAREGAS - Interruptor global de tareas automáticas (FAREGAS_CRON_ENAB
     }
   });
 
+  it('registra solamente la cola DEMO autorizada con el cron general apagado', (t) => {
+    const modulo = require.cache[require.resolve('../../../config/integrations.config')];
+    const anteriorConfig = modulo.exports;
+    const anterior = process.env.FAREGAS_NOTAS_CREDITO_CRON_DEMO_ENABLED;
+    const config = { ...anteriorConfig.nubefact, enabled: true, environment: 'DEMO', notasAutoEmissionEnabled: true,
+      productionConfirmed: false, enviarSunat: false, enviarCliente: false };
+    modulo.exports = { ...anteriorConfig, nubefact: config };
+    t.after(() => {
+      modulo.exports = anteriorConfig;
+      if (anterior === undefined) delete process.env.FAREGAS_NOTAS_CREDITO_CRON_DEMO_ENABLED;
+      else process.env.FAREGAS_NOTAS_CREDITO_CRON_DEMO_ENABLED = anterior;
+    });
+    process.env.FAREGAS_NOTAS_CREDITO_CRON_DEMO_ENABLED = 'true';
+    assert.deepEqual(startCronJobs(), { habilitado: false, tareasRegistradas: 1 });
+    config.enviarSunat = true;
+    assert.deepEqual(startCronJobs(), { habilitado: false, tareasRegistradas: 0 });
+  });
+
   it('1. Debe estar deshabilitado por defecto cuando FAREGAS_CRON_ENABLED no existe', () => {
     delete process.env.FAREGAS_CRON_ENABLED;
     assert.strictEqual(esCronHabilitado(), false);

@@ -35,6 +35,27 @@ const stopCronJobs = () => {
   emisionNotasEnCurso = false;
 };
 
+const registrarCronEmisionNotas = (soloDemo = false) => {
+  const tarea = cron.schedule('* * * * *', async () => {
+    const { nubefact } = require('./config/integrations.config');
+    if (!nubefact.enabled || !nubefact.notasAutoEmissionEnabled || emisionNotasEnCurso
+        || (soloDemo && (nubefact.environment !== 'DEMO' || nubefact.productionConfirmed
+          || nubefact.enviarSunat || nubefact.enviarCliente))) return;
+    emisionNotasEnCurso = true;
+    try {
+      const resultado = await notasCreditoWorker.procesarPendientes({ soloDemo });
+      if (resultado.reclamados > 0) {
+        console.log('[CRON FAREGAS] Trabajos de notas de crédito procesados.', resultado.reclamados);
+      }
+    } catch (error) {
+      console.error('[CRON FAREGAS] Fallo en la cola de notas de crédito:', error.code || 'ERROR_INTERNO');
+    } finally {
+      emisionNotasEnCurso = false;
+    }
+  });
+  tareasCronRegistradas.push(tarea);
+};
+
 const obtenerEstadoCronJobs = () => {
   return {
     habilitado: esCronHabilitado(),
@@ -49,10 +70,12 @@ const startCronJobs = () => {
   if (!esCronHabilitado()) {
     console.log('[CRON FAREGAS] Tareas automáticas deshabilitadas globalmente (FAREGAS_CRON_ENABLED != "true").');
     stopCronJobs();
-    return {
-      habilitado: false,
-      tareasRegistradas: 0
-    };
+    const { nubefact } = require('./config/integrations.config');
+    const cronNotasDemo = String(process.env.FAREGAS_NOTAS_CREDITO_CRON_DEMO_ENABLED ?? '').trim().toLowerCase() === 'true'
+      && nubefact.enabled && nubefact.environment === 'DEMO' && nubefact.notasAutoEmissionEnabled
+      && !nubefact.productionConfirmed && !nubefact.enviarSunat && !nubefact.enviarCliente;
+    if (cronNotasDemo) registrarCronEmisionNotas(true);
+    return { habilitado: false, tareasRegistradas: tareasCronRegistradas.length };
   }
 
   console.log('[CRON FAREGAS] Tareas automáticas habilitadas explícitamente (FAREGAS_CRON_ENABLED="true").');
@@ -73,25 +96,7 @@ const startCronJobs = () => {
     }, { noOverlap: true, timezone: 'America/Lima' });
   }
 
-  // Recupera trabajos persistentes de notas de crédito después de un reinicio.
-  const tareaNotas = cron.schedule('* * * * *', async () => {
-    const integrationsConfig = require('./config/integrations.config');
-    if (!integrationsConfig.nubefact.enabled
-        || !integrationsConfig.nubefact.notasAutoEmissionEnabled
-        || emisionNotasEnCurso) return;
-    emisionNotasEnCurso = true;
-    try {
-      const resultado = await notasCreditoWorker.procesarPendientes();
-      if (resultado.reclamados > 0) {
-        console.log('[CRON] Trabajos de notas de crédito procesados.', resultado);
-      }
-    } catch (error) {
-      console.error('[CRON] Fallo en la cola de notas de crédito:', error.message);
-    } finally {
-      emisionNotasEnCurso = false;
-    }
-  });
-  tareasCronRegistradas.push(tareaNotas);
+  registrarCronEmisionNotas();
 
   // Reconciliación SUNAT cada 10 minutos
   const tareaReconciliacion = cron.schedule('*/10 * * * *', async () => {

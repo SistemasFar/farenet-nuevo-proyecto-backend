@@ -558,7 +558,7 @@ const listar = async (usuarioId, executor) => {
               (n.tipo = 'SOLICITUD_PENDIENTE_APROBACION'
                AND n.entidad_tipo = 'SOLICITUD_OPERACION'
                AND (s.estado IS NULL OR s.estado = 'PENDIENTE_APROBACION'))
-              OR n.tipo = 'CORTESIA_EMITIDA'
+              OR n.tipo IN ('CORTESIA_EMITIDA', 'CORRELATIVO_STOCK')
           )
         ORDER BY n.fecha_creacion DESC
         LIMIT 50
@@ -591,7 +591,7 @@ const contarNoLeidas = async (usuarioId, executor) => {
               (n.tipo = 'SOLICITUD_PENDIENTE_APROBACION'
                AND n.entidad_tipo = 'SOLICITUD_OPERACION'
                AND (s.estado IS NULL OR s.estado = 'PENDIENTE_APROBACION'))
-              OR n.tipo = 'CORTESIA_EMITIDA'
+              OR n.tipo IN ('CORTESIA_EMITIDA', 'CORRELATIVO_STOCK')
           )
     `, [usuarioId]);
 

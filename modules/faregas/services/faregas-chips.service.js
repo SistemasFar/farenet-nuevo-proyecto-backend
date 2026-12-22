@@ -4,7 +4,8 @@ const authService = require('./faregas-auth.service');
 const {
     normalizarNumeroChip,
     esNumeroChipCertificadoValido,
-    normalizarLoteScanner
+    normalizarLoteScanner,
+    esHojaInventarioRetirada
 } = require('./faregas-chips.rules');
 const { redondear } = require('./faregas-pagos.rules');
 const paginacion = require('./faregas-paginacion.rules');
@@ -166,6 +167,7 @@ const productoInventariableEnSede = async (queryable, plantaKey, productoInventa
           AND pis.activo = TRUE${bloquear ? ' FOR UPDATE OF pis' : ''}
     `, [plantaKey, productoInventariableId]);
     if (!result.rowCount) throw new Error('PRODUCTO_INVENTARIABLE_NO_CONFIGURADO_SEDE');
+    if (esHojaInventarioRetirada(result.rows[0])) throw new Error('PRODUCTO_INVENTARIO_RETIRADO');
     return result.rows[0];
 };
 
@@ -329,11 +331,18 @@ exports.listarVentas = async (plantaKey, user, filtros = {}) => {
                   FROM fg_operacion_detalle od_origen
                   LEFT JOIN fg_operacion_detalle_chip odc_origen
                     ON odc_origen.operacion_detalle_id = od_origen.id
+                  LEFT JOIN LATERAL (
+        SELECT m.chip_id FROM fg_chip_movimiento m
+         WHERE m.operacion_comercial_id = oc.id AND m.tipo_movimiento = 'AJUSTE'
+           AND m.detalles->>'origen' = 'ANULACION_VENTA'
+           AND m.detalles->>'operacion_detalle_id' = od_origen.id::text
+         LIMIT 1
+    ) dev_origen ON TRUE
                   LEFT JOIN fg_inventario_cantidad_movimiento mic_origen
                     ON mic_origen.operacion_detalle_id = od_origen.id
                    AND mic_origen.tipo_movimiento = 'VENTA'
                  WHERE od_origen.operacion_id = oc.id
-                   AND (odc_origen.chip_id IS NOT NULL OR mic_origen.id IS NOT NULL)
+                   AND (odc_origen.chip_id IS NOT NULL OR dev_origen.chip_id IS NOT NULL OR mic_origen.id IS NOT NULL)
             )`,
         params
     );
@@ -361,22 +370,26 @@ exports.listarVentas = async (plantaKey, user, filtros = {}) => {
     f.enlace_xml,
     f.aceptada_sunat,
     f.entorno_facturador,
-    (SELECT clock_timestamp() >= MIN(i.fecha_creacion)
-            AND clock_timestamp() < MIN(i.fecha_creacion) + INTERVAL '24 hours'
-       FROM fg_facturacion_intento i
-      WHERE i.facturacion_id = f.id) AS anulacion_en_plazo,
-    (SELECT EXTRACT(EPOCH FROM (MIN(i.fecha_creacion) + INTERVAL '24 hours')) * 1000
-       FROM fg_facturacion_intento i
-      WHERE i.facturacion_id = f.id) AS anulacion_hasta_ms,
+    f.fecha_documento = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date AS anulacion_en_plazo,
+    EXTRACT(EPOCH FROM ((f.fecha_documento + 1)::timestamp AT TIME ZONE 'America/Lima')) * 1000 AS anulacion_hasta_ms,
     anulacion.id AS anulacion_id,
-    anulacion.estado AS estado_anulacion
+    anulacion.estado AS estado_anulacion,
+    solicitud.id AS solicitud_anulacion_id,
+    solicitud.estado AS estado_solicitud_anulacion
     FROM fg_operacion_comercial oc
     JOIN fg_operacion_detalle od
     ON od.operacion_id = oc.id
     LEFT JOIN fg_operacion_detalle_chip odc
     ON odc.operacion_detalle_id = od.id
+    LEFT JOIN LATERAL (
+        SELECT m.chip_id FROM fg_chip_movimiento m
+         WHERE m.operacion_comercial_id = oc.id AND m.tipo_movimiento = 'AJUSTE'
+           AND m.detalles->>'origen' = 'ANULACION_VENTA'
+           AND m.detalles->>'operacion_detalle_id' = od.id::text
+         LIMIT 1
+    ) dev ON TRUE
     LEFT JOIN fg_chip c
-    ON c.id = odc.chip_id
+    ON c.id = COALESCE(odc.chip_id, dev.chip_id)
     LEFT JOIN fg_inventario_cantidad_movimiento mic
       ON mic.operacion_detalle_id = od.id
      AND mic.tipo_movimiento = 'VENTA'
@@ -390,9 +403,16 @@ exports.listarVentas = async (plantaKey, user, filtros = {}) => {
         ORDER BY a.id DESC
         LIMIT 1
     ) anulacion ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT s.id, s.estado
+        FROM fg_solicitud_operacion s
+        WHERE s.facturacion_id = f.id AND s.certificado_id IS NULL
+          AND s.tipo_operacion = 'ANULAR_COMPROBANTE' AND s.datos_propuestos->>'origen' = 'VENTA_INVENTARIO'
+        ORDER BY s.id DESC LIMIT 1
+    ) solicitud ON TRUE
     WHERE ${where}
-      AND (odc.chip_id IS NOT NULL OR mic.id IS NOT NULL)
-    GROUP BY oc.id, f.id, anulacion.id, anulacion.estado
+      AND (odc.chip_id IS NOT NULL OR dev.chip_id IS NOT NULL OR mic.id IS NOT NULL)
+    GROUP BY oc.id, f.id, anulacion.id, anulacion.estado, solicitud.id, solicitud.estado
     ORDER BY oc.fecha_creacion DESC, oc.id DESC
     LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, limit, offset]
@@ -424,7 +444,9 @@ exports.listarVentas = async (plantaKey, user, filtros = {}) => {
                 anulacionEnPlazo: row.anulacion_en_plazo === true,
                 anulacionHastaMs: row.anulacion_hasta_ms,
                 anulacionId: row.anulacion_id == null ? null : Number(row.anulacion_id),
-                estadoAnulacion: row.estado_anulacion
+                estadoAnulacion: row.estado_anulacion,
+                solicitudAnulacionId: row.solicitud_anulacion_id == null ? null : Number(row.solicitud_anulacion_id),
+                estadoSolicitudAnulacion: row.estado_solicitud_anulacion
             }
         })),
         Number(conteo.rows[0]?.total || 0),
@@ -522,7 +544,14 @@ exports.obtenerDetalleVenta = async (operacionId, user) => {
               FROM fg_operacion_detalle od
               LEFT JOIN fg_operacion_detalle_chip odc
                 ON odc.operacion_detalle_id = od.id
-              LEFT JOIN fg_chip c ON c.id = odc.chip_id
+              LEFT JOIN LATERAL (
+        SELECT m.chip_id FROM fg_chip_movimiento m
+         WHERE m.operacion_comercial_id = od.operacion_id AND m.tipo_movimiento = 'AJUSTE'
+           AND m.detalles->>'origen' = 'ANULACION_VENTA'
+           AND m.detalles->>'operacion_detalle_id' = od.id::text
+         LIMIT 1
+    ) dev ON TRUE
+              LEFT JOIN fg_chip c ON c.id = COALESCE(odc.chip_id, dev.chip_id)
               LEFT JOIN fg_planta p ON p.key = c.planta_actual_key
              WHERE od.operacion_id = $1
              ORDER BY od.orden, od.id
@@ -749,7 +778,7 @@ const listarProductosInventariables = async (plantaKey, user, { soloVendibles = 
           )
         ORDER BY pi.nombre, pi.codigo
     `, [plantaKey, sedesIncluidas]);
-    return result.rows.map((row) => ({
+    return result.rows.filter(row => !esHojaInventarioRetirada(row)).map((row) => ({
         id: Number(row.id),
         codigo: row.codigo,
         nombre: row.nombre,
@@ -808,6 +837,7 @@ exports.catalogosProductosInventariables = async (plantaKey, user) => {
 exports.crearProductoInventariable = async (data, user, ipDireccion = null) => {
     const codigo = normalizarCodigoProducto(data.codigo);
     const nombre = normalizarNombreProducto(data.nombre);
+    if (esHojaInventarioRetirada({ codigo, nombre })) throw new Error('PRODUCTO_INVENTARIO_RETIRADO');
     const tipo = String(data.tipo || 'CHIP_SERIALIZADO').trim().toUpperCase();
     if (data.codigoAutogenerable !== undefined && typeof data.codigoAutogenerable !== 'boolean') {
         throw new Error('CONFIGURACION_CODIGO_AUTOGENERABLE_INVALIDA');
@@ -919,9 +949,11 @@ exports.editarProductoInventariable = async (id, data, user, ipDireccion = null)
     const client = await db.connect();
     try {
         await client.query('BEGIN');
-        const check = await client.query('SELECT codigo FROM fg_producto_inventariable WHERE id = $1 AND activo = TRUE FOR UPDATE', [id]);
+        const check = await client.query('SELECT codigo, nombre FROM fg_producto_inventariable WHERE id = $1 AND activo = TRUE FOR UPDATE', [id]);
         if (!check.rowCount) throw new Error('PRODUCTO_INVENTARIABLE_NO_ENCONTRADO');
         const codigo = check.rows[0].codigo;
+        if (esHojaInventarioRetirada({ codigo, nombre: check.rows[0].nombre })
+            || esHojaInventarioRetirada({ codigo, nombre })) throw new Error('PRODUCTO_INVENTARIO_RETIRADO');
 
         if (sedes.length > 0) {
             const plantas = await client.query(`
@@ -1317,6 +1349,355 @@ exports.transferir = async ({ origenKey, destinoKey, productoInventariableId, nu
     } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
 };
 
+const saldoPendienteSql = `
+    SELECT COALESCE(SUM(CASE
+        WHEN tipo = 'RECEPCION' OR sede_destino = $1 THEN cantidad ELSE -cantidad END), 0)::bigint AS pendiente
+    FROM fg_chip_inventario_pendiente
+    WHERE producto_inventariable_id = $2 AND (sede_origen = $1 OR sede_destino = $1)`;
+
+const errorInventarioChip = (codigo, statusCode) => Object.assign(new Error(codigo), { statusCode });
+
+// Sedes que el usuario puede elegir en Inventario físico: solo las sedes
+// operativas de chips (COLINA, SURCO y SURQUILLO, por su key real) que además
+// tenga asignadas. No crea ni infiere sedes.
+exports.sedesInventarioFisico = async (user) => {
+    const asignadas = await authService.getPlantasPorUsuario(user.username, user.perfil_id);
+    const permitidas = new Set((asignadas || []).map(p => String(p.key)));
+    const { rows } = await db.query(`SELECT key, nombre FROM fg_planta
+        WHERE key = ANY($1::varchar[]) AND activo = TRUE ORDER BY nombre`, [SEDES_OPERATIVAS_CHIPS]);
+    return rows.filter(r => permitidas.has(String(r.key))).map(r => ({ key: String(r.key), nombre: r.nombre }));
+};
+
+// --- Almacén central de chips (migración 020) ---------------------------------------------------------
+// Recibe por cantidad, sin códigos. No es una sede: no consolida, no vende y no emite. Una distribución descuenta
+// del central y registra, con la misma solicitud, la recepción pendiente de consolidar de la sede.
+const ALMACEN_CENTRAL = 'ALMACEN_CENTRAL';
+exports.PERMISOS_CENTRAL = Object.freeze({
+    ver: 'FAREGAS_CHIPS_CENTRAL_VER', recibir: 'FAREGAS_CHIPS_CENTRAL_RECIBIR', distribuir: 'FAREGAS_CHIPS_CENTRAL_DISTRIBUIR'
+});
+let centralInstaladoHasta = 0;
+const centralInstalado = async () => {
+    if (Date.now() < centralInstaladoHasta) return true;
+    const { rows } = await db.query("SELECT to_regclass('public.fg_chip_almacen_central') IS NOT NULL AS listo");
+    if (rows?.[0]?.listo !== true) return false;
+    centralInstaladoHasta = Date.now() + 60000;
+    return true;
+};
+const exigirCentral = async () => {
+    if (!await centralInstalado()) throw errorInventarioChip('ALMACEN_CENTRAL_NO_INSTALADO', 503);
+};
+/** Condición SQL: la recepción `p` de la sede vino del central. */
+const deCentralSql = async () => (await centralInstalado()
+    ? 'EXISTS (SELECT 1 FROM fg_chip_almacen_central a WHERE a.solicitud = p.solicitud)' : 'FALSE');
+const solicitudValida = (valor) => {
+    const clave = String(valor || '').toLowerCase();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(clave)) {
+        throw errorInventarioChip('SOLICITUD_CHIP_INVALIDA', 400);
+    }
+    return clave;
+};
+const textoCentral = (valor, maximo) => String(valor ?? '').trim().slice(0, maximo) || null;
+
+exports.resumenAlmacenCentral = async (user) => {
+    await exigirCentral();
+    const producto = await productoInventariable(db);
+    const sedes = await exports.sedesInventarioFisico(user);
+    const { rows: [totales] } = await db.query(`
+        SELECT COALESCE((SELECT saldo FROM fg_chip_almacen_central_saldo WHERE producto_inventariable_id = $1), 0)::float8 AS saldo,
+               COALESCE(SUM(CASE tipo WHEN 'RECEPCION' THEN cantidad WHEN 'ANULACION' THEN -cantidad ELSE 0 END), 0)::float8 AS recibidos,
+               COALESCE(SUM(cantidad) FILTER (WHERE tipo = 'DISTRIBUCION'), 0)::float8 AS distribuidos
+        FROM fg_chip_almacen_central WHERE producto_inventariable_id = $1`, [producto.id]);
+    const { rows } = await db.query(`
+        SELECT s.key, COALESCE((SELECT SUM(CASE WHEN tipo = 'RECEPCION' OR sede_destino = s.key THEN cantidad ELSE -cantidad END)
+                FROM fg_chip_inventario_pendiente
+                WHERE producto_inventariable_id = $2 AND (sede_origen = s.key OR sede_destino = s.key)), 0)::float8 AS pendiente,
+            count(c.id) FILTER (WHERE c.estado = 'DISPONIBLE')::float8 AS disponibles,
+            count(c.id) FILTER (WHERE c.estado = 'RESERVADO')::float8 AS reservados
+        FROM unnest($1::varchar[]) s(key)
+        LEFT JOIN fg_chip c ON c.planta_actual_key = s.key AND c.producto_inventariable_id = $2
+        GROUP BY s.key`, [sedes.map((s) => s.key), producto.id]);
+    return { ...totales, sedes: sedes.map((s) => {
+        const { pendiente, disponibles, reservados } = rows.find((r) => r.key === s.key);
+        return { ...s, pendiente, disponibles, reservados, fisico: pendiente + disponibles + reservados };
+    }) };
+};
+
+exports.kardexAlmacenCentral = async ({ desde, hasta, tipo, page, pageSize } = {}) => {
+    await exigirCentral();
+    if ((desde && !FECHA_ISO.test(desde)) || (hasta && !FECHA_ISO.test(hasta)) || (desde && hasta && desde > hasta)) {
+        throw errorInventarioChip('RANGO_FECHAS_INVALIDO', 400);
+    }
+    const tamano = Math.min(Math.max(parseInt(pageSize, 10) || 50, 1), 200);
+    const pagina = Math.max(parseInt(page, 10) || 1, 1);
+    const { rows } = await db.query(`
+        SELECT COUNT(*) OVER ()::int AS total_filas, m.solicitud, m.fecha, m.tipo, m.cantidad, m.saldo_anterior::float8 AS "saldoAnterior",
+               m.saldo_posterior::float8 AS "saldoPosterior", m.sede_destino AS "sedeDestino", p.nombre AS destino,
+               m.documento, m.observacion, m.usuario,
+               EXISTS (SELECT 1 FROM fg_chip_almacen_central a WHERE a.anula_solicitud = m.solicitud) AS anulado
+        FROM fg_chip_almacen_central m LEFT JOIN fg_planta p ON p.key = m.sede_destino
+        WHERE ($1::text IS NULL OR m.tipo = $1)
+          AND ($2::date IS NULL OR m.fecha >= $2::date::timestamp AT TIME ZONE 'America/Lima')
+          AND ($3::date IS NULL OR m.fecha < ($3::date + 1)::timestamp AT TIME ZONE 'America/Lima')
+        ORDER BY m.id DESC LIMIT $4 OFFSET $5`, [tipo || null, desde || null, hasta || null, tamano, (pagina - 1) * tamano]);
+    const total = rows[0]?.total_filas || 0;
+    return { total, page: pagina, limit: tamano, totalPages: Math.ceil(total / tamano),
+        movimientos: rows.map(({ total_filas: _t, ...fila }) => fila) };
+};
+
+exports.moverAlmacenCentral = async (tipo, { plantaKey, cantidad, documento, observacion, solicitud, recepcion }, user) => {
+    await exigirCentral();
+    const clave = solicitudValida(solicitud);
+    const anula = tipo === 'ANULACION' ? solicitudValida(recepcion) : null;
+    const destino = tipo === 'DISTRIBUCION' ? validarSedeAlmacenChips(plantaKey) : null;
+    if (destino) await validarAcceso(user, destino);
+    if (!anula && (!Number.isSafeInteger(cantidad) || cantidad < 1 || cantidad > 1000000)) {
+        throw errorInventarioChip('CANTIDAD_INVALIDA', 400);
+    }
+    const detalle = textoCentral(observacion, 500);
+    if (anula && !detalle) throw errorInventarioChip('MOTIVO_REQUERIDO', 400);
+
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        await adquirirLockCodigosChips(client);
+        const producto = await productoInventariable(client, null, true);
+        if (producto.tipo !== 'CHIP_SERIALIZADO') throw errorInventarioChip('PRODUCTO_CHIP_NO_SERIALIZADO', 409);
+        if (destino) exigirStockPermitido(await productoInventariableEnSede(client, destino, producto.id, true));
+        let unidades = cantidad;
+        if (anula) {
+            const { rows: [original] } = await client.query(
+                "SELECT cantidad FROM fg_chip_almacen_central WHERE solicitud = $1 AND tipo = 'RECEPCION'", [anula]);
+            if (!original) throw errorInventarioChip('CENTRAL_RECEPCION_NO_ENCONTRADA', 404);
+            unidades = original.cantidad;
+        }
+        const { rows: [previa] } = await client.query(
+            'SELECT * FROM fg_chip_almacen_central WHERE solicitud = $1 OR anula_solicitud = $2', [clave, anula]);
+        if (previa) {
+            if (previa.tipo !== tipo || previa.cantidad !== unidades || (previa.sede_destino || null) !== destino
+                || (previa.anula_solicitud || null) !== anula || (!anula && previa.usuario !== user.username)) {
+                throw errorInventarioChip('SOLICITUD_CHIP_CONFLICTIVA', 409);
+            }
+            await client.query('COMMIT');
+            return { cantidad: unidades, saldo: Number(previa.saldo_posterior), repetida: true };
+        }
+        const { rows: [movimiento] } = await client.query(`INSERT INTO fg_chip_almacen_central
+            (solicitud, producto_inventariable_id, tipo, cantidad, sede_destino, anula_solicitud, documento, observacion, usuario)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING saldo_posterior`,
+        [clave, producto.id, tipo, unidades, destino, anula, textoCentral(documento, 100), detalle, user.username]);
+        if (destino) {
+            await client.query(`INSERT INTO fg_chip_inventario_pendiente
+                (solicitud, producto_inventariable_id, sede_origen, tipo, cantidad, usuario)
+                VALUES ($1,$2,$3,'RECEPCION',$4,$5)`, [clave, producto.id, destino, unidades, user.username]);
+        }
+        await client.query('COMMIT');
+        return { cantidad: unidades, saldo: Number(movimiento.saldo_posterior), repetida: false };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        if (error.code === 'P0001' && String(error.message).startsWith('CENTRAL_')) throw errorInventarioChip(error.message, 409);
+        if (error.code === '23505') throw errorInventarioChip('SOLICITUD_CHIP_CONFLICTIVA', 409);
+        throw error;
+    } finally {
+        client.release();
+    }
+};
+
+exports.inventarioFisico = async (plantaKey, user) => {
+    validarSedeAlmacenChips(plantaKey);
+    await validarAcceso(user, plantaKey);
+    const producto = await productoChip(db, plantaKey);
+    const { rows: [saldo] } = await db.query(`
+        WITH saldo AS (${saldoPendienteSql}), chips AS (
+            SELECT count(*) FILTER (WHERE estado = 'DISPONIBLE')::bigint AS disponibles,
+                   count(*) FILTER (WHERE estado = 'RESERVADO')::bigint AS reservados,
+                   count(*) FILTER (WHERE estado = 'VENDIDO')::bigint AS vendidos
+            FROM fg_chip WHERE planta_actual_key = $1 AND producto_inventariable_id = $2
+        )
+        SELECT pendiente, disponibles, reservados, vendidos, pendiente + disponibles + reservados AS fisico
+        FROM saldo CROSS JOIN chips`, [plantaKey, producto.id]);
+    const { rows: movimientos } = await db.query(`
+        SELECT solicitud, tipo, cantidad, sede_origen, sede_destino, usuario, fecha, ${await deCentralSql()} AS desde_central
+        FROM fg_chip_inventario_pendiente p
+        WHERE producto_inventariable_id = $2 AND (sede_origen = $1 OR sede_destino = $1)
+        ORDER BY fecha DESC, solicitud DESC LIMIT 30`, [plantaKey, producto.id]);
+    return { productoId: Number(producto.id), stockPermitido: producto.stock_permitido === true,
+        saldos: Object.fromEntries(Object.entries(saldo).map(([campo, valor]) => [campo, Number(valor)])), movimientos };
+};
+
+// Kardex de chips por sede: cada fila suma o resta del stock físico de la sede
+// (pendientes + disponibles + reservados), el mismo que muestra Inventario.
+// Las consolidaciones, reservas y liberaciones no cambian el stock físico y salen con 0.
+// Si hay existencias sin movimiento registrado (cargas anteriores al kardex),
+// aparecen como "Saldo inicial", para que el saldo final cuadre con Inventario.
+const FECHA_KARDEX = /^\d{4}-\d{2}-\d{2}$/;
+const kardexSql = (deCentral) => `
+    WITH pendientes AS (
+        SELECT p.fecha::timestamptz AS fecha, p.tipo AS tipo,
+               CASE WHEN p.tipo = 'RECEPCION' AND p.sede_origen = $1 THEN p.cantidad
+                    WHEN p.tipo = 'TRANSFERENCIA' AND p.sede_destino = $1 THEN p.cantidad ELSE 0 END AS entrada,
+               CASE WHEN p.tipo = 'TRANSFERENCIA' AND p.sede_origen = $1 THEN p.cantidad ELSE 0 END AS salida,
+               CASE WHEN p.tipo = 'CONSOLIDACION' THEN p.cantidad ELSE 0 END AS informativo,
+               CASE WHEN p.tipo = 'TRANSFERENCIA' THEN CASE WHEN p.sede_origen = $1 THEN p.sede_destino ELSE p.sede_origen END
+                    WHEN p.tipo = 'RECEPCION' AND ${deCentral} THEN '${ALMACEN_CENTRAL}' END AS otra_sede,
+               p.usuario, NULL::text AS referencia, p.codigos[1:5]::text[] AS codigos, 'PENDIENTE' AS origen, p.solicitud::text AS clave
+        FROM fg_chip_inventario_pendiente p
+        WHERE p.producto_inventariable_id = $2 AND (p.sede_origen = $1 OR p.sede_destino = $1)
+    ), identificados AS (
+        SELECT MIN(m.fecha)::timestamptz AS fecha, m.tipo_movimiento AS tipo,
+               COUNT(*) FILTER (WHERE (m.tipo_movimiento IN ('INGRESO', 'AJUSTE') AND m.planta_destino_key = $1)
+                   OR (m.tipo_movimiento = 'TRANSFERENCIA' AND m.planta_destino_key = $1))::bigint AS entrada,
+               COUNT(*) FILTER (WHERE (m.tipo_movimiento = 'TRANSFERENCIA' AND m.planta_origen_key = $1)
+                   OR (m.tipo_movimiento IN ('VENTA', 'BAJA') AND COALESCE(m.planta_origen_key, c.planta_actual_key) = $1))::bigint AS salida,
+               COUNT(*) FILTER (WHERE m.tipo_movimiento IN ('RESERVA', 'LIBERACION'))::bigint AS informativo,
+               MAX(CASE WHEN m.tipo_movimiento = 'TRANSFERENCIA' THEN CASE WHEN m.planta_origen_key = $1 THEN m.planta_destino_key ELSE m.planta_origen_key END END) AS otra_sede,
+               m.usuario, MAX(m.referencia) AS referencia, (array_agg(c.numero_chip ORDER BY c.numero_chip))[1:5]::text[] AS codigos,
+               'IDENTIFICADO' AS origen,
+               concat_ws('-', m.tipo_movimiento, date_trunc('second', m.fecha), m.usuario, m.operacion_comercial_id, m.certificado_id) AS clave
+        FROM fg_chip_movimiento m
+        JOIN fg_chip c ON c.id = m.chip_id AND c.producto_inventariable_id = $2
+        WHERE $1 IN (m.planta_origen_key, m.planta_destino_key)
+           OR (m.planta_origen_key IS NULL AND m.planta_destino_key IS NULL AND c.planta_actual_key = $1)
+        GROUP BY date_trunc('second', m.fecha), m.tipo_movimiento, m.usuario, m.operacion_comercial_id, m.certificado_id
+    ), todos AS (
+        SELECT * FROM pendientes UNION ALL SELECT * FROM identificados
+    )
+    SELECT *, SUM(entrada - salida) OVER (ORDER BY fecha, clave ROWS UNBOUNDED PRECEDING)::bigint AS acumulado
+    FROM todos ORDER BY fecha, clave`;
+
+exports.kardexChips = async (plantaKey, { desde, hasta, page, pageSize } = {}, user) => {
+    validarSedeAlmacenChips(plantaKey);
+    await validarAcceso(user, plantaKey);
+    if ((desde && !FECHA_KARDEX.test(desde)) || (hasta && !FECHA_KARDEX.test(hasta)) || (desde && hasta && desde > hasta)) {
+        throw errorInventarioChip('RANGO_FECHAS_INVALIDO', 400);
+    }
+    const tamano = Math.min(Math.max(parseInt(pageSize, 10) || 50, 1), 200);
+    const pagina = Math.max(parseInt(page, 10) || 1, 1);
+    const resumen = await exports.inventarioFisico(plantaKey, user);
+    const { rows } = await db.query(kardexSql(await deCentralSql()), [plantaKey, resumen.productoId]);
+    const totalMovimientos = rows.reduce((suma, r) => suma + Number(r.entrada) - Number(r.salida), 0);
+    const saldoInicial = resumen.saldos.fisico - totalMovimientos;
+    const dia = (fecha) => new Date(new Date(fecha).getTime() - 5 * 3600 * 1000).toISOString().slice(0, 10); // hora de Lima
+    let saldoAntes = saldoInicial;
+    const filas = [];
+    for (const r of rows) {
+        const saldo = saldoInicial + Number(r.acumulado);
+        if (desde && dia(r.fecha) < desde) { saldoAntes = saldo; continue; }
+        if (hasta && dia(r.fecha) > hasta) continue;
+        filas.push({
+            fecha: r.fecha, tipo: r.tipo, origen: r.origen, entrada: Number(r.entrada), salida: Number(r.salida),
+            informativo: Number(r.informativo), saldo, otraSede: r.otra_sede || null, usuario: r.usuario,
+            referencia: r.referencia || null, codigos: r.codigos || []
+        });
+    }
+    filas.reverse();
+    const total = filas.length;
+    return {
+        productoId: resumen.productoId, saldoActual: resumen.saldos.fisico, saldoInicial, saldoAntesDelRango: saldoAntes,
+        entradas: filas.reduce((s, f) => s + f.entrada, 0), salidas: filas.reduce((s, f) => s + f.salida, 0),
+        total, page: pagina, limit: tamano, totalPages: Math.ceil(total / tamano),
+        movimientos: filas.slice((pagina - 1) * tamano, pagina * tamano)
+    };
+};
+
+exports.movimientosChipSede = async (plantaKey, chipId, user) => {
+    await validarAcceso(user, plantaKey);
+    if (!/^[1-9][0-9]{0,15}$/.test(String(chipId))) throw errorInventarioChip('CHIP_NO_ENCONTRADO', 404);
+    const { rows: [chip] } = await db.query('SELECT id, numero_chip, producto_inventariable_id FROM fg_chip WHERE id = $1 AND planta_actual_key = $2', [chipId, plantaKey]);
+    if (!chip) throw errorInventarioChip('CHIP_NO_ENCONTRADO', 404);
+    const { rows } = await db.query([
+        'SELECT tipo_movimiento AS tipo, fecha::timestamptz, usuario FROM fg_chip_movimiento WHERE chip_id = $1',
+        '  AND ($2 IN (planta_origen_key, planta_destino_key))',
+        'UNION ALL SELECT tipo, fecha, usuario FROM fg_chip_inventario_pendiente',
+        "  WHERE sede_origen = $2 AND producto_inventariable_id = $3 AND tipo = 'CONSOLIDACION' AND $4 = ANY(codigos)",
+        'ORDER BY fecha DESC LIMIT 50'
+    ].join(' '), [chip.id, plantaKey, chip.producto_inventariable_id, chip.numero_chip]);
+    return rows;
+};
+
+exports.moverInventarioFisico = async (tipo, { plantaKey, destinoKey, cantidad, numeros, solicitud }, user) => {
+    const destino = tipo === 'TRANSFERENCIA' ? validarSedeTransferenciaChips(destinoKey) : null;
+    const origen = destino ? validarSedeTransferenciaChips(plantaKey) : validarSedeAlmacenChips(plantaKey);
+    if (destino === origen) throw new Error('SEDES_IGUALES');
+    await validarAcceso(user, origen);
+    if (destino) await validarAcceso(user, destino);
+
+    const clave = String(solicitud || '').toLowerCase();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(clave)) {
+        throw errorInventarioChip('SOLICITUD_CHIP_INVALIDA', 400);
+    }
+    let codigos = [];
+    let unidades = cantidad;
+    if (tipo === 'CONSOLIDACION') {
+        if (!Array.isArray(numeros) || numeros.length > 1000 ||
+            numeros.some(n => typeof n !== 'string' || !/^[A-Z0-9._/-]{1,40}$/i.test(n.trim()))) {
+            throw errorInventarioChip('LOTE_CONSOLIDACION_INVALIDO', 400);
+        }
+        codigos = [...new Set(numeros.map(n => n.trim().toUpperCase()))].sort();
+        if (codigos.length !== numeros.length) throw errorInventarioChip('LOTE_CONSOLIDACION_INVALIDO', 400);
+        unidades = codigos.length;
+    }
+    if (!Number.isSafeInteger(unidades) || unidades < 1 || unidades > 1000000) {
+        throw errorInventarioChip('CANTIDAD_INVALIDA', 400);
+    }
+
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        await adquirirLockCodigosChips(client);
+        const producto = await productoInventariable(client, null, true);
+        if (producto.tipo !== 'CHIP_SERIALIZADO') throw errorInventarioChip('PRODUCTO_CHIP_NO_SERIALIZADO', 409);
+        exigirStockPermitido(await productoInventariableEnSede(client, origen, producto.id, true));
+        if (destino) exigirStockPermitido(await productoInventariableEnSede(client, destino, producto.id, true));
+
+        const { rows: [previa] } = await client.query(
+            'SELECT * FROM fg_chip_inventario_pendiente WHERE solicitud = $1', [clave]);
+        if (previa) {
+            if (previa.tipo !== tipo || String(previa.producto_inventariable_id) !== String(producto.id)
+                || previa.sede_origen !== origen || previa.sede_destino !== destino || previa.cantidad !== unidades
+                || previa.usuario !== user.username || JSON.stringify(previa.codigos) !== JSON.stringify(codigos)) {
+                throw errorInventarioChip('SOLICITUD_CHIP_CONFLICTIVA', 409);
+            }
+            await client.query('COMMIT');
+            return { cantidad: unidades };
+        }
+        if (tipo !== 'RECEPCION') {
+            const { rows: [saldo] } = await client.query(saldoPendienteSql, [origen, producto.id]);
+            if (Number(saldo.pendiente) < unidades) throw errorInventarioChip('CHIP_PENDIENTE_INSUFICIENTE', 409);
+        }
+        if (tipo === 'CONSOLIDACION') {
+            const { rows: duplicados } = await client.query(
+                'SELECT numero_chip FROM fg_chip WHERE upper(numero_chip) = ANY($1::text[])', [codigos]);
+            if (duplicados.length) {
+                throw Object.assign(errorInventarioChip('CHIP_DUPLICADO', 409), {
+                    detalles: duplicados.map(r => r.numero_chip)
+                });
+            }
+            if (await migracion006Disponible(client)) {
+                const { rows: reservados } = await client.query(`SELECT numero_chip FROM fg_chip_codigo_reserva
+                    WHERE numero_chip = ANY($1::varchar[]) AND vence_en > NOW()`, [codigos]);
+                if (reservados.length) throw Object.assign(errorInventarioChip('CHIP_CODIGO_RESERVADO', 409), {
+                    detalles: reservados.map(r => r.numero_chip)
+                });
+            }
+            await client.query(`INSERT INTO fg_chip (producto_inventariable_id, numero_chip, planta_actual_key, creado_por)
+                SELECT $1, codigo, $2, $3 FROM unnest($4::text[]) AS lote(codigo)`,
+            [producto.id, origen, user.username, codigos]);
+        }
+        await client.query(`INSERT INTO fg_chip_inventario_pendiente
+            (solicitud, producto_inventariable_id, sede_origen, sede_destino, tipo, cantidad, codigos, usuario)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [clave, producto.id, origen, destino, tipo, unidades, codigos, user.username]);
+        await client.query('COMMIT');
+        return { cantidad: unidades };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        if (error.code === '23505' && error.constraint === 'fg_chip_numero_chip_key') {
+            throw errorInventarioChip('CHIP_DUPLICADO', 409);
+        }
+        throw error;
+    } finally {
+        client.release();
+    }
+};
+
 exports.reservar = async ({ plantaKey, numeroChip, operacionId, certificadoId }, user) => {
     await validarAcceso(user, plantaKey);
     const numero = normalizarNumeroChip(numeroChip);
@@ -1330,6 +1711,8 @@ exports.reservar = async ({ plantaKey, numeroChip, operacionId, certificadoId },
         const chip = chipRes.rows[0];
         if (chip.planta_actual_key !== plantaKey) throw new Error('CHIP_OTRA_SEDE');
         if (chip.estado !== 'DISPONIBLE') throw new Error('CHIP_NO_DISPONIBLE');
+        const asociacion = await client.query('SELECT 1 FROM fg_certificado_chip WHERE chip_id = $1', [chip.id]);
+        if (asociacion.rowCount) throw new Error('CHIP_ASIGNADO_CERTIFICADO');
         const op = await client.query('SELECT id,planta_key,estado FROM fg_operacion_comercial WHERE id=$1 FOR UPDATE', [operacionId]);
         if (!op.rowCount || op.rows[0].planta_key !== plantaKey || !['BORRADOR','PENDIENTE_PAGO'].includes(op.rows[0].estado)) throw new Error('OPERACION_NO_RESERVABLE');
         if (certificadoId) {
@@ -1375,6 +1758,8 @@ exports.iniciarVentaSoloChip = async ({ plantaKey, numeroChip, clienteId }, user
         const chip = chipRes.rows[0];
         if (chip.planta_actual_key !== plantaKey) throw new Error('CHIP_OTRA_SEDE');
         if (chip.estado !== 'DISPONIBLE') throw new Error('CHIP_NO_DISPONIBLE');
+        const asociacion = await client.query('SELECT 1 FROM fg_certificado_chip WHERE chip_id = $1', [chip.id]);
+        if (asociacion.rowCount) throw new Error('CHIP_ASIGNADO_CERTIFICADO');
 
         const pf = await client.query('SELECT * FROM fg_producto_facturacion WHERE id=$1', [config.producto_facturacion_id]);
         if (!pf.rowCount) throw new Error('PRODUCTO_FISCAL_CHIP_INVALIDO');
@@ -1441,7 +1826,7 @@ exports.vender = async ({ plantaKey, numeroChip, operacionId, detalleId }, user)
         if(!op.rowCount || !['PAGADO','FACTURADO'].includes(op.rows[0].estado)) throw new Error('OPERACION_NO_PAGADA');
         const detalle=await client.query('SELECT id,operacion_id,producto_facturacion_id FROM fg_operacion_detalle WHERE id=$1',[detalleId]);
         if(!detalle.rowCount || Number(detalle.rows[0].operacion_id)!==Number(operacionId) || Number(detalle.rows[0].producto_facturacion_id)!==Number(config.producto_facturacion_id)) throw new Error('DETALLE_CHIP_INVALIDO');
-        await client.query('INSERT INTO fg_operacion_detalle_chip(operacion_detalle_id,chip_id) VALUES($1,$2)',[detalleId,chip.id]);
+        await inventarioCantidadService.vincularChipVenta(client, { detalleId, chipId: chip.id });
         await client.query(`UPDATE fg_chip SET estado='VENDIDO',operacion_reserva_id=NULL,reservado_en=NULL,actualizado_por=$2,actualizado_en=NOW() WHERE id=$1`,[chip.id,user.username]);
         await client.query(`INSERT INTO fg_chip_movimiento(chip_id,tipo_movimiento,planta_origen_key,usuario,operacion_comercial_id) VALUES($1,'VENTA',$2,$3,$4)`,[chip.id,plantaKey,user.username,operacionId]);
         await client.query('COMMIT');

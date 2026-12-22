@@ -36,12 +36,14 @@ function generateConformidadHtml(data, options = { modo: "PREVIEW" }) {
     const normalizarCaracteristicaRegistrable = (valor) => String(valor || '-')
         .trim()
         .replace(/^RECTIFICACI[ÓO]N\s+DE\s+CARACTER[IÍ]STICAS\s+REGISTRABLES\s*:\s*/i, '')
-        .replace(/^\/+\s*/, '')
         .toUpperCase();
     const caracRegValor = variablesDinamicas
         ? '{{conformidad.caracteristica_registrable}}'
         : escapeHtml(normalizarCaracteristicaRegistrable(conf.caracteristica_registrable));
-    const caracRegText = `RECTIFICACION DE CARACTERISTICAS REGISTRABLES: /${caracRegValor}`;
+    // La barra solo aparece si el usuario la escribe. Un certificado ya emitido que no guardó su documento
+    // se vuelve a generar con la presentación con la que se emitió (barraHistorica).
+    const caracRegText = `RECTIFICACION DE CARACTERISTICAS REGISTRABLES: ${options.barraHistorica
+        ? `/${caracRegValor.replace(/^\/+\s*/, '')}` : caracRegValor}`;
 
     const claseTipo = (tipo) => variablesDinamicas
         ? `{{conformidad.clase_${tipo.toLowerCase()}}}`

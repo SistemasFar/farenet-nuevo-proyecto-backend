@@ -3,7 +3,9 @@ const db = require('../../../config/database');
 const { authFaregasMiddleware } = require('../middlewares/faregas-auth.middleware');
 const { crearMiddlewarePermisoFaregas } = require('../middlewares/faregas-permisos.middleware');
 const controller = require('../controllers/faregas-chips.controller');
+const { PERMISOS_CENTRAL } = require('../services/faregas-chips.service');
 const documentosElectronicosController = require('../controllers/faregas-documentos-electronicos.controller');
+const solicitudesController = require('../controllers/faregas-solicitudes-operacion.controller');
 const router = express.Router();
 
 const permiso = (...claves) => crearMiddlewarePermisoFaregas(db, {
@@ -15,13 +17,13 @@ const permiso = (...claves) => crearMiddlewarePermisoFaregas(db, {
 // MENU_CHIPS_* cubra sus CHIPS_* habituales. Se sigue exigiendo el submódulo
 // correspondiente, también al entrar por URL directa.
 const inventario = (...operativo) => [permiso('MENU_CHIPS_INVENTARIO'), permiso(...operativo)];
+// Almacén central: cada acción tiene su permiso y todas exigen además el submódulo Inventario y la consulta central.
+const central = (...acciones) => [permiso('MENU_CHIPS_INVENTARIO'), crearMiddlewarePermisoFaregas(db, {
+    allOf: acciones.map((accion) => PERMISOS_CENTRAL[accion]),
+    message: 'No tiene permiso para esta operación del Almacén central de chips.'
+})];
 const tipos = (...operativo) => [permiso('MENU_CHIPS_TIPOS'), permiso(...operativo)];
 const ventas = (...operativo) => [permiso('MENU_CHIPS_VENTAS'), permiso(...operativo)];
-const requiereAnulacionFiscalChips = crearMiddlewarePermisoFaregas(db, {
-    allOf: ['MENU_CHIPS_VENTAS', 'FAREGAS_ANULAR_COMPROBANTE'],
-    message: 'No tiene autorización para anular comprobantes electrónicos.'
-});
-
 router.use(authFaregasMiddleware);
 router.get('/productos/catalogos', permiso('MENU_CHIPS_TIPOS', 'MENU_CHIPS_INVENTARIO'), permiso('CHIPS_VER', 'CHIPS_CONFIGURAR'), controller.catalogosProductosInventariables);
 router.get('/productos', permiso('MENU_CHIPS_TIPOS', 'MENU_CHIPS_INVENTARIO'), permiso('CHIPS_VER', 'CHIPS_CONFIGURAR'), controller.listarProductosInventariables);
@@ -37,15 +39,26 @@ router.get('/resumen',...inventario('CHIPS_VER'),controller.resumen);
 // Se consulta desde el wizard de NuevoCertificado, no desde Chips: conserva el
 // permiso amplio que tenía para no afectar el flujo de certificados.
 router.get('/disponibilidad/:numeroChip',permiso('MENU_INICIO', 'MENU_CHIPS_INVENTARIO'),controller.consultarDisponibilidad);
-router.post('/ingresos/proponer-codigos',...inventario('CHIPS_INGRESAR'),controller.proponerCodigosDisponibles);
-router.post('/ingresos',...inventario('CHIPS_INGRESAR'),controller.ingresar);
+router.get('/almacen-central', ...central('ver'), controller.almacenCentral);
+router.get('/almacen-central/kardex', ...central('ver'), controller.kardexAlmacenCentral);
+router.post('/almacen-central/recepciones', ...central('ver', 'recibir'), controller.recibirEnCentral);
+router.post('/almacen-central/recepciones/:solicitud/anular', ...central('ver', 'recibir'), controller.anularRecepcionCentral);
+router.post('/almacen-central/distribuciones', ...central('ver', 'distribuir'), controller.distribuirDesdeCentral);
+router.get('/inventario-fisico/chips/:id/movimientos', ...inventario('CHIPS_VER'), controller.movimientosChipSede);
+router.get('/inventario-fisico/sedes', ...inventario('CHIPS_VER'), controller.sedesInventarioFisico);
+router.get('/inventario-fisico/kardex', ...inventario('CHIPS_VER'), controller.kardexChips);
+router.get('/inventario-fisico', ...inventario('CHIPS_VER'), controller.inventarioFisico);
+router.post('/inventario-fisico/recepciones', ...inventario('CHIPS_INGRESAR'), controller.recibirStockFisico);
+router.post('/inventario-fisico/consolidaciones', ...inventario('CHIPS_INGRESAR'), controller.consolidarStockFisico);
+router.post('/inventario-fisico/transferencias', ...inventario('CHIPS_TRANSFERIR'), controller.transferirPendientes);
+router.post(['/ingresos', '/ingresos/proponer-codigos'], ...inventario('CHIPS_INGRESAR'), controller.ingresoSerialAnterior);
 router.post('/inventario-cantidad/ingresos',...inventario('CHIPS_INGRESAR'),controller.ingresarCantidad);
 router.get('/inventario-cantidad/:productoInventariableId/movimientos',...inventario('CHIPS_VER'),controller.listarMovimientosCantidad);
 router.post('/transferencias',...inventario('CHIPS_TRANSFERIR'),controller.transferir);
 // Lectura: consultar el histórico de ventas.
 router.get('/ventas',...ventas('CHIPS_VER'),controller.listarVentas);
 router.get('/ventas/:operacionId',...ventas('CHIPS_VER'),controller.obtenerDetalleVenta);
-router.post('/ventas/:operacionId/facturacion/anulaciones',requiereAnulacionFiscalChips,documentosElectronicosController.generarAnulacionOperacion);
+router.post('/ventas/:operacionId/facturacion/solicitudes-anulacion',...ventas('CHIPS_VER'),solicitudesController.crearAnulacionVenta);
 router.post('/ventas/:operacionId/facturacion/anulaciones/:anulacionId/consultar',...ventas('CHIPS_VER'),documentosElectronicosController.consultarAnulacionOperacion);
 // Escritura: reservar/liberar, validar y registrar la venta con su comprobante.
 router.post('/reservas',...ventas('CHIPS_VENDER'),controller.reservar);

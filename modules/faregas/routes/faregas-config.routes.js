@@ -33,6 +33,7 @@ router.post('/empresas', requireConfigEmpresasPerm, configController.crearEmpres
 router.put('/empresas/:key', requireConfigEmpresasPerm, configController.editarEmpresa);
 router.put('/empresas/:key/estado', requireConfigEmpresasPerm, configController.cambiarEstadoEmpresa);
 router.put('/sedes/:key/empresa', requireConfigEmpresasPerm, configController.asignarEmpresaSede);
+router.put('/sedes/:key/contacto', requireConfigEmpresasPerm, configController.actualizarContactoSede);
 
 router.get('/servicios', requireConfigServiciosOProductosPerm, configController.getServicios);
 router.get('/servicios/sedes', requireConfigServiciosOProductosPerm, configController.obtenerSedesPorServicio);
@@ -72,7 +73,7 @@ router.put('/tarifas/:id/estado', requireConfigTarifasPerm, tarifasAdminControll
 
 router.get('/series/sedes', requireConfigSeriesPerm, seriesController.listarSedes);
 // Maestro de series para la pantalla de Configuración: sede opcional y sin
-// sustitución por `seriedocumentobase`. Reutiliza el permiso CONFIGURACION_SERIES.
+// sustitución por `seriedocumentobase`. Exige MENU_FACTURACION_SERIES.
 router.get('/series/maestro', requireConfigSeriesPerm, seriesController.listarMaestro);
 router.get('/series', requireConfigSeriesPerm, seriesController.listar);
 router.post('/series', requireConfigSeriesPerm, seriesController.crear);

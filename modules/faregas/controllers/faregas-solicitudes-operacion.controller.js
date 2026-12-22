@@ -28,11 +28,16 @@ const MENSAJES = {
     SOLICITUD_FECHA_EMISION_FISCAL_NO_DISPONIBLE: 'No se pudo verificar la fecha fiscal del comprobante. No se creó la solicitud.',
     SOLICITUD_ANULACION_PLAZO_VENCIDO: 'La ventana operativa de 24 horas para solicitar la anulación directa ya venció. Evalúe la regularización tributaria correspondiente.',
     FECHA_EMISION_FISCAL_NO_DISPONIBLE: 'No se encontró una fecha fiscal verificable en el comprobante; no se creó la solicitud.',
+    OPERACION_ID_INVALIDO: 'La operación de inventario indicada no es válida.',
+    FACTURACION_FALTANTE: 'La venta de inventario no tiene un comprobante asociado.',
+    DOCUMENTO_NO_ANULABLE: 'El estado fiscal del comprobante no permite enviar la baja. Revisa el resultado del proveedor.',
     ANULACION_SOLO_DIA_EMISION: 'La anulación solo puede solicitarse durante el día fiscal de emisión, según la hora de Perú.',
     NOTA_CREDITO_SOLO_DIA_POSTERIOR: 'La nota de crédito solo puede solicitarse desde el día siguiente a la fecha fiscal de emisión, según la hora de Perú.',
     SOLICITUD_NO_ENCONTRADA: 'La solicitud no existe.',
     SOLICITUD_PERMISO_DENEGADO: 'No tiene autorización para realizar esta acción.',
     SOLICITUD_SEDE_NO_AUTORIZADA: 'No tiene acceso a la sede de esta solicitud.',
+    ESQUELA_SIN_COMPROBANTE_PROPIO: 'Este certificado se emitió por esquela y no tiene comprobante propio: solo admite solicitudes sobre el certificado.',
+    COMPROBANTE_SUSTENTA_ESQUELA: 'El comprobante sustenta una certificación por esquela. No admite anulación, nota de crédito ni rectificación fiscal.',
     SOLICITUD_AUTODECISION_PROHIBIDA: 'El solicitante no puede aprobar ni rechazar su propia solicitud. La autoejecución exige el permiso excepcional FAREGAS_SOLICITUD_AUTOEJECUTAR.',
     SOLICITUD_AUTOEJECUCION_NO_AUTORIZADA: 'Emitir con una autorización propia requiere el permiso excepcional FAREGAS_SOLICITUD_AUTOEJECUTAR.',
     SOLICITUD_AUTOEJECUCION_CONFIRMACION_REQUERIDA: 'Confirme expresamente la autoejecución excepcional antes de continuar.',
@@ -212,6 +217,20 @@ exports.ejecutarRectificacionCertificado = async (req, res) => {
             oficialAplicado: resultado.oficialAplicado,
             requiereIntervencion: resultado.requiereIntervencion
         });
+    } catch (error) { return responderError(res, error); }
+};
+
+exports.crearAnulacionVenta = async (req, res) => {
+    try {
+        const resultado = await solicitudesService.crearAnulacionVenta(req.params.operacionId, req.body || {}, req.user);
+        return res.status(resultado.creada ? 201 : 200).json({ ok: true, data: resultado.solicitud });
+    } catch (error) { return responderError(res, error); }
+};
+
+exports.ejecutarAnulacionVenta = async (req, res) => {
+    try {
+        const data = await solicitudesService.ejecutarAnulacionVenta(req.params.id, req.body || {}, req.user);
+        return res.json({ ok: true, data });
     } catch (error) { return responderError(res, error); }
 };
 

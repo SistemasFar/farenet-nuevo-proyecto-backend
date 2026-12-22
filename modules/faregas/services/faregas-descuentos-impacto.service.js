@@ -88,12 +88,11 @@ const calcularImpactoEnTransaccion = async (client, descuentoId, descuentoPrevio
 
     const ambiente = documentoTributarioPolicy.entornoFacturacionEfectivo();
     const limpiezaHabilitada = documentoTributarioPolicy.permiteLimpiezaDeDatosDePrueba();
+    // Una campaña sin usos no tiene evidencia que proteger: su eliminación depende
+    // sólo del permiso del módulo y del historial, no del ambiente de facturación.
     const bloqueos = [];
-    if (!limpiezaHabilitada) {
-        bloqueos.push({
-            motivo: 'AMBIENTE_PRODUCCION',
-            detalle: `El ambiente es ${ambiente}: la limpieza de campañas sólo está habilitada en DEMO/desarrollo.`
-        });
+    if (usosResult.rows.length || codigos.some(codigo => Number(codigo.usos_realizados) > 0)) {
+        bloqueos.push({ motivo: 'DESCUENTO_CON_HISTORIAL', detalle: 'Tiene usos registrados. Se conservará el historial.' });
     }
 
     return {
@@ -145,22 +144,12 @@ const preview = async (descuentoId) => {
 };
 
 const eliminarDescuentoConDependencias = async (client, impacto) => {
-    if (!impacto.limpiezaHabilitada) {
-        throw errorNegocio('AMBIENTE_PRODUCCION', 409, { ambiente: impacto.ambiente });
-    }
     if (impacto.bloqueos.length > 0) {
         throw errorNegocio('DESCUENTO_BLOQUEADO', 409, { bloqueos: impacto.bloqueos });
     }
 
     const descuentoId = Number(impacto.descuento.id);
     const codigoIds = idList(impacto.codigos);
-
-    // 1. Usos de prueba: se borra sólo el registro del descuento. Los
-    //    certificados, facturaciones, órdenes y operaciones se conservan.
-    const usosEliminados = await client.query(
-        'DELETE FROM fg_descuentocomprobante WHERE (cardinality($1::bigint[]) > 0 AND descuento_cliente_id = ANY($1::bigint[])) OR descuento_id = $2',
-        [codigoIds, descuentoId]
-    );
 
     // 2. Configuración de servicios y alcances: se borra la relación, el
     //    servicio del catálogo permanece intacto.
@@ -189,7 +178,7 @@ const eliminarDescuentoConDependencias = async (client, impacto) => {
         descuentoEliminado: descuentoEliminado.rowCount,
         codigosEliminados: codigosEliminados.rowCount,
         configuracionesEliminadas: configuracionesEliminadas.rowCount,
-        usosEliminados: usosEliminados.rowCount,
+        usosEliminados: 0,
         serviciosPreservados: impacto.serviciosPreservados.length
     };
 };

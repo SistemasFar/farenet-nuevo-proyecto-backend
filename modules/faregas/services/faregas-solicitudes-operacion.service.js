@@ -25,6 +25,8 @@ const {
 } = require('./faregas-notas-credito.constants');
 const {
     TIPOS_SOLICITUD,
+    TIPOS_REGISTRO,
+    TIPO_CERTIFICACION_ESQUELA,
     ESTADOS_SOLICITUD,
     ESTADOS_QUE_BLOQUEAN,
     PERMISOS_SOLICITUD,
@@ -132,6 +134,12 @@ const enteroPositivo = (valor, codigo = 'IDENTIFICADOR_INVALIDO') => {
 const normalizarTipo = (valor) => {
     const tipo = String(valor || '').trim().toUpperCase();
     if (!TIPOS_SOLICITUD.includes(tipo)) throw errorNegocio('TIPO_SOLICITUD_INVALIDO');
+    return tipo;
+};
+
+const normalizarTipoConsulta = (valor) => {
+    const tipo = String(valor || '').trim().toUpperCase();
+    if (!TIPOS_REGISTRO.includes(tipo)) throw errorNegocio('TIPO_SOLICITUD_INVALIDO');
     return tipo;
 };
 
@@ -317,6 +325,7 @@ const consultaContextoCertificado = (bloquear = false) => `
         f.sunat_description,
         f.sunat_responsecode,
         f.entorno_facturador,
+        f.codigo_hash,
         f.enlace_pdf,
         f.enlace_xml,
         ${SQL_CAMPOS_IMPORTE_FINAL_CONTEXTO},
@@ -407,9 +416,32 @@ const validarAccesoPlanta = async (executor, usuario, plantaKey, empresaKey = nu
     throw errorNegocio('SOLICITUD_SEDE_NO_AUTORIZADA', 403);
 };
 
+const esAnulacionInventario = row => row.tipo_operacion === 'ANULAR_COMPROBANTE'
+    && row.certificado_id == null && row.datos_propuestos?.origen === 'VENTA_INVENTARIO';
+
+const esSolicitudOperativa = row => esAnulacionInventario(row)
+    || ['ANULAR_AMBOS', 'EMITIR_NOTA_CREDITO', 'RECTIFICAR_CERTIFICADO'].includes(row.tipo_operacion);
+
+const consultaContextoVentaInventario = `
+    SELECT f.*, f.id AS facturacion_id, f.estado AS facturacion_estado,
+           f.fecha_documento::text AS fecha_documento, p.empresa_key
+    FROM fg_facturacion f
+    JOIN fg_operacion_comercial o ON o.id = f.operacion_id AND o.planta_key = f.planta_key
+    JOIN fg_planta p ON p.key = o.planta_key
+    WHERE o.id = $1 AND f.certificado_id IS NULL
+      AND EXISTS (
+        SELECT 1 FROM fg_operacion_detalle d
+        WHERE d.operacion_id = o.id AND d.certificado_id IS NULL
+          AND (EXISTS (SELECT 1 FROM fg_operacion_detalle_chip c WHERE c.operacion_detalle_id = d.id)
+               OR EXISTS (SELECT 1 FROM fg_inventario_cantidad_movimiento m
+                           WHERE m.operacion_detalle_id = d.id AND m.tipo_movimiento = 'VENTA'))
+      )
+    ORDER BY f.id DESC LIMIT 1 FOR UPDATE OF f
+`;
+
 const validarVentanaAnulacionDirecta = (row, tipo) => {
     if (!row.facturacion_id) return;
-    if (tipo === 'ANULAR_AMBOS') {
+    if (tipo === 'ANULAR_AMBOS' || tipo === 'ANULAR_COMPROBANTE') {
         exigirVentanaDiaFiscal(row.fecha_documento, 'ANULAR');
     } else if (tipo === 'EMITIR_NOTA_CREDITO') {
         exigirVentanaDiaFiscal(row.fecha_documento, 'NOTA_CREDITO');
@@ -469,6 +501,7 @@ const estadoSolicitudComprobante = (row) => {
         nro_comprobante: row.nro_comprobante,
         serie: row.serie,
         numero: row.numero,
+        codigo_hash: row.codigo_hash,
         enlace_pdf: row.enlace_pdf,
         enlace_xml: row.enlace_xml
     })) {
@@ -506,8 +539,35 @@ const validarContextoParaTipo = (row, tipo, opciones = {}) => {
     }
 };
 
+/** Datos de la certificación por esquela guardados al emitir: certificado nuevo, origen y comprobante original. */
+const mapearEsquela = (row) => {
+    if (row.tipo_operacion !== TIPO_CERTIFICACION_ESQUELA) return null;
+    const resultado = row.resultado_tecnico || {};
+    const comprobante = row.datos_originales_comprobante || {};
+    const origen = row.datos_originales_certificado || {};
+    return {
+        certificadoNuevoId: row.certificado_id === null ? null : Number(row.certificado_id),
+        certificadoNuevo: row.numero_certificado || resultado.numeroCertificado || null,
+        origenCertificadoId: resultado.origenCertificadoId ?? origen.certificadoId ?? null,
+        certificadoAnterior: resultado.origenNumeroCertificado || origen.numeroCertificado || null,
+        operacionOriginal: resultado.origenCertificadoId ?? origen.operacionId ?? null,
+        tipoOrigen: resultado.tipoOrigen || origen.tipoOrigen || null,
+        estadoRelacion: resultado.estadoRelacion || null,
+        comprobanteOriginal: comprobante.nroComprobante || null,
+        facturacionOriginalId: comprobante.facturacionId ?? resultado.facturacionOriginalId ?? null,
+        importeOriginal: comprobante.importeOriginal ?? null,
+        importeNuevoCobro: 0,
+        resultadoAnterior: origen.resultadoAnterior || null,
+        numeroOperacion: resultado.numeroOperacionEsquela || null,
+        placa: resultado.placa || origen.placa || null,
+        resultadoInspeccion: resultado.resultadoInspeccion || (resultado.estadoRelacion === 'DESAPROBADO' ? 'DESAPROBADO' : 'APROBADO'),
+        raizCertificadoId: resultado.raizCertificadoId ?? null
+    };
+};
+
 const mapearSolicitud = (row) => {
     const importeFinal = evaluarImporteFinalCertificado(row);
+    const esquela = mapearEsquela(row);
     return {
     id: Number(row.id),
     tipoOperacion: row.tipo_operacion,
@@ -540,12 +600,14 @@ const mapearSolicitud = (row) => {
     fechaModificacion: row.fecha_modificacion,
     numeroCertificado: row.numero_certificado || row.datos_originales_certificado?.numero || null,
     tipoCertificado: row.tipo_certificado_nombre || row.datos_originales_certificado?.tipo || null,
-    nroComprobante: row.nro_comprobante || row.datos_originales_comprobante?.numero || null,
+    nroComprobante: esquela ? esquela.comprobanteOriginal
+        : row.nro_comprobante || row.datos_originales_comprobante?.numero || null,
+    esquela,
     placa: row.placa || row.datos_originales_certificado?.placa || null,
-    importeFinal: importeFinal.determinable ? importeFinal.importeFinal : null,
+    importeFinal: esquela ? 0 : importeFinal.determinable ? importeFinal.importeFinal : null,
     monedaImporteFinal: importeFinal.moneda || null,
-    anulacionImporteCero: importeFinal.determinable === true && importeFinal.esCero === true,
-    anulacionImporteNoDeterminable: importeFinal.determinable !== true
+    anulacionImporteCero: !esquela && importeFinal.determinable === true && importeFinal.esCero === true,
+    anulacionImporteNoDeterminable: !esquela && importeFinal.determinable !== true
     };
 };
 
@@ -579,6 +641,23 @@ const registrarEvento = async (executor, {
         solicitudId, tipoEvento, estadoAnterior, estadoPosterior, username,
         comentario, metadatos ? JSON.stringify(metadatos) : null
     ]);
+};
+
+/**
+ * Certificación por esquela: el certificado nuevo no tiene comprobante propio, y el comprobante original sustenta
+ * los certificados emitidos por esquela. Ninguna solicitud fiscal puede dejar a uno de ellos sin sustento.
+ */
+const TIPOS_FISCALES_ESQUELA = new Set(['ANULAR_COMPROBANTE', 'ANULAR_AMBOS', 'EMITIR_NOTA_CREDITO', 'RECTIFICAR_COMPROBANTE', 'RECTIFICAR_AMBOS']);
+const validarRelacionEsquela = async (client, certificadoId, tipo) => {
+    if (!TIPOS_FISCALES_ESQUELA.has(tipo)) return;
+    const { rows: [instalada] } = await client.query("SELECT to_regclass('public.fg_certificado_esquela') IS NOT NULL AS ok");
+    if (!instalada?.ok) return;
+    const { rows: [relacion] } = await client.query(`
+        SELECT (SELECT 1 FROM fg_certificado_esquela WHERE certificado_id = $1) AS es_esquela,
+               (SELECT 1 FROM fg_certificado_esquela WHERE raiz_certificado_id = $1 AND estado IN ('BORRADOR', 'EMITIDO') LIMIT 1) AS sustenta`,
+    [certificadoId]);
+    if (relacion?.es_esquela) throw errorNegocio('ESQUELA_SIN_COMPROBANTE_PROPIO', 409);
+    if (relacion?.sustenta) throw errorNegocio('COMPROBANTE_SUSTENTA_ESQUELA', 409);
 };
 
 const crearServicio = (database = db, config = {}) => {
@@ -662,18 +741,32 @@ const crearServicio = (database = db, config = {}) => {
         // Solicitar una nota no concede autorización para aprobarla ni emitirla.
         if (tipo !== 'EMITIR_NOTA_CREDITO') exigirPermiso(permisos, PERMISOS_SOLICITUD.CREAR);
 
-        const certificadoId = enteroPositivo(entrada?.certificadoId, 'CERTIFICADO_ID_INVALIDO');
-        const motivo = texto(entrada?.motivo, 500, true);
+        const operacionInventarioId = opciones.operacionInventarioId;
+        const certificadoId = operacionInventarioId ? null : enteroPositivo(entrada?.certificadoId, 'CERTIFICADO_ID_INVALIDO');
+        const motivo = texto(entrada?.motivo, operacionInventarioId ? 100 : 500, true);
         const observaciones = texto(entrada?.observaciones, 2000);
         const idempotenciaClave = normalizarUuid(entrada?.idempotenciaClave);
 
-        const contextoResult = await client.query(consultaContextoCertificado(true), [certificadoId]);
-        if (contextoResult.rowCount === 0) throw errorNegocio('CERTIFICADO_NO_ENCONTRADO', 404);
+        if (operacionInventarioId && (!permisos.has('MENU_CHIPS_VENTAS') || !userContext.planta_key)) {
+            throw errorNegocio('SOLICITUD_PERMISO_DENEGADO', 403);
+        }
+        const contextoResult = operacionInventarioId
+            ? await client.query(consultaContextoVentaInventario, [operacionInventarioId])
+            : await client.query(consultaContextoCertificado(true), [certificadoId]);
+        if (!contextoResult.rowCount) throw errorNegocio(operacionInventarioId ? 'FACTURACION_FALTANTE' : 'CERTIFICADO_NO_ENCONTRADO', 404);
         const contexto = contextoResult.rows[0];
         await validarAccesoPlanta(client, usuario, contexto.planta_key, contexto.empresa_key);
-        validarContextoParaTipo(contexto, tipo, {
-            permitirComprobanteNoEmitido: opciones.flujoAnulacionTotal === true
-        });
+        if (operacionInventarioId) {
+            if (String(userContext.planta_key) !== String(contexto.planta_key)) throw errorNegocio('SOLICITUD_SEDE_NO_AUTORIZADA', 403);
+            if (!esDocumentoBaseOperable(contexto) || !(Number(contexto.importe_total) > 0)) {
+                throw errorNegocio('DOCUMENTO_NO_ANULABLE', 409);
+            }
+        } else {
+            validarContextoParaTipo(contexto, tipo, {
+                permitirComprobanteNoEmitido: opciones.flujoAnulacionTotal === true
+            });
+            await validarRelacionEsquela(client, certificadoId, tipo);
+        }
 
         // Exclusión mutua fiscal: verificar operaciones incompatibles para el mismo comprobante.
         if (contexto.facturacion_id) {
@@ -703,7 +796,14 @@ const crearServicio = (database = db, config = {}) => {
                     });
                 }
             }
-            if (tipo === 'ANULAR_AMBOS') {
+            if (operacionInventarioId) {
+                const baja = await client.query(`
+                    SELECT 1 FROM fg_documento_anulacion
+                    WHERE facturacion_id = $1 AND estado IN ('BORRADOR', 'PENDIENTE', 'ACEPTADO') LIMIT 1
+                `, [contexto.facturacion_id]);
+                if (baja.rowCount) throw errorNegocio('OPERACION_FISCAL_INCOMPATIBLE', 409);
+            }
+            if (tipo === 'ANULAR_AMBOS' || operacionInventarioId) {
                 // No permitir anulación si hay una nota de crédito en trámite o aceptada
                 const notaActiva = await client.query(`
                     SELECT id FROM fg_credito
@@ -718,7 +818,7 @@ const crearServicio = (database = db, config = {}) => {
                 }
             }
         }
-        const datosPropuestos = validarDatosPropuestos(
+        const datosPropuestos = operacionInventarioId ? { origen: 'VENTA_INVENTARIO', operacionId: operacionInventarioId } : validarDatosPropuestos(
             tipo,
             entrada?.datosPropuestos,
             camposRectificablesCertificado(contexto.tipo_certificado_clave)
@@ -731,7 +831,9 @@ const crearServicio = (database = db, config = {}) => {
         `, [usuario.username, idempotenciaClave]);
         if (existenteIdempotente.rowCount > 0) {
             const existente = existenteIdempotente.rows[0];
-            if (Number(existente.certificado_id) !== certificadoId || existente.tipo_operacion !== tipo) {
+            if (existente.tipo_operacion !== tipo || (operacionInventarioId
+                ? !esAnulacionInventario(existente) || String(existente.facturacion_id) !== String(contexto.facturacion_id)
+                : Number(existente.certificado_id) !== certificadoId)) {
                 throw errorNegocio('IDEMPOTENCIA_REUTILIZADA', 409);
             }
             return { solicitud: mapearSolicitud(existente), creada: false };
@@ -798,10 +900,10 @@ const crearServicio = (database = db, config = {}) => {
             `, [
                 tipo, certificadoId, facturacionId, contexto.empresa_key, contexto.planta_key,
                 usuario.username, motivo, observaciones,
-                JSON.stringify(snapshotCertificado(contexto)),
+                operacionInventarioId ? null : JSON.stringify(snapshotCertificado(contexto)),
                 contexto.facturacion_id ? JSON.stringify(snapshotComprobante(contexto)) : null,
                 datosPropuestos ? JSON.stringify(datosPropuestos) : null,
-                contexto.fecha_emision || null,
+                (operacionInventarioId ? contexto.fecha_documento : contexto.fecha_emision) || null,
                 idempotenciaClave
             ]);
         } catch (error) {
@@ -873,7 +975,7 @@ const crearServicio = (database = db, config = {}) => {
             if (!ESTADOS_SOLICITUD.includes(estado)) throw errorNegocio('ESTADO_SOLICITUD_INVALIDO');
             agregar('s.estado = ?', estado);
         }
-        if (filtros.tipoOperacion) agregar('s.tipo_operacion = ?', normalizarTipo(filtros.tipoOperacion));
+        if (filtros.tipoOperacion) agregar('s.tipo_operacion = ?', normalizarTipoConsulta(filtros.tipoOperacion));
         if (filtros.plantaKey) {
             if (!alcance.plantas.includes(filtros.plantaKey)) throw errorNegocio('SOLICITUD_SEDE_NO_AUTORIZADA', 403);
             agregar('s.planta_key = ?', filtros.plantaKey);
@@ -925,6 +1027,7 @@ const crearServicio = (database = db, config = {}) => {
         const permisos = alcance.permisos;
         const esPropia = row.usuario_solicitante === alcance.usuario.username;
         const esRectificacion = row.tipo_operacion === 'RECTIFICAR_CERTIFICADO';
+        const esVentaInventario = esAnulacionInventario(row);
         const esAutorizacionNota = row.tipo_operacion === 'EMITIR_NOTA_CREDITO';
         const importeFinalSolicitud = evaluarImporteFinalCertificado(row);
         const bloqueoImporte = row.tipo_operacion === 'ANULAR_AMBOS' && (
@@ -939,19 +1042,21 @@ const crearServicio = (database = db, config = {}) => {
             PERMISOS_SOLICITUD.EJECUTAR_ANULACION_CERTIFICADO,
             PERMISOS_SOLICITUD.AUTOEJECUTAR
         ];
-        const permisosFaltantes = esPropia && row.tipo_operacion === 'ANULAR_AMBOS'
-            ? permisosAutoejecucion.filter((permiso) => !permisos.has(permiso))
+        const permisosFaltantes = esPropia && (row.tipo_operacion === 'ANULAR_AMBOS' || esVentaInventario)
+            ? permisosAutoejecucion.map(permiso => esVentaInventario && permiso === PERMISOS_SOLICITUD.EJECUTAR_ANULACION_CERTIFICADO
+                ? 'FAREGAS_ANULAR_COMPROBANTE' : permiso).filter(permiso => !permisos.has(permiso))
             : [];
         const permisoEjecucion = esRectificacion
             ? PERMISOS_SOLICITUD.EJECUTAR_RECTIFICACION_CERTIFICADO
             : PERMISOS_SOLICITUD.EJECUTAR_ANULACION_CERTIFICADO;
-        const tienePermisoEjecucion = permisos.has(permisoEjecucion)
-            || permisos.has(PERMISOS_SOLICITUD.ADMINISTRAR);
+        const tienePermisoEjecucion = esVentaInventario
+            ? permisos.has(PERMISOS_SOLICITUD.EJECUTAR_ANULACION_VENTA)
+            : permisos.has(permisoEjecucion) || permisos.has(PERMISOS_SOLICITUD.ADMINISTRAR);
         // La rectificación se ejecuta exclusivamente con la solicitud aprobada.
         // La anulación fiscal conserva sus estados de recuperación.
         const estadoEjecutable = esRectificacion
             ? row.estado === 'APROBADA'
-            : ['APROBADA', 'REQUIERE_INTERVENCION', 'ERROR'].includes(row.estado);
+            : esVentaInventario ? row.estado === 'APROBADA' : ['APROBADA', 'REQUIERE_INTERVENCION', 'ERROR'].includes(row.estado);
         let puedeEjecutar = !esAutorizacionNota && estadoEjecutable && tienePermisoEjecucion
             && (esRectificacion || !esPropia || permisosFaltantes.length === 0)
             && !bloqueoImporte;
@@ -966,9 +1071,10 @@ const crearServicio = (database = db, config = {}) => {
         else if (row.estado === 'PENDIENTE_APROBACION') motivoBloqueo = 'La solicitud aún no está aprobada.';
         else if (['RECHAZADA', 'CANCELADA'].includes(row.estado)) motivoBloqueo = `La solicitud está ${row.estado}.`;
         else if (row.estado === 'EN_EJECUCION') motivoBloqueo = 'La solicitud está en ejecución.';
+        else if (row.tipo_operacion === TIPO_CERTIFICACION_ESQUELA) motivoBloqueo = 'Registro automático de una certificación por esquela emitida: no admite ejecución.';
         else if (row.estado === 'COMPLETADA') motivoBloqueo = 'La solicitud ya fue completada.';
         else if (esRectificacion && row.estado !== 'APROBADA') motivoBloqueo = 'La rectificación sólo puede ejecutarse cuando la solicitud está aprobada.';
-        else if (!esRectificacion && row.tipo_operacion !== 'ANULAR_AMBOS') motivoBloqueo = 'El tipo de operación no admite ejecución fiscal.';
+        else if (!esRectificacion && !esVentaInventario && row.tipo_operacion !== 'ANULAR_AMBOS') motivoBloqueo = 'El tipo de operación no admite ejecución fiscal.';
 
         let estadoFiscalActual = null;
         let resolucionFiscal = null;
@@ -1073,14 +1179,14 @@ const crearServicio = (database = db, config = {}) => {
             || !esAutoaprobacion
             || permisos.has(PERMISOS_SOLICITUD.AUTOEJECUTAR);
         const puedeAprobarSolicitud = row.estado === 'PENDIENTE_APROBACION'
-            && ['ANULAR_AMBOS', 'EMITIR_NOTA_CREDITO', 'RECTIFICAR_CERTIFICADO'].includes(row.tipo_operacion)
+            && esSolicitudOperativa(row)
             && permisos.has(PERMISOS_SOLICITUD.APROBAR)
             && (!esAutoaprobacion || permisos.has(PERMISOS_SOLICITUD.AUTOAPROBAR))
             && autoaprobacionNotaPermitida
             && !bloqueoImporte;
         const puedeAprobarYEjecutar = puedeAprobarSolicitud
             && !esAutorizacionNota
-            && !esRectificacion
+            && !esRectificacion && !esVentaInventario
             && permisos.has(PERMISOS_SOLICITUD.EJECUTAR_ANULACION_CERTIFICADO)
             && (!esAutoaprobacion || permisos.has(PERMISOS_SOLICITUD.AUTOEJECUTAR))
             && !bloqueoImporte;
@@ -1091,7 +1197,7 @@ const crearServicio = (database = db, config = {}) => {
                 motivoBloqueoAprobacion = mensajeBloqueoImporte;
             } else if (row.estado !== 'PENDIENTE_APROBACION') {
                 motivoBloqueoAprobacion = `La solicitud está en estado ${row.estado}; no admite aprobación.`;
-            } else if (!['ANULAR_AMBOS', 'EMITIR_NOTA_CREDITO', 'RECTIFICAR_CERTIFICADO'].includes(row.tipo_operacion)) {
+            } else if (!esSolicitudOperativa(row)) {
                 motivoBloqueoAprobacion = 'El tipo de solicitud se conserva únicamente como historial.';
             } else if (!permisos.has(PERMISOS_SOLICITUD.APROBAR)) {
                 motivoBloqueoAprobacion = `Falta el permiso ${PERMISOS_SOLICITUD.APROBAR}.`;
@@ -1101,15 +1207,61 @@ const crearServicio = (database = db, config = {}) => {
                 && !permisos.has(PERMISOS_SOLICITUD.AUTOEJECUTAR)) {
                 motivoBloqueoAprobacion = `Emitir con una autorización propia exige el permiso ${PERMISOS_SOLICITUD.AUTOEJECUTAR}.`;
             }
-        } else if (!esAutorizacionNota && !esRectificacion && !puedeAprobarYEjecutar) {
+        } else if (!esAutorizacionNota && !esRectificacion && !esVentaInventario && !puedeAprobarYEjecutar) {
             motivoBloqueoAprobacion = !permisos.has(PERMISOS_SOLICITUD.EJECUTAR_ANULACION_CERTIFICADO)
                 ? `Falta el permiso ${PERMISOS_SOLICITUD.EJECUTAR_ANULACION_CERTIFICADO} para ejecutar la anulación total.`
                 : `La autoejecución exige el permiso ${PERMISOS_SOLICITUD.AUTOEJECUTAR}.`;
         }
 
+        // Certificación por esquela: documentos y cadena de reemplazos según los permisos propios de esquela.
+        let esquelaDetalle = null;
+        if (row.tipo_operacion === TIPO_CERTIFICACION_ESQUELA && row.certificado_id) {
+            const esquelaService = require('./faregas-certificado-esquela.service');
+            const resumen = await esquelaService.resumenPorCertificado(row.certificado_id, database).catch(() => null);
+            // Los permisos de esquela no forman parte de PERMISOS_SOLICITUD: se consultan aparte.
+            const { rows: permisosEsquelaRows } = await database.query(`
+                SELECT pp.permiso_clave
+                FROM fg_perfil_permiso pp
+                JOIN fg_permiso p ON p.clave = pp.permiso_clave AND p.activo = TRUE
+                WHERE pp.perfil_clave = $1 AND pp.permiso_clave = ANY($2::varchar[])`,
+            [alcance.usuario.perfil_id, [esquelaService.PERMISOS.DOCUMENTOS, esquelaService.PERMISOS.HISTORIAL]]);
+            const permisosEsquela = new Set(permisosEsquelaRows.map((r) => r.permiso_clave));
+            const puedeDocumentos = permisos.has(esquelaService.PERMISOS.DOCUMENTOS) || permisosEsquela.has(esquelaService.PERMISOS.DOCUMENTOS);
+            const puedeHistorial = permisos.has(esquelaService.PERMISOS.HISTORIAL) || permisosEsquela.has(esquelaService.PERMISOS.HISTORIAL);
+            esquelaDetalle = resumen ? {
+                ...solicitud.esquela,
+                // Certificado de la esquela (el nuevo o el borrador desaprobado): identifica sus documentos asociados.
+                certificadoEsquelaId: Number(row.certificado_id),
+                servicioOriginal: resumen.servicioOriginal || null,
+                fechaRegistro: resumen.fechaCreacion || null,
+                usuarioRegistro: resumen.usuarioCreacion || null,
+                motivo: resumen.motivo,
+                estado: resumen.estado,
+                numeroOperacion: resumen.numeroOperacion,
+                placa: resumen.placa,
+                sede: resumen.sede,
+                origenCertificadoId: resumen.origenCertificadoId,
+                raizCertificadoId: resumen.raizCertificadoId,
+                certificadoNuevoId: resumen.certificadoNuevo ? resumen.certificadoNuevoId : null,
+                certificadoNuevo: resumen.certificadoNuevo,
+                resultadoInspeccion: resumen.estado === 'EMITIDO' ? 'APROBADO' : resumen.estado,
+                resultadoObservacion: resumen.resultadoObservacion,
+                fechaCierre: resumen.fechaCierre,
+                usuarioCierre: resumen.usuarioCierre,
+                chip: resumen.chip,
+                comprobante: resumen.comprobante,
+                puedeDescargarDocumentos: puedeDocumentos,
+                puedeVerHistorial: puedeHistorial,
+                documentos: puedeDocumentos ? resumen.documentos : [],
+                documentosRegistrados: resumen.documentos.length
+            } : solicitud.esquela;
+        }
+
         return {
             ...solicitud,
-            importeFinal: importeFinalSolicitud.determinable ? importeFinalSolicitud.importeFinal : null,
+            esquela: esquelaDetalle || solicitud.esquela,
+            importeFinal: row.tipo_operacion === TIPO_CERTIFICACION_ESQUELA ? 0
+                : importeFinalSolicitud.determinable ? importeFinalSolicitud.importeFinal : null,
             monedaImporteFinal: importeFinalSolicitud.moneda || null,
             anulacionImporteCero: importeFinalSolicitud.determinable === true && importeFinalSolicitud.esCero === true,
             anulacionImporteNoDeterminable: importeFinalSolicitud.determinable !== true,
@@ -1200,7 +1352,7 @@ const crearServicio = (database = db, config = {}) => {
         const transicion = TRANSICIONES_ADMINISTRATIVAS[accion];
         if (!transicion || accion === 'CANCELAR') throw errorNegocio('TRANSICION_SOLICITUD_INVALIDA');
         const { row, alcance } = await obtener(id, userContext, client, true, PERMISOS_SOLICITUD.VER);
-        if (!['ANULAR_AMBOS', 'EMITIR_NOTA_CREDITO', 'RECTIFICAR_CERTIFICADO'].includes(row.tipo_operacion)) {
+        if (!esSolicitudOperativa(row)) {
             throw errorNegocio('SOLICITUD_TIPO_HISTORICO_SOLO_LECTURA', 409);
         }
         const permisoEspecifico = accion === 'APROBAR'
@@ -1313,7 +1465,7 @@ const crearServicio = (database = db, config = {}) => {
 
     const cancelar = async (id, entrada, userContext) => conTransaccion(async (client) => {
         const { row, alcance } = await obtener(id, userContext, client, true);
-        if (!['ANULAR_AMBOS', 'EMITIR_NOTA_CREDITO', 'RECTIFICAR_CERTIFICADO'].includes(row.tipo_operacion)) {
+        if (!esSolicitudOperativa(row)) {
             throw errorNegocio('SOLICITUD_TIPO_HISTORICO_SOLO_LECTURA', 409);
         }
         if (row.estado !== 'PENDIENTE_APROBACION') throw errorNegocio('SOLICITUD_NO_CANCELABLE', 409, { estado: row.estado });
@@ -1344,6 +1496,68 @@ const crearServicio = (database = db, config = {}) => {
         });
         return mapearSolicitud(actualizada.rows[0]);
     });
+
+    const ejecutarAnulacionVenta = async (id, entrada, userContext) => {
+        const solicitudId = enteroPositivo(id, 'SOLICITUD_ID_INVALIDO');
+        const { row, solicitud } = await obtener(solicitudId, userContext);
+        if (!esAnulacionInventario(row)) throw errorNegocio('TIPO_OPERACION_INVALIDO_PARA_EJECUCION', 409);
+        if (row.estado !== 'APROBADA') {
+            if (['EN_EJECUCION', 'COMPLETADA', 'REQUIERE_INTERVENCION'].includes(row.estado)) return solicitud;
+            throw errorNegocio('SOLICITUD_NO_APROBADA', 409);
+        }
+        const operacionId = enteroPositivo(row.datos_propuestos.operacionId, 'OPERACION_ID_INVALIDO');
+        const motor = config.documentosService || defaultDocumentosService;
+        await motor.generarAnulacionOperacion(operacionId, { motivo: row.motivo }, userContext, {
+            ...(config.dependencies || {}),
+            autorizarSolicitudInventario: async (client, facturacion) => {
+                const { row: actual, alcance } = await obtener(solicitudId, userContext, client, true);
+                if (!esAnulacionInventario(actual) || actual.estado !== 'APROBADA' || !actual.usuario_decision
+                    || String(actual.facturacion_id) !== String(facturacion.id)
+                    || actual.planta_key !== facturacion.planta_key) {
+                    throw errorNegocio('SOLICITUD_NO_APROBADA', 409);
+                }
+                if (String(userContext.planta_key) !== String(facturacion.planta_key)) {
+                    throw errorNegocio('SOLICITUD_SEDE_NO_AUTORIZADA', 403);
+                }
+                const permisos = alcance.permisos;
+                if (!permisos.has(PERMISOS_SOLICITUD.EJECUTAR_ANULACION_VENTA)) {
+                    throw errorNegocio('SOLICITUD_PERMISO_DENEGADO', 403);
+                }
+                if (enteroPositivo(entrada?.version, 'VERSION_SOLICITUD_INVALIDA') !== Number(actual.version)) {
+                    throw errorNegocio('SOLICITUD_VERSION_DESACTUALIZADA', 409);
+                }
+                const propia = actual.usuario_solicitante === alcance.usuario.username;
+                let justificacion = null;
+                if (propia) {
+                    const autorizada = permisos.has(PERMISOS_SOLICITUD.APROBAR)
+                        && permisos.has(PERMISOS_SOLICITUD.AUTOAPROBAR)
+                        && permisos.has(PERMISOS_SOLICITUD.AUTOEJECUTAR);
+                    if (!autorizada) throw errorNegocio('SOLICITUD_AUTODECISION_PROHIBIDA', 403);
+                    if (entrada?.confirmarAutoejecucion !== true) throw errorNegocio('SOLICITUD_AUTOEJECUCION_CONFIRMACION_REQUERIDA', 400);
+                    justificacion = texto(entrada.justificacion, 1000, true);
+                }
+                return {
+                    registrarReserva: async (anulacionId) => {
+                        await client.query(`
+                            UPDATE fg_solicitud_operacion SET estado = 'EN_EJECUCION',
+                                resultado_fiscal = $2::jsonb, usuario_ejecucion = $3,
+                                fecha_ejecucion = CURRENT_TIMESTAMP, fecha_modificacion = CURRENT_TIMESTAMP,
+                                autorizacion_autoejecucion = $4, version = version + 1
+                            WHERE id = $1
+                        `, [solicitudId, JSON.stringify({ tipoOperacion: 'COMUNICACION_BAJA', anulacionId, estado: 'PENDIENTE' }),
+                            alcance.usuario.username, propia]);
+                        await registrarEvento(client, {
+                            solicitudId, tipoEvento: 'EJECUCION_INICIADA',
+                            estadoAnterior: 'APROBADA', estadoPosterior: 'EN_EJECUCION',
+                            username: alcance.usuario.username, comentario: justificacion,
+                            metadatos: { operacionId, anulacionId, autoejecucion: propia }
+                        });
+                    }
+                };
+            }
+        });
+        return (await obtener(solicitudId, userContext)).solicitud;
+    };
 
     const historial = async (id, userContext) => {
         const { row } = await obtener(
@@ -3083,6 +3297,9 @@ const crearServicio = (database = db, config = {}) => {
         contextoCertificado,
         crear,
         crearAnulacionTotal,
+        crearAnulacionVenta: (operacionId, entrada, usuario) => crear({
+            motivo: entrada?.motivo, idempotenciaClave: entrada?.idempotenciaClave, tipoOperacion: 'ANULAR_COMPROBANTE'
+        }, usuario, { operacionInventarioId: enteroPositivo(operacionId, 'OPERACION_ID_INVALIDO') }),
         crearAutorizacionNotaCredito,
         listar,
         obtener: async (id, userContext) => (await obtener(id, userContext)).solicitud,
@@ -3096,6 +3313,7 @@ const crearServicio = (database = db, config = {}) => {
         ejecutarAnulacionCertificado,
         ejecutarRectificacionCertificado,
         ejecutarAnulacionTotal,
+        ejecutarAnulacionVenta,
         reconciliarAnulacionesPendientes
     };
 };

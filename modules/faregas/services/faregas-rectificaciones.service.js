@@ -3,15 +3,17 @@
  *
  * La rectificación operativa se ejecuta directamente por cualquier usuario
  * activo con acceso a la sede del certificado, sin solicitud ni aprobación.
- * La ejecución sólo actualiza el certificado técnico y sus versiones: no crea
- * comprobantes, no consume correlativos, no modifica pagos y no llama a
- * NubeFact.
+ * La ejecución entrega un número nuevo de los correlativos por tipo de la sede
+ * y descuenta su hoja; el número anterior queda anulado por reemplazo. No crea
+ * comprobantes, no modifica pagos y no llama a NubeFact.
  */
 const crypto = require('crypto');
 const db = require('../../../config/database');
 const certificadosService = require('./faregas-certificados.service');
 const pdfVersionService = require('./faregas-rectificacion-pdf.service');
 const accesoSedesService = require('./faregas-acceso-sedes.service');
+const reemplazos = require('./faregas-certificado-reemplazo.service');
+const certificadoPdfService = require('./faregas-certificado-pdf.service');
 const {
     PERMISOS_SOLICITUD,
     ESTADOS_QUE_BLOQUEAN
@@ -116,12 +118,20 @@ const validarAccesoPlanta = async (executor, usuario, plantaKey) => {
 };
 const conTransaccion = async (trabajo) => {
     const client = await db.connect();
+    let confirmando = false;
     try {
         await client.query('BEGIN');
         const resultado = await trabajo(client);
+        confirmando = true;
         await client.query('COMMIT');
         return resultado;
     } catch (error) {
+        // Una desconexión al confirmar puede ocultar un COMMIT ya aplicado.
+        // Conservar los PDFs en ese caso para que un reintento o el historial
+        // puedan resolver el resultado sin perder archivos referenciados.
+        if (confirmando && (!error.severity || /^08|^57P0/.test(error.code || ''))) {
+            error.commitIncierto = true;
+        }
         try { await client.query('ROLLBACK'); } catch (_) { /* noop */ }
         throw error;
     } finally {
@@ -199,7 +209,7 @@ const motivosBloqueoRectificacion = (cert, activas = []) => {
 };
 const consultarDatosEspecificos = async (executor, certificadoId, tipo) => {
     if (tipo === 'GNV') {
-        const cab = await executor.query('SELECT * FROM fg_certificado_gnv WHERE certificado_id = $1', [certificadoId]);
+        const cab = await executor.query('SELECT g.*, g.vigencia_hasta::text AS vigencia_hasta FROM fg_certificado_gnv g WHERE certificado_id = $1', [certificadoId]);
         const componentes = await executor.query(
             'SELECT * FROM fg_certificado_gnv_componente WHERE certificado_id = $1 ORDER BY orden',
             [certificadoId]
@@ -215,7 +225,7 @@ const consultarDatosEspecificos = async (executor, certificadoId, tipo) => {
         };
     }
     if (tipo === 'GLP') {
-        const cab = await executor.query('SELECT * FROM fg_certificado_glp WHERE certificado_id = $1', [certificadoId]);
+        const cab = await executor.query('SELECT g.*, g.vigencia_hasta::text AS vigencia_hasta FROM fg_certificado_glp g WHERE certificado_id = $1', [certificadoId]);
         const componentes = await executor.query(
             'SELECT * FROM fg_certificado_glp_componente WHERE certificado_id = $1 ORDER BY orden',
             [certificadoId]
@@ -390,6 +400,22 @@ const construirRespuestaContexto = ({
         }
     };
 };
+/** Número con el que se imprimió cada versión y, si fue reemplazada, cuál la sustituyó. */
+const conNumeroPorVersion = (versiones, cadena, cert) => versiones.map((version) => {
+    const siguiente = cadena.find((r) => {
+        const anterior = versiones.find((v) => v.id === r.versionAnteriorId);
+        return anterior && version.numeroVersion <= anterior.numeroVersion;
+    });
+    const numeroCertificado = siguiente?.numeroAnterior || cert.numero_certificado;
+    return {
+        ...version,
+        numeroCertificado,
+        origen: version.numeroVersion === 1 ? 'EMISION' : (version.metadatos?.origen === 'DUPLICADO' ? 'DUPLICADO' : 'RECTIFICACION'),
+        reemplazadoPor: siguiente ? {
+            numero: siguiente.numeroNuevo, tipo: siguiente.tipo, registradoEn: siguiente.registradoEn, usuario: siguiente.usuario
+        } : null
+    };
+});
 const obtenerContextoRectificacion = async (certificadoId, userContext) => {
     const id = enteroPositivo(certificadoId, 'CERTIFICADO_ID_INVALIDO');
     const usuario = await obtenerUsuarioActual(db, userContext);
@@ -407,13 +433,23 @@ const obtenerContextoRectificacion = async (certificadoId, userContext) => {
         WHERE certificado_id = $1
         ORDER BY numero_version ASC
     `, [id]);
-    return construirRespuestaContexto({
+    const cadena = await reemplazos.historial(id);
+    const respuesta = construirRespuestaContexto({
         cert,
         snapshot,
         comprobante,
         activas,
         versiones: versionesRes.rows
     });
+    // Si la sede no puede entregar un número nuevo conviene saberlo antes de llenar el formulario.
+    const numeroNuevo = respuesta.permiteRectificar ? await reemplazos.consultar(db, id) : null;
+    return {
+        ...respuesta,
+        ...(numeroNuevo && !numeroNuevo.disponible ? { permiteRectificar: false, motivosBloqueo: [numeroNuevo.mensaje || numeroNuevo.codigo] } : {}),
+        versiones: conNumeroPorVersion(respuesta.versiones, cadena, cert),
+        reemplazos: cadena,
+        numeroNuevo
+    };
 };
 const obtenerHistorialRectificacion = async (certificadoId, userContext) => {
     const id = enteroPositivo(certificadoId, 'CERTIFICADO_ID_INVALIDO');
@@ -438,9 +474,12 @@ const obtenerHistorialRectificacion = async (certificadoId, userContext) => {
             ORDER BY ev.id ASC
         `, [id, TIPO_RECTIFICACION])
     ]);
+    const cadena = await reemplazos.historial(id);
     return {
         certificadoId: id,
-        versiones: versiones.rows.map(mapearVersion),
+        numeroVigente: cert.numero_certificado,
+        reemplazos: cadena,
+        versiones: conNumeroPorVersion(versiones.rows.map(mapearVersion), cadena, cert),
         solicitudes: solicitudes.rows.map(mapearSolicitudRectificacion),
         eventos: eventos.rows.map((row) => ({
             id: Number(row.id),
@@ -480,6 +519,22 @@ const validarPropuestaParaTipo = (datosPropuestos, tipo) => {
     if (datosPropuestos.componentes !== undefined && !Array.isArray(datosPropuestos.componentes)) {
         throw errorNegocio('COMPONENTES_INVALIDOS');
     }
+    if (tipo === 'GLP' && datosPropuestos.componentes) {
+        const componentes = datosPropuestos.componentes.map((componente, indice) => {
+            if (!componente || typeof componente !== 'object' || Array.isArray(componente)) {
+                throw errorNegocio('COMPONENTES_INVALIDOS');
+            }
+            const capacidad = textoONull(componente.capacidad_litros ?? componente.capacidadLitros)?.replace(',', '.');
+            if (capacidad !== undefined && !/^\d{1,8}(?:\.\d{1,2})?$/.test(capacidad)) {
+                throw errorNegocio('CAPACIDAD_GLP_INVALIDA', 400, { componente: indice + 1 });
+            }
+            return { ...componente, capacidad_litros: capacidad ?? null };
+        });
+        datosPropuestos = { ...datosPropuestos, componentes };
+    }
+    if (Object.hasOwn(datosPropuestos, 'vigencia_hasta')) {
+        datosPropuestos = { ...datosPropuestos, vigencia_hasta: fechaIsoONull(datosPropuestos.vigencia_hasta) };
+    }
     if (datosPropuestos.verificaciones !== undefined && !Array.isArray(datosPropuestos.verificaciones)) {
         throw errorNegocio('VERIFICACIONES_INVALIDAS');
     }
@@ -498,6 +553,22 @@ const validarRectificacionElegible = async (executor, cert, activas, opciones = 
         throw errorNegocio('CERTIFICADO_NO_DISPONIBLE_PARA_RECTIFICACION', 409, { motivos: bloqueos });
     }
 };
+const conservarVigenciaDelFormularioAnterior = (propuesta) => {
+    if (!propuesta || !CAMPOS_VEHICULO.every(campo => Object.hasOwn(propuesta, campo))) return propuesta;
+    // La interfaz anterior enviaba el vehículo completo y su fecha calculada
+    // por defecto. Solo la propuesta de cambios explícitos permite alterarla.
+    const camposEditados = { ...propuesta };
+    delete camposEditados.vigencia_hasta;
+    return camposEditados;
+};
+/** Documento corregido con el número que recibirá y la referencia al que reemplaza. Sin número nuevo muestra el actual. */
+const documentoRectificado = async (id, datos, userContext, cert, numeroNuevo) => {
+    const preview = await certificadosService.previsualizarRectificacion(id, datos, userContext,
+        numeroNuevo ? { numeroCertificado: numeroNuevo } : {});
+    return !numeroNuevo || !preview.html ? preview : {
+        ...preview, html: reemplazos.insertarReferencia(preview.html, cert.numero_certificado, 'RECTIFICACION')
+    };
+};
 const previsualizarRectificacion = async (certificadoId, datosPropuestos, userContext) => {
     const id = enteroPositivo(certificadoId, 'CERTIFICADO_ID_INVALIDO');
     const usuario = await obtenerUsuarioActual(db, userContext);
@@ -508,14 +579,16 @@ const previsualizarRectificacion = async (certificadoId, datosPropuestos, userCo
     const activas = await obtenerSolicitudesActivas(db, id);
     await validarRectificacionElegible(db, cert, activas, { ignorarRectificacionActiva: true });
     const tipo = tipoEspecifico(cert.tipo_certificado_clave);
-    const datos = validarPropuestaParaTipo(datosPropuestos, tipo);
+    const datos = validarPropuestaParaTipo(conservarVigenciaDelFormularioAnterior(datosPropuestos), tipo);
     const versionBase = await obtenerVersionActual(db, id);
     const snapshot = await cargarSnapshotTecnico(db, cert, usuario.username, versionBase);
     const diferencias = calcularDiferenciasRectificacion(snapshot, datos);
     if (diferencias.length === 0) throw errorNegocio('SIN_CAMBIOS_PARA_RECTIFICAR', 400);
-    const preview = await certificadosService.previsualizarRectificacion(id, datos, userContext);
+    const numeroNuevo = await reemplazos.consultar(db, id);
+    const preview = await documentoRectificado(id, datos, userContext, cert, numeroNuevo.numeroPrevisto);
     return {
         ...preview,
+        numeroNuevo,
         diferencias,
         advertencias: advertenciasGestionExterna(diferencias),
         datosPropuestos: datos,
@@ -643,6 +716,7 @@ const crearSolicitudRectificacion = async (certificadoId, entrada, userContext) 
 });
 const ejecutarRectificacionDirecta = async (certificadoId, entrada, userContext) => {
     const archivosGenerados = [];
+    let etapa = 'validacion';
     try {
         return await conTransaccion(async (client) => {
             const id = enteroPositivo(certificadoId, 'CERTIFICADO_ID_INVALIDO');
@@ -656,8 +730,14 @@ const ejecutarRectificacionDirecta = async (certificadoId, entrada, userContext)
             const certRes = await client.query(consultaCertificadoBase(true), [id]);
             if (certRes.rowCount === 0) throw errorNegocio('CERTIFICADO_NO_ENCONTRADO', 404);
             const cert = certRes.rows[0];
-            // La autorización del flujo directo depende exclusivamente de una
-            // cuenta activa y del acceso efectivo a la sede del certificado.
+            // Aplicar sin aprobación exige el permiso «Rectificar certificado
+            // directamente» de forma expresa: administrar solicitudes no basta.
+            if (!(await obtenerPermisos(client, usuario.perfil_id))
+                .has(PERMISOS_SOLICITUD.EJECUTAR_RECTIFICACION_CERTIFICADO)) {
+                throw errorNegocio('SOLICITUD_PERMISO_DENEGADO', 403, {
+                    permiso: PERMISOS_SOLICITUD.EJECUTAR_RECTIFICACION_CERTIFICADO
+                });
+            }
             await validarAccesoPlanta(client, usuario, cert.planta_key, userContext.planta_key);
             const repetida = await client.query(`
                 SELECT *
@@ -694,7 +774,9 @@ const ejecutarRectificacionDirecta = async (certificadoId, entrada, userContext)
                 });
             }
             const tipo = tipoEspecifico(cert.tipo_certificado_clave);
-            const datosPropuestos = validarPropuestaParaTipo(entrada?.datosPropuestos, tipo);
+            const datosPropuestos = validarPropuestaParaTipo(
+                conservarVigenciaDelFormularioAnterior(entrada?.datosPropuestos), tipo
+            );
             const snapshotActual = await cargarSnapshotTecnico(
                 client,
                 cert,
@@ -708,21 +790,35 @@ const ejecutarRectificacionDirecta = async (certificadoId, entrada, userContext)
             const originalExistente = await client.query(`
                 SELECT *
                 FROM fg_certificado_version
-                WHERE certificado_id = $1 AND estado_version = 'ORIGINAL'
+                WHERE certificado_id = $1 AND numero_version = 1
+                  AND estado_version IN ('ORIGINAL', 'SUSTITUIDA')
                 ORDER BY numero_version ASC
                 LIMIT 1
             `, [id]);
             const tienePdfOriginal = originalExistente.rowCount > 0
                 && Boolean(originalExistente.rows[0].enlace_pdf_original);
-            const previewRectificado = await certificadosService.previsualizarRectificacion(
-                id,
-                datosPropuestos,
-                userContext
-            );
             const numeroVersion = versionBaseActual + 1;
+            etapa = 'correlativo';
+            const reemplazo = await reemplazos.preparar(client, id, {
+                tipo: 'RECTIFICACION',
+                usuario: usuario.username,
+                generar: async (numero) => {
+                    etapa = 'previsualizacion';
+                    const { html } = await documentoRectificado(id, datosPropuestos, userContext, cert, numero);
+                    etapa = 'pdf';
+                    const pdf = await pdfVersionService.generarPdfVersionPersistente({
+                        html, certificadoId: id, numeroCertificado: numero, numeroVersion: `v${numeroVersion}`, tipo: 'RECTIFICADA'
+                    });
+                    archivosGenerados.push(pdf);
+                    etapa = 'correlativo';
+                    return { html, pdf };
+                }
+            });
+            etapa = 'previsualizacion';
+            const previewOriginal = await certificadosService.obtenerPrevisualizacion(id, userContext);
             let pdfOriginal = null;
+            etapa = 'pdf';
             if (!tienePdfOriginal) {
-                const previewOriginal = await certificadosService.obtenerPrevisualizacion(id, userContext);
                 pdfOriginal = await pdfVersionService.generarPdfVersionPersistente({
                     html: previewOriginal.html,
                     certificadoId: id,
@@ -732,14 +828,9 @@ const ejecutarRectificacionDirecta = async (certificadoId, entrada, userContext)
                 });
                 archivosGenerados.push(pdfOriginal);
             }
-            const pdfRectificado = await pdfVersionService.generarPdfVersionPersistente({
-                html: previewRectificado.html,
-                certificadoId: id,
-                numeroCertificado: cert.numero_certificado,
-                numeroVersion: `v${numeroVersion}`,
-                tipo: 'RECTIFICADA'
-            });
-            archivosGenerados.push(pdfRectificado);
+            // Desde aquí la sede queda bloqueada hasta confirmar: no hay más trabajo externo salvo que otro usuario tomara el número.
+            etapa = 'correlativo';
+            const { numeroNuevo, documento: { html: htmlRectificado, pdf: pdfRectificado } } = await reemplazo.consumir();
             const fusion = aplicarPropuestaABorrador({
                 ...snapshotActual,
                 tipo: { clave: cert.tipo_certificado_clave },
@@ -753,12 +844,16 @@ const ejecutarRectificacionDirecta = async (certificadoId, entrada, userContext)
             }, datosPropuestos);
             const snapshotFinal = {
                 ...snapshotActual,
+                numeroCertificado: numeroNuevo,
                 vehiculo: copiaProfunda(fusion.borrador.vehiculo || {}),
                 titulares: copiaProfunda(fusion.borrador.titulares || []),
                 observaciones: fusion.borrador.observaciones,
-                formatoDatosSnapshot: copiaProfunda(fusion.borrador.formatoDatosSnapshot || {}),
+                formatoDatosSnapshot: {
+                    ...fusion.borrador.formatoDatosSnapshot,
+                    __representacion_html_emitida: htmlRectificado
+                },
                 especifico: fusion.borrador.especifico
-                    ? copiaProfunda(fusion.borrador.especifico)
+                    ? { ...copiaProfunda(fusion.borrador.especifico), ...(tipo === 'GLP' ? { expediente_tecnico: numeroNuevo } : {}) }
                     : null,
                 componentes: normalizarComponentes(
                     fusion.borrador.componentes || snapshotActual.componentes || []
@@ -770,6 +865,7 @@ const ejecutarRectificacionDirecta = async (certificadoId, entrada, userContext)
                 fechaSnapshot: new Date().toISOString(),
                 usuarioRectificacion: usuario.username
             };
+            etapa = 'historial';
             const versionOriginal = await asegurarVersionOriginal(
                 client,
                 cert,
@@ -778,10 +874,12 @@ const ejecutarRectificacionDirecta = async (certificadoId, entrada, userContext)
                 pdfOriginal
             );
             const enlacePdfOriginal = versionOriginal.enlace_pdf_original || pdfOriginal?.enlace || null;
+            const versionAnteriorId = await obtenerVersionVigenteId(client, id, versionOriginal.id);
             await client.query(`
                 UPDATE fg_certificado_version
                 SET es_vigente = FALSE,
-                    estado_version = 'SUSTITUIDA'
+                    estado_version = CASE WHEN estado_version = 'ORIGINAL'
+                        THEN estado_version ELSE 'SUSTITUIDA' END
                 WHERE certificado_id = $1
                   AND es_vigente = TRUE
             `, [id]);
@@ -790,7 +888,8 @@ const ejecutarRectificacionDirecta = async (certificadoId, entrada, userContext)
                 advertencias,
                 fechaAplicacionOficial: new Date().toISOString(),
                 version: numeroVersion,
-                numeroCertificado: cert.numero_certificado,
+                numeroCertificado: numeroNuevo,
+                numeroAnterior: cert.numero_certificado,
                 fechaEmisionOriginal: cert.fecha_emision,
                 enlacePdfOriginal,
                 enlacePdfVersion: pdfRectificado.enlace,
@@ -826,7 +925,8 @@ const ejecutarRectificacionDirecta = async (certificadoId, entrada, userContext)
                     flujo: 'DIRECTO',
                     idempotenciaClave,
                     versionBase: versionBaseActual,
-                    numeroCertificado: cert.numero_certificado,
+                    numeroCertificado: numeroNuevo,
+                    numeroAnterior: cert.numero_certificado,
                     fechaEmisionOriginal: cert.fecha_emision,
                     fechaRectificacion: resultadoTecnico.fechaAplicacionOficial,
                     usuarioRectificacion: usuario.username,
@@ -839,8 +939,13 @@ const ejecutarRectificacionDirecta = async (certificadoId, entrada, userContext)
                     resultado: resultadoTecnico
                 })
             ]);
-            await aplicarSnapshotTecnico(client, id, snapshotFinal, usuario.username);
-            archivosGenerados.length = 0;
+            etapa = 'datos_tecnicos';
+            await aplicarSnapshotTecnico(client, id, snapshotFinal, usuario.username, diferencias);
+            etapa = 'correlativo';
+            await reemplazo.confirmar({
+                versionAnteriorId, versionNuevaId: versionInsert.rows[0].id, htmlAnterior: previewOriginal.html, motivo
+            });
+            etapa = 'commit';
             return {
                 directa: true,
                 yaCompletada: false,
@@ -851,7 +956,8 @@ const ejecutarRectificacionDirecta = async (certificadoId, entrada, userContext)
             };
         });
     } catch (error) {
-        archivosGenerados.forEach((archivo) => archivo?.limpiar?.());
+        if (!error.commitIncierto) archivosGenerados.forEach((archivo) => archivo?.limpiar?.());
+        error.etapaRectificacion = etapa;
         throw error;
     }
 };
@@ -1055,7 +1161,7 @@ const reemplazarComponentesYVerificaciones = async (client, certificadoId, tipo,
         }
     }
 };
-const aplicarSnapshotTecnico = async (client, certificadoId, snapshot, usuario) => {
+const aplicarSnapshotTecnico = async (client, certificadoId, snapshot, usuario, diferencias) => {
     const tipo = tipoEspecifico(snapshot?.tipoCertificado);
     await client.query(`
         UPDATE fg_certificado
@@ -1072,22 +1178,33 @@ const aplicarSnapshotTecnico = async (client, certificadoId, snapshot, usuario) 
         JSON.stringify(snapshot.formatoDatosSnapshot || {}),
         usuario
     ]);
-    await upsertVehiculo(client, certificadoId, snapshot.vehiculo || {});
-    await upsertTitulares(client, certificadoId, snapshot.titulares || []);
-    await upsertEspecifico(client, certificadoId, tipo, snapshot.especifico || {});
+    const campos = new Set(diferencias.map(({ campo }) => campo));
+    if (CAMPOS_VEHICULO.some(campo => campos.has(campo))) {
+        await upsertVehiculo(client, certificadoId, snapshot.vehiculo || {});
+    }
+    if (campos.has('titular_nombre') || CAMPOS_TITULAR.some(campo => campos.has(campo))) {
+        await upsertTitulares(client, certificadoId, snapshot.titulares || []);
+    }
+    if (CAMPOS_ESPECIFICOS[tipo]?.some(campo => campos.has(campo)) || (tipo === 'GNV' && campos.has('observaciones'))) {
+        await upsertEspecifico(client, certificadoId, tipo, snapshot.especifico || {});
+    }
     await reemplazarComponentesYVerificaciones(
         client,
         certificadoId,
         tipo,
-        normalizarComponentes(snapshot.componentes || []),
-        normalizarVerificaciones(snapshot.verificaciones || [])
+        campos.has('componentes') ? snapshot.componentes : null,
+        campos.has('verificaciones') ? snapshot.verificaciones : null
     );
 };
+/** Versión que deja de ser válida. Un certificado anterior a las versiones solo tiene la original. */
+const obtenerVersionVigenteId = async (client, certificadoId, originalId) => (await client.query(
+    'SELECT id FROM fg_certificado_version WHERE certificado_id = $1 AND es_vigente', [certificadoId])).rows[0]?.id || originalId;
 const asegurarVersionOriginal = async (client, cert, snapshot, usuario, pdfOriginal) => {
     const existente = await client.query(`
         SELECT *
         FROM fg_certificado_version
-        WHERE certificado_id = $1 AND estado_version = 'ORIGINAL'
+        WHERE certificado_id = $1 AND numero_version = 1
+          AND estado_version IN ('ORIGINAL', 'SUSTITUIDA')
         ORDER BY numero_version ASC
         LIMIT 1
     `, [cert.id]);
@@ -1213,21 +1330,29 @@ const ejecutarRectificacionSolicitud = async (solicitudId, entrada, userContext)
             const originalExistente = await client.query(`
                 SELECT *
                 FROM fg_certificado_version
-                WHERE certificado_id = $1 AND estado_version = 'ORIGINAL'
+                WHERE certificado_id = $1 AND numero_version = 1
+                  AND estado_version IN ('ORIGINAL', 'SUSTITUIDA')
                 ORDER BY numero_version ASC
                 LIMIT 1
             `, [cert.id]);
             const tienePdfOriginal = originalExistente.rowCount > 0
                 && Boolean(originalExistente.rows[0].enlace_pdf_original);
-            const previewRectificado = await certificadosService.previsualizarRectificacion(
-                cert.id,
-                datosPropuestos,
-                userContext
-            );
             const numeroVersion = versionBaseActual + 1;
+            const reemplazo = await reemplazos.preparar(client, cert.id, {
+                tipo: 'RECTIFICACION',
+                usuario: usuario.username,
+                generar: async (numero) => {
+                    const { html } = await documentoRectificado(cert.id, datosPropuestos, userContext, cert, numero);
+                    const pdf = await pdfVersionService.generarPdfVersionPersistente({
+                        html, certificadoId: cert.id, numeroCertificado: numero, numeroVersion: `v${numeroVersion}`, tipo: 'RECTIFICADA'
+                    });
+                    archivosGenerados.push(pdf);
+                    return { html, pdf };
+                }
+            });
+            const previewOriginal = await certificadosService.obtenerPrevisualizacion(cert.id, userContext);
             let pdfOriginal = null;
             if (!tienePdfOriginal) {
-                const previewOriginal = await certificadosService.obtenerPrevisualizacion(cert.id, userContext);
                 pdfOriginal = await pdfVersionService.generarPdfVersionPersistente({
                     html: previewOriginal.html,
                     certificadoId: cert.id,
@@ -1237,14 +1362,7 @@ const ejecutarRectificacionSolicitud = async (solicitudId, entrada, userContext)
                 });
                 archivosGenerados.push(pdfOriginal);
             }
-            const pdfRectificado = await pdfVersionService.generarPdfVersionPersistente({
-                html: previewRectificado.html,
-                certificadoId: cert.id,
-                numeroCertificado: cert.numero_certificado,
-                numeroVersion: `v${numeroVersion}`,
-                tipo: 'RECTIFICADA'
-            });
-            archivosGenerados.push(pdfRectificado);
+            const { numeroNuevo, documento: { html: htmlRectificado, pdf: pdfRectificado } } = await reemplazo.consumir();
             const fusion = aplicarPropuestaABorrador({
                 ...snapshotActual,
                 tipo: { clave: cert.tipo_certificado_clave },
@@ -1258,11 +1376,18 @@ const ejecutarRectificacionSolicitud = async (solicitudId, entrada, userContext)
             }, datosPropuestos);
             const snapshotFinal = {
                 ...snapshotActual,
+                numeroCertificado: numeroNuevo,
                 vehiculo: copiaProfunda(fusion.borrador.vehiculo || {}),
                 titulares: copiaProfunda(fusion.borrador.titulares || []),
                 observaciones: fusion.borrador.observaciones,
-                formatoDatosSnapshot: copiaProfunda(fusion.borrador.formatoDatosSnapshot || {}),
-                especifico: fusion.borrador.especifico ? copiaProfunda(fusion.borrador.especifico) : null,
+                formatoDatosSnapshot: {
+                    ...fusion.borrador.formatoDatosSnapshot,
+                    __representacion_html_emitida: htmlRectificado
+                },
+                especifico: fusion.borrador.especifico ? {
+                    ...copiaProfunda(fusion.borrador.especifico),
+                    ...(tipoEspecifico(cert.tipo_certificado_clave) === 'GLP' ? { expediente_tecnico: numeroNuevo } : {})
+                } : null,
                 componentes: normalizarComponentes(fusion.borrador.componentes || snapshotActual.componentes || []),
                 verificaciones: normalizarVerificaciones(fusion.borrador.verificaciones || snapshotActual.verificaciones || []),
                 versionBase: numeroVersion,
@@ -1276,10 +1401,12 @@ const ejecutarRectificacionSolicitud = async (solicitudId, entrada, userContext)
                 usuario.username,
                 pdfOriginal
             );
+            const versionAnteriorId = await obtenerVersionVigenteId(client, cert.id, versionOriginal.id);
             await client.query(`
                 UPDATE fg_certificado_version
                 SET es_vigente = FALSE,
-                    estado_version = 'SUSTITUIDA'
+                    estado_version = CASE WHEN estado_version = 'ORIGINAL'
+                        THEN estado_version ELSE 'SUSTITUIDA' END
                 WHERE certificado_id = $1
                   AND es_vigente = TRUE
             `, [cert.id]);
@@ -1311,7 +1438,8 @@ const ejecutarRectificacionSolicitud = async (solicitudId, entrada, userContext)
                 JSON.stringify({
                     origen: 'RECTIFICACION',
                     versionBase: versionBaseActual,
-                    numeroCertificado: cert.numero_certificado,
+                    numeroCertificado: numeroNuevo,
+                    numeroAnterior: cert.numero_certificado,
                     fechaEmisionOriginal: cert.fecha_emision,
                     fechaRectificacion: new Date().toISOString(),
                     usuarioEjecucion: usuario.username,
@@ -1324,13 +1452,18 @@ const ejecutarRectificacionSolicitud = async (solicitudId, entrada, userContext)
                 })
             ])
                 ;
-            await aplicarSnapshotTecnico(client, cert.id, snapshotFinal, usuario.username);
+            await aplicarSnapshotTecnico(client, cert.id, snapshotFinal, usuario.username, diferencias);
+            await reemplazo.confirmar({
+                versionAnteriorId, versionNuevaId: versionInsert.rows[0].id, htmlAnterior: previewOriginal.html,
+                motivo: solicitud.motivo || 'Rectificación de datos'
+            });
             const resultadoTecnico = {
                 diferencias,
                 advertencias,
                 fechaAplicacionOficial: new Date().toISOString(),
                 version: numeroVersion,
-                numeroCertificado: cert.numero_certificado,
+                numeroCertificado: numeroNuevo,
+                numeroAnterior: cert.numero_certificado,
                 fechaEmisionOriginal: cert.fecha_emision,
                 enlacePdfOriginal: versionOriginal.enlace_pdf_original || pdfOriginal.enlace,
                 enlacePdfVersion: pdfRectificado.enlace,
@@ -1366,7 +1499,6 @@ const ejecutarRectificacionSolicitud = async (solicitudId, entrada, userContext)
                 'Rectificación técnica aplicada y PDF corregido generado.',
                 JSON.stringify(resultadoTecnico)
             ]);
-            archivosGenerados.length = 0;
             return {
                 solicitud: mapearSolicitudRectificacion(solicitudActualizada.rows[0]),
                 version: mapearVersion(versionInsert.rows[0]),
@@ -1375,11 +1507,15 @@ const ejecutarRectificacionSolicitud = async (solicitudId, entrada, userContext)
             };
         });
     } catch (error) {
-        archivosGenerados.forEach((archivo) => archivo?.limpiar?.());
+        if (!error.commitIncierto) archivosGenerados.forEach((archivo) => archivo?.limpiar?.());
         throw error;
     }
 };
-const descargarPdfVersionRectificacion = async (certificadoId, versionId, userContext) => {
+/**
+ * PDF de una versión. El de un certificado reemplazado se entrega marcado como anulado, para que no se confunda con
+ * el vigente; con `original` se obtiene el archivo histórico, que nunca se modifica.
+ */
+const descargarPdfVersionRectificacion = async (certificadoId, versionId, userContext, { original = false } = {}) => {
     const cid = enteroPositivo(certificadoId, 'CERTIFICADO_ID_INVALIDO');
     const vid = enteroPositivo(versionId, 'VERSION_ID_INVALIDO');
     const usuario = await obtenerUsuarioActual(db, userContext);
@@ -1394,6 +1530,21 @@ const descargarPdfVersionRectificacion = async (certificadoId, versionId, userCo
     `, [vid, cid]);
     if (versionRes.rowCount === 0) throw errorNegocio('VERSION_CERTIFICADO_NO_ENCONTRADA', 404);
     const version = versionRes.rows[0];
+    const reemplazo = await reemplazos.porVersionAnterior(vid);
+    if (reemplazo && !original) {
+        const temporal = await certificadoPdfService.generarPdfTemporal({
+            html: reemplazos.documentoReemplazado(reemplazo), certificadoId: cid, numeroCertificado: reemplazo.numero_anterior
+        });
+        return {
+            pdfPath: temporal.pdfPath,
+            filename: `CERTIFICADO-${reemplazo.numero_anterior}-ANULADO-POR-REEMPLAZO.pdf`,
+            limpiar: temporal.limpiar,
+            version: mapearVersion(version)
+        };
+    }
+    const posterior = version.es_vigente ? null : (await reemplazos.historial(cid))
+        .find((r) => r.versionAnteriorId >= vid);
+    const numero = posterior?.numeroAnterior || certRes.rows[0].numero_certificado || cid;
     const enlace = version.enlace_pdf_version || version.enlace_pdf_original;
     const pdfPath = pdfVersionService.resolverRutaAlmacenada(enlace);
     if (!pdfVersionService.existePdf(pdfPath)) {
@@ -1401,7 +1552,7 @@ const descargarPdfVersionRectificacion = async (certificadoId, versionId, userCo
     }
     return {
         pdfPath,
-        filename: `CERTIFICADO-${certRes.rows[0].numero_certificado || cid}-v${version.numero_version}.pdf`,
+        filename: `CERTIFICADO-${numero}-v${version.numero_version}${version.es_vigente ? '' : '-NO-VIGENTE'}.pdf`,
         version: mapearVersion(version)
     };
 };
@@ -1446,6 +1597,7 @@ module.exports = {
     descargarPdfVersionRectificacion,
     listarSolicitudesPendientesRectificacion,
     _private: {
+        consultaCertificadoBase,
         errorNegocio,
         texto,
         enteroPositivo,
@@ -1456,6 +1608,7 @@ module.exports = {
         validarPropuestaParaTipo,
         aplicarSnapshotTecnico,
         asegurarVersionOriginal,
+        obtenerVersionVigenteId,
         obtenerVersionActual
     }
 };

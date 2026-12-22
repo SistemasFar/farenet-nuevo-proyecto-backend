@@ -23,7 +23,7 @@ const rangosService = require('./faregas-correlativos-rangos.service');
 // Inventario de rangos por sede: el modelo vigente de correlativos de
 // certificado. El servicio anterior queda importado para las rutas heredadas y
 // para el puente de sedes aún no migradas.
-const sedeRangos = require('./faregas-correlativos-sede.service');
+const kardexService = require('./faregas-correlativos-kardex.service');
 const chipCertificadoService = require('./faregas-chip-certificado.service');
 const vehiculosService = require('./faregas-vehiculos.service');
 const { normalizarNumeroChip, esNumeroChipCertificadoValido } = require('./faregas-chips.rules');
@@ -56,7 +56,7 @@ const VARIABLES_FORMATO_AUTOMATICAS = new Set([
     'chip.tipo',
     'chip.nombre'
 ]);
-const PREFIJOS_FORMATO_AUTOMATICOS = ['documento.', 'titular.', 'vehiculo.', 'conformidad.'];
+const PREFIJOS_FORMATO_AUTOMATICOS = ['documento.', 'titular.', 'vehiculo.', 'conformidad.', 'esquela.'];
 const esVariableFormatoAutomatica = (key) => VARIABLES_FORMATO_AUTOMATICAS.has(key)
     || PREFIJOS_FORMATO_AUTOMATICOS.some((prefijo) => String(key || '').startsWith(prefijo));
 
@@ -148,6 +148,22 @@ const camposRequeridosComponenteGlp = (modalidad, componente) => {
         }
     }
     return campos;
+};
+
+// Modalidad (INICIAL/ANUAL) del servicio tarifado del borrador. Se usa cuando
+// la cabecera GLP se crea implícitamente al guardar componentes o
+// verificaciones, para que no quede sin modalidad.
+const modalidadServicioCertificado = async (client, certificadoId) => {
+    const r = await client.query(`
+        SELECT s.modalidad
+        FROM fg_certificado c
+        JOIN fg_tarifa ta ON ta.codigo = c.tarifa_codigo AND ta.planta_key = c.planta_key
+        JOIN fg_servicio s ON s.id = ta.servicio_id
+        WHERE c.id = $1
+        LIMIT 1
+    `, [certificadoId]);
+    const modalidad = String(r.rows[0]?.modalidad || '').trim().toUpperCase();
+    return ['INICIAL', 'ANUAL'].includes(modalidad) ? modalidad : null;
 };
 
 const formatearNumeroCertificado = ({ tipoFlujo, tipoCodigo, anchoCorrelativo, numero }) => {
@@ -679,6 +695,8 @@ exports.obtenerBorradores = async (page = 1, pageSize = 10, search = '', userCon
             OR COALESCE(tit.nombre_razon_social, '') ILIKE $${indiceBusqueda}
             OR COALESCE(f.nro_documento, '') ILIKE $${indiceBusqueda}
             OR COALESCE(f.nombre_razon_social, '') ILIKE $${indiceBusqueda}
+            OR COALESCE(c.numero_certificado, '') ILIKE $${indiceBusqueda}
+            OR EXISTS (SELECT 1 FROM fg_certificado_reemplazo ra WHERE ra.certificado_id = c.id AND ra.numero_anterior ILIKE $${indiceBusqueda})
         )`);
     }
     if (fechaDesde && fechaHasta) {
@@ -711,6 +729,17 @@ exports.obtenerBorradores = async (page = 1, pageSize = 10, search = '', userCon
     const soportaFechaHora = await tieneColumna('fg_certificado', 'fecha_hora_emision');
     const columnaFechaHora = soportaFechaHora ? 'c.fecha_hora_emision AS "fechaHoraEmision",' : 'NULL::timestamptz AS "fechaHoraEmision",';
     const columnaOrderByEmision = soportaFechaHora ? 'c.fecha_hora_emision,' : '';
+    // Etiquetas "Por esquela" y "Reemplazado" con enlace en ambos sentidos. Sin la migración 019 quedan vacías.
+    const columnaEsquela = await require('./faregas-certificado-esquela.service').tablasInstaladas()
+        ? `(SELECT json_build_object('estado', e.estado, 'origenCertificadoId', e.origen_certificado_id,
+                'origenNumero', COALESCE(o.numero_certificado, e.numero_certificado_origen))
+             FROM fg_certificado_esquela e JOIN fg_certificado o ON o.id = e.origen_certificado_id
+             WHERE e.certificado_id = c.id) AS "esquela",
+           (SELECT json_build_object('certificadoId', e.certificado_id, 'numero', n.numero_certificado,
+                'tipoOrigen', e.tipo_origen)
+             FROM fg_certificado_esquela e JOIN fg_certificado n ON n.id = e.certificado_id
+             WHERE e.origen_certificado_id = c.id AND e.estado = 'EMITIDO') AS "reemplazadoPorEsquela",`
+        : 'NULL::json AS "esquela", NULL::json AS "reemplazadoPorEsquela",';
 
     const qData = `
         SELECT 
@@ -720,6 +749,9 @@ exports.obtenerBorradores = async (page = 1, pageSize = 10, search = '', userCon
             to_char(c.fecha_emision, 'DD/MM/YYYY') AS "fechaEmision",
             ${columnaFechaHora}
             c.numero_certificado AS "numeroCertificado",
+            (SELECT json_agg(json_build_object('tipo', ra.tipo, 'numeroAnterior', ra.numero_anterior, 'numeroNuevo', ra.numero_nuevo)
+                ORDER BY ra.orden) FROM fg_certificado_reemplazo ra WHERE ra.certificado_id = c.id) AS reemplazos,
+            ${columnaEsquela}
             c.estado,
             c.paso_actual AS "pasoActual",
             v.placa,
@@ -854,6 +886,39 @@ exports.obtenerBorradores = async (page = 1, pageSize = 10, search = '', userCon
     };
 };
 
+const construirImportesBorrador = (tarifa) => {
+    const productoFacturacionCertificadoId = tarifa.producto_facturacion_id || null;
+    const precioCertificado = Number(tarifa.precio);
+    const requiereChip = tarifa.requiere_chip === true;
+    const productoChipId = requiereChip ? (tarifa.producto_chip_id || null) : null;
+    const productoFacturacionChipId = requiereChip ? (tarifa.chip_producto_facturacion_id || null) : null;
+    const precioChip = requiereChip && tarifa.chip_precio !== null
+        ? Number(tarifa.chip_precio)
+        : null;
+    const unidadChipFiscal = String(tarifa.chip_producto_unidad || '').trim().toUpperCase();
+    const afectacionChipFiscal = String(tarifa.chip_producto_afectacion_igv || '').trim();
+    const codigoSunatChipFiscal = String(tarifa.chip_producto_codigo_sunat || '').trim();
+    const productoFiscalChipValido = Boolean(productoFacturacionChipId)
+        && Boolean(String(tarifa.chip_producto_sku || '').trim())
+        && Boolean(String(tarifa.chip_producto_descripcion || '').trim())
+        && ['NIU', 'ZZ'].includes(unidadChipFiscal)
+        && afectacionChipFiscal === '10'
+        && (!codigoSunatChipFiscal || /^\d{8}$/.test(codigoSunatChipFiscal));
+    if (requiereChip && (!productoChipId || !productoFiscalChipValido || !Number.isFinite(precioChip) || precioChip <= 0)) {
+        const error = new Error('CONFIGURACION_CHIP_INCOMPLETA');
+        error.status = 409;
+        error.detalles = {
+            productoChipId: productoChipId ? Number(productoChipId) : null,
+            faltaProductoFisico: !productoChipId,
+            faltaProductoFiscalVenta: !productoFiscalChipValido,
+            faltaPrecioChip: !Number.isFinite(precioChip) || precioChip <= 0
+        };
+        throw error;
+    }
+    const importeTotal = Number((precioCertificado + (precioChip || 0)).toFixed(2));
+    return { productoFacturacionCertificadoId, precioCertificado, productoChipId, productoFacturacionChipId, precioChip, importeTotal };
+};
+
 exports.crearBorrador = async (data, userContext) => {
     // data: tarifaCodigo, clienteId, observaciones
     // userContext: username, perfil_id, planta_key
@@ -898,35 +963,7 @@ exports.crearBorrador = async (data, userContext) => {
         if (!cli.rows[0].estado) throw new Error('CLIENTE_INACTIVO');
     }
 
-    const productoFacturacionCertificadoId = tarifa.producto_facturacion_id || null;
-    const precioCertificado = Number(tarifa.precio);
-    const requiereChip = tarifa.requiere_chip === true;
-    const productoChipId = requiereChip ? (tarifa.producto_chip_id || null) : null;
-    const productoFacturacionChipId = requiereChip ? (tarifa.chip_producto_facturacion_id || null) : null;
-    const precioChip = requiereChip && tarifa.chip_precio !== null
-        ? Number(tarifa.chip_precio)
-        : null;
-    const unidadChipFiscal = String(tarifa.chip_producto_unidad || '').trim().toUpperCase();
-    const afectacionChipFiscal = String(tarifa.chip_producto_afectacion_igv || '').trim();
-    const codigoSunatChipFiscal = String(tarifa.chip_producto_codigo_sunat || '').trim();
-    const productoFiscalChipValido = Boolean(productoFacturacionChipId)
-        && Boolean(String(tarifa.chip_producto_sku || '').trim())
-        && Boolean(String(tarifa.chip_producto_descripcion || '').trim())
-        && ['NIU', 'ZZ'].includes(unidadChipFiscal)
-        && afectacionChipFiscal === '10'
-        && (!codigoSunatChipFiscal || /^\d{8}$/.test(codigoSunatChipFiscal));
-    if (requiereChip && (!productoChipId || !productoFiscalChipValido || !Number.isFinite(precioChip) || precioChip <= 0)) {
-        const error = new Error('CONFIGURACION_CHIP_INCOMPLETA');
-        error.status = 409;
-        error.detalles = {
-            productoChipId: productoChipId ? Number(productoChipId) : null,
-            faltaProductoFisico: !productoChipId,
-            faltaProductoFiscalVenta: !productoFiscalChipValido,
-            faltaPrecioChip: !Number.isFinite(precioChip) || precioChip <= 0
-        };
-        throw error;
-    }
-    const importeTotal = Number((precioCertificado + (precioChip || 0)).toFixed(2));
+    const { productoFacturacionCertificadoId, precioCertificado, productoChipId, productoFacturacionChipId, precioChip, importeTotal } = construirImportesBorrador(tarifa);
 
     const client = await db.connect();
     try {
@@ -1026,6 +1063,13 @@ exports.obtenerBorradorCompleto = async (id, userContext) => {
     // Validar politica de planta
     await validarAccesoCertificado(userContext.username, userContext.perfil_id, cert.planta_key);
 
+    // Certificación por esquela: la modalidad se hereda de la operación original. Completa los borradores que
+    // quedaron con la cabecera técnica sin modalidad antes de leerla (no hace nada en un borrador normal).
+    if (cert.estado === 'BORRADOR') {
+        const modalidadEsquela = await require('./faregas-certificado-esquela.service').asegurarModalidadBorrador(id);
+        if (modalidadEsquela) cert.servicio_modalidad = modalidadEsquela;
+    }
+
     // Snapshot Vehicular
     const qVeh = `SELECT * FROM fg_certificado_vehiculo WHERE certificado_id = $1`;
     const resVeh = await db.query(qVeh, [id]);
@@ -1033,9 +1077,23 @@ exports.obtenerBorradorCompleto = async (id, userContext) => {
     // Titulares
     const qTit = `SELECT * FROM fg_certificado_titular WHERE certificado_id = $1 ORDER BY orden ASC`;
     const resTit = await db.query(qTit, [id]);
+    const esquelaService = require('./faregas-certificado-esquela.service');
+    const esquela = await esquelaService.resumenPorCertificado(id).catch((error) => {
+        if (error.code === '42P01') return null;
+        throw error;
+    });
+    const situacionEsquela = await esquelaService.situacionReemplazo(id).catch(() => null);
     const chipSeleccion = cert.producto_chip_id
         ? await chipCertificadoService.obtener(db, id)
-        : {
+        : esquela?.chip ? {
+            // Certificación por esquela: el chip ya asignado a la operación original. No se consume otro.
+            requiereChip: false,
+            productoChipId: null,
+            seleccionado: true,
+            origen: 'ESQUELA',
+            chip: { id: esquela.chip.id, numeroChip: esquela.chip.numeroChip, estado: 'VENDIDO', plantaKey: null,
+                productoInventariableId: null, productoCodigo: 'CHIP', productoNombre: 'Chip de la operación original' }
+        } : {
             requiereChip: false,
             productoChipId: null,
             seleccionado: false,
@@ -1114,6 +1172,8 @@ exports.obtenerBorradorCompleto = async (id, userContext) => {
         ? formatoDatosSnapshot.__representacion_html_emitida
         : null;
     delete formatoDatosSnapshot.__representacion_html_emitida;
+    const reemplazos = cert.estado === 'BORRADOR' || !cert.numero_certificado
+        ? [] : await require('./faregas-certificado-reemplazo.service').historial(cert.id);
 
     const respuesta = {
         id: cert.id,
@@ -1146,6 +1206,7 @@ exports.obtenerBorradorCompleto = async (id, userContext) => {
             nombreRazonSocial: cert.cliente_nombre
         } : null,
         numeroCertificado: cert.numero_certificado,
+        reemplazos,
         fechaEmision: cert.fecha_emision,
         fechaHoraEmision: cert.fecha_hora_emision || null,
         observaciones: cert.observaciones,
@@ -1180,7 +1241,10 @@ exports.obtenerBorradorCompleto = async (id, userContext) => {
         } : null,
         vehiculo: resVeh.rowCount > 0 ? resVeh.rows[0] : null,
         titulares: resTit.rows,
-        chipSeleccion
+        chipSeleccion,
+        tipoOperacion: esquela ? 'CERTIFICACION_ESQUELA' : 'NORMAL',
+        esquela,
+        reemplazoEsquela: situacionEsquela
     };
     // Se usa internamente para reimpresión histórica, pero no se serializa en
     // las respuestas generales del wizard ni expone un HTML extenso al cliente.
@@ -1301,6 +1365,12 @@ exports.anularBorrador = async (id, userContext) => {
             "UPDATE fg_certificado SET estado = 'ANULADO', usuario_modificacion = $2, fecha_modificacion = CURRENT_TIMESTAMP WHERE id = $1",
             [id, userContext.username]
         );
+        // Un borrador de certificación por esquela que se anula deja libre la operación original para otra esquela.
+        if (await require('./faregas-certificado-esquela.service').tablasInstaladas(client)) {
+            await client.query(`UPDATE fg_certificado_esquela SET estado = 'ANULADO', usuario_cierre = $2, fecha_cierre = clock_timestamp(),
+                resultado_observacion = 'Borrador anulado por el usuario' WHERE certificado_id = $1 AND estado = 'BORRADOR'`, [id, userContext.username]);
+        }
+        await kardexService.liberarSiCorresponde(client, id, 'BORRADOR_ANULADO', userContext.username);
         await client.query('COMMIT');
         return {
             id: Number(id),
@@ -1372,7 +1442,10 @@ exports.anularCertificadoEmitido = async ({ client, certificadoId, justificacion
          WHERE id = $4 AND estado = 'EMITIDO'`,
         [just, sid, user, cid]
     );
-    if (resultado.rowCount > 0) return resultado;
+    if (resultado.rowCount > 0) {
+        await kardexService.registrarAnulacion(client, cid, user, just);
+        return resultado;
+    }
 
     // Recuperación idempotente: una reanudación posterior a una confirmación
     // fiscal no vuelve a modificar un certificado ya anulado por esta solicitud.
@@ -1661,7 +1734,7 @@ exports.actualizarBorrador = async (id, data, userContext) => {
     try {
         await client.query('BEGIN');
         
-        const qCheck = `SELECT estado, planta_key, tipo_certificado_clave, tarifa_codigo, numero_certificado FROM fg_certificado WHERE id = $1 FOR UPDATE`;
+        const qCheck = `SELECT estado, planta_key, tipo_certificado_clave, tarifa_codigo, numero_certificado, producto_chip_id FROM fg_certificado WHERE id = $1 FOR UPDATE`;
         const rCheck = await client.query(qCheck, [id]);
         if (rCheck.rowCount === 0) throw new Error('CERTIFICADO_NOT_FOUND');
         const cert = rCheck.rows[0];
@@ -1688,26 +1761,59 @@ exports.actualizarBorrador = async (id, data, userContext) => {
             values.push(data.observaciones);
         }
         if (data.tarifaCodigo !== undefined) {
-            if (data.tarifaCodigo !== cert.tarifa_codigo) {
-                if (cert.numero_certificado) throw new Error('CORRELATIVO_YA_RESERVADO');
-                const evidencia = await client.query(`
-                    SELECT 1 FROM fg_orden_pago WHERE certificado_id = $1 AND estado = 'PAGADO'
-                    UNION ALL
-                    SELECT 1 FROM fg_facturacion WHERE certificado_id = $1 AND estado IN ('PENDIENTE', 'PENDIENTE_SUNAT', 'ACEPTADO', 'ERROR')
-                    LIMIT 1
-                `, [id]);
-                if (evidencia.rowCount > 0) throw new Error('DATOS_PREVIOS_NO_EDITABLES');
-            }
             const tarifa = tarifasService.validarTarifaCertificacion(
                 await tarifasService.obtenerTarifaOperativaPorCodigo(
-                    userContext.planta_key,
+                    cert.planta_key,
                     data.tarifaCodigo,
                     client
                 )
             );
 
+            const cambioTarifa = data.tarifaCodigo !== cert.tarifa_codigo;
+            const chipEsperado = tarifa.requiere_chip === true ? tarifa.producto_chip_id : null;
+            const cambiaChip = String(cert.producto_chip_id ?? '') !== String(chipEsperado ?? '');
+            const actualizarImportesChip = (cambioTarifa || cambiaChip)
+                && Boolean(cert.producto_chip_id || tarifa.requiere_chip === true);
+            if (cambioTarifa || actualizarImportesChip) {
+                if (cert.numero_certificado) throw new Error('CORRELATIVO_YA_RESERVADO');
+                const evidencia = await client.query(`
+                    SELECT 1 FROM fg_orden_pago o
+                    LEFT JOIN fg_pago p ON p.orden_pago_id = o.id AND p.estado = 'CAN'
+                    WHERE o.certificado_id = $1 AND (o.estado = 'PAGADO' OR ($2::boolean AND p.id IS NOT NULL))
+                    UNION ALL
+                    SELECT 1 FROM fg_facturacion
+                    WHERE certificado_id = $1 AND estado IN ('PENDIENTE', 'PENDIENTE_SUNAT', 'ACEPTADO', 'ERROR')
+                    LIMIT 1
+                `, [id, actualizarImportesChip]);
+                if (evidencia.rowCount) throw new Error('DATOS_PREVIOS_NO_EDITABLES');
+            }
+            if (actualizarImportesChip) {
+                const importes = construirImportesBorrador(tarifa);
+                if (cambiaChip && cert.producto_chip_id) {
+                    const asociacion = await client.query(`
+                        SELECT c.estado FROM fg_certificado_chip cc
+                        JOIN fg_chip c ON c.id = cc.chip_id
+                        WHERE cc.certificado_id = $1 FOR UPDATE OF c
+                    `, [id]);
+                    if (asociacion.rows.some(chip => chip.estado !== 'DISPONIBLE')) {
+                        throw new Error('DATOS_PREVIOS_NO_EDITABLES');
+                    }
+                    await client.query('DELETE FROM fg_certificado_chip WHERE certificado_id = $1', [id]);
+                }
+                for (const [columna, valor] of [
+                    ['producto_facturacion_certificado_id', importes.productoFacturacionCertificadoId],
+                    ['precio_certificado', importes.precioCertificado],
+                    ['producto_chip_id', importes.productoChipId],
+                    ['producto_facturacion_chip_id', importes.productoFacturacionChipId],
+                    ['precio_chip', importes.precioChip],
+                    ['importe_total', importes.importeTotal]
+                ]) {
+                    campos.push(`${columna} = $${idx++}`);
+                    values.push(valor);
+                }
+            }
+
             const tipoCertificadoClave = tarifa.tipo_certificado_clave;
-            
             const tipo = await client.query('SELECT activo FROM fg_tipo_certificado WHERE clave = $1', 
             [tipoCertificadoClave]);
             if (tipo.rowCount === 0) throw new Error('TIPO_NOT_FOUND');
@@ -1928,16 +2034,16 @@ exports.guardarVehiculoBorrador = async (
     }
 };
 
-const validarDatosTitularCompletos = (data = {}) => {
+const validarDatosTitularCompletos = (data = {}, documentoOpcional = false) => {
     const faltantes = [];
     const tipoDocumento = String(data.tipoDocumento || '').trim().toUpperCase();
     const nroDocumento = String(data.nroDocumento || '').trim();
-    if (!tipoDocumento) faltantes.push('tipoDocumento');
-    if (!nroDocumento) faltantes.push('nroDocumento');
     if (!String(data.nombreRazonSocial || '').trim()) faltantes.push('nombreRazonSocial');
-    if (tipoDocumento && !['DNI', 'RUC'].includes(tipoDocumento)) faltantes.push('tipoDocumento');
-    if (tipoDocumento === 'DNI' && !/^\d{8}$/.test(nroDocumento)) faltantes.push('nroDocumento');
-    if (tipoDocumento === 'RUC' && !/^\d{11}$/.test(nroDocumento)) faltantes.push('nroDocumento');
+    if (!documentoOpcional || tipoDocumento || nroDocumento) {
+        if (!['DNI', 'RUC'].includes(tipoDocumento)) faltantes.push('tipoDocumento');
+        const formato = tipoDocumento === 'DNI' ? /^\d{8}$/ : tipoDocumento === 'RUC' ? /^\d{11}$/ : null;
+        if (!nroDocumento || (formato && !formato.test(nroDocumento))) faltantes.push('nroDocumento');
+    }
     if (faltantes.length > 0) {
         const error = new Error('TITULAR_DATOS_INCOMPLETOS');
         error.statusCode = 400;
@@ -1947,7 +2053,6 @@ const validarDatosTitularCompletos = (data = {}) => {
 };
 
 exports.agregarTitular = async (id, data, userContext) => {
-    validarDatosTitularCompletos(data);
     const client = await db.connect();
     try {
         await client.query('BEGIN');
@@ -1959,6 +2064,11 @@ exports.agregarTitular = async (id, data, userContext) => {
 
         await validarAccesoCertificado(userContext.username, userContext.perfil_id, cert.planta_key);
         if (cert.estado !== 'BORRADOR') throw new Error('CERTIFICADO_NO_EDITABLE');
+
+        const { rows: [posicion] } = await client.query(
+            'SELECT NOT EXISTS (SELECT 1 FROM fg_certificado_titular WHERE certificado_id = $1 AND orden < $2) AS principal',
+            [id, data.orden]);
+        validarDatosTitularCompletos(data, posicion.principal);
 
         if (data.clienteId) {
             const cli = await client.query('SELECT estado FROM fg_cliente WHERE id = $1', [data.clienteId]);
@@ -1974,8 +2084,8 @@ exports.agregarTitular = async (id, data, userContext) => {
             id,
             data.clienteId || null,
             data.orden,
-            data.tipoDocumento || null,
-            data.nroDocumento || null,
+            String(data.tipoDocumento || '').trim().toUpperCase() || null,
+            String(data.nroDocumento || '').trim() || null,
             data.nombreRazonSocial,
             data.direccion || null
         ]);
@@ -2011,11 +2121,14 @@ exports.actualizarTitular = async (id, titularId, data, userContext) => {
         if (rTit.rowCount === 0) throw new Error('TITULAR_NOT_FOUND');
 
         const titularActual = rTit.rows[0];
+        const { rows: [posicion] } = await client.query(
+            'SELECT NOT EXISTS (SELECT 1 FROM fg_certificado_titular WHERE certificado_id = $1 AND id <> $2 AND orden < $3) AS principal',
+            [id, titularId, data.orden ?? titularActual.orden]);
         validarDatosTitularCompletos({
             tipoDocumento: data.tipoDocumento !== undefined ? data.tipoDocumento : titularActual.tipo_documento,
             nroDocumento: data.nroDocumento !== undefined ? data.nroDocumento : titularActual.nro_documento,
             nombreRazonSocial: data.nombreRazonSocial !== undefined ? data.nombreRazonSocial : titularActual.nombre_razon_social
-        });
+        }, posicion.principal);
 
         if (data.clienteId) {
             const cli = await client.query('SELECT estado FROM fg_cliente WHERE id = $1', [data.clienteId]);
@@ -2028,8 +2141,9 @@ exports.actualizarTitular = async (id, titularId, data, userContext) => {
 
         if (data.clienteId !== undefined) { campos.push(`cliente_id = $${idx++}`); values.push(data.clienteId); }
         if (data.orden !== undefined) { campos.push(`orden = $${idx++}`); values.push(data.orden); }
-        if (data.tipoDocumento !== undefined) { campos.push(`tipo_documento = $${idx++}`); values.push(data.tipoDocumento); }
-        if (data.nroDocumento !== undefined) { campos.push(`nro_documento = $${idx++}`); values.push(data.nroDocumento); }
+        // Un documento vacío se guarda como ausente (propietario principal sin DNI), nunca como texto vacío.
+        if (data.tipoDocumento !== undefined) { campos.push(`tipo_documento = $${idx++}`); values.push(String(data.tipoDocumento || '').trim().toUpperCase() || null); }
+        if (data.nroDocumento !== undefined) { campos.push(`nro_documento = $${idx++}`); values.push(String(data.nroDocumento || '').trim() || null); }
         if (data.nombreRazonSocial !== undefined) { campos.push(`nombre_razon_social = $${idx++}`); values.push(data.nombreRazonSocial); }
         if (data.direccion !== undefined) { campos.push(`direccion = $${idx++}`); values.push(data.direccion); }
 
@@ -2167,7 +2281,8 @@ exports.guardarGNV = async (id, data, userContext) => {
         const snapshotTaller = await resolverTallerGnvPorPlanta(client, certificado.planta_key);
 
         // Validar modalidad si se envía
-        const modalidadGNV = data.modalidad ? data.modalidad.trim().toUpperCase() : null;
+        const modalidadGNV = await require('./faregas-certificado-esquela.service').heredarModalidad(client, id, data.modalidad)
+            || (data.modalidad ? data.modalidad.trim().toUpperCase() : null);
         if (modalidadGNV && !['INICIAL', 'ANUAL'].includes(modalidadGNV)) {
             throw new Error('MODALIDAD_GNV_INVALIDA');
         }
@@ -2377,7 +2492,8 @@ exports.guardarGLP = async (id, data, userContext) => {
         data.tallerAutorizadoId = snapshotTaller.id;
 
         // Validar modalidad si se envía
-        const modalidadGLP = data.modalidad ? data.modalidad.trim().toUpperCase() : null;
+        const modalidadGLP = await require('./faregas-certificado-esquela.service').heredarModalidad(client, id, data.modalidad)
+            || (data.modalidad ? data.modalidad.trim().toUpperCase() : null);
         if (modalidadGLP && !['INICIAL', 'ANUAL'].includes(modalidadGLP)) {
             throw new Error('MODALIDAD_GLP_INVALIDA');
         }
@@ -2512,7 +2628,7 @@ exports.guardarGLPComponentes = async (id, componentes, userContext) => {
                 taller.sede,
                 taller.direccion,
                 taller.codigo_autorizacion,
-                null,
+                await modalidadServicioCertificado(client, id),
                 null,
                 null,
                 null
@@ -2575,7 +2691,7 @@ exports.guardarGLPVerificaciones = async (id, verificaciones, userContext) => {
                 taller.sede,
                 taller.direccion,
                 taller.codigo_autorizacion,
-                null,
+                await modalidadServicioCertificado(client, id),
                 null,
                 null,
                 null
@@ -2717,11 +2833,12 @@ exports.obtenerTalleresActivos = async () => {
 
 
 exports.validarEmision = async (id, userContext, options = {}) => {
-    const rCert = await db.query(`
+    const queryable = options.queryable || db;
+    const rCert = await queryable.query(`
         SELECT c.*, t.clave AS tipo_clave,
                ${VENCIMIENTO_BORRADOR_SQL} AS borrador_vence_en_ms,
                s.tipo_flujo AS servicio_tipo_flujo,
-               s.modalidad AS servicio_modalidad,
+               COALESCE($2::varchar, s.modalidad) AS servicio_modalidad,
                f.motor AS formato_motor,
                f.es_protegido AS formato_es_protegido,
                fv.id AS formato_version_resuelta_id,
@@ -2754,7 +2871,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
             LIMIT 1
         ) fv ON TRUE
         WHERE c.id = $1
-    `, [id]);
+    `, [id, options.modalidadEsquela || null]);
     
     if (rCert.rowCount === 0) throw new Error('CERTIFICADO_NOT_FOUND');
     const cert = rCert.rows[0];
@@ -2785,7 +2902,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
 
     // Vehículo base
     if (!esFormularioDinamico) {
-        const rVeh = await db.query('SELECT * FROM fg_certificado_vehiculo WHERE certificado_id = $1', [id]);
+        const rVeh = await queryable.query('SELECT * FROM fg_certificado_vehiculo WHERE certificado_id = $1', [id]);
         const veh = rVeh.rows[0];
         if (!veh) {
             pushError('vehiculo', 'general', 'SECCION_FALTANTE', 'Falta el snapshot de vehículo');
@@ -2812,7 +2929,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
                     'peso_neto', 'peso_bruto'
                 ]);
             } else if (cert.tipo_clave === 'GLP_ANUAL') {
-                const rGlpMod = await db.query('SELECT modalidad FROM fg_certificado_glp WHERE certificado_id = $1', [id]);
+                const rGlpMod = await queryable.query('SELECT modalidad FROM fg_certificado_glp WHERE certificado_id = $1', [id]);
                 const modalidadGlp = (rGlpMod.rows[0]?.modalidad || cert.servicio_modalidad || '').trim().toUpperCase();
                 const esAnual = modalidadGlp === 'ANUAL';
                 const esInicial = modalidadGlp === 'INICIAL';
@@ -2847,16 +2964,16 @@ exports.validarEmision = async (id, userContext, options = {}) => {
     }
 
     // Titulares
-    const rTit = await db.query('SELECT * FROM fg_certificado_titular WHERE certificado_id = $1 ORDER BY orden', [id]);
+    const rTit = await queryable.query('SELECT * FROM fg_certificado_titular WHERE certificado_id = $1 ORDER BY orden', [id]);
     const titulares = rTit.rows;
     
     if (!esFormularioDinamico && (cert.tipo_clave === 'GLP_ANUAL' || cert.tipo_clave === 'CONFORMIDAD')) {
         if (titulares.length === 0) {
             pushError('titular', 'general', 'TITULAR_REQUERIDO', 'Se requiere al menos 1 titular');
         } else {
-            titulares.forEach(t => {
-                if (!t.tipo_documento) pushError('titular', 'tipo_documento', 'CAMPO_REQUERIDO', 'Tipo documento requerido');
-                if (!t.nro_documento) pushError('titular', 'nro_documento', 'CAMPO_REQUERIDO', 'Nro documento requerido');
+            titulares.forEach((t, indice) => {
+                if (indice > 0 && !t.tipo_documento) pushError('titular', 'tipo_documento', 'CAMPO_REQUERIDO', 'Tipo documento requerido');
+                if (indice > 0 && !t.nro_documento) pushError('titular', 'nro_documento', 'CAMPO_REQUERIDO', 'Nro documento requerido');
                 if (!t.nombre_razon_social) pushError('titular', 'nombre_razon_social', 'CAMPO_REQUERIDO', 'Nombre requerido');
                 
             });
@@ -2867,7 +2984,10 @@ exports.validarEmision = async (id, userContext, options = {}) => {
     // consumir el correlativo definitivo. El modo de simulación es explícito,
     // solo funciona fuera de producción y nunca altera el estado SUNAT.
     const facturacionSimulada = integrationsConfig.nubefact.simulationEnabled;
-    const rFacturacion = await db.query(
+    // La certificación por esquela no tiene orden de pago, comprobante ni chip propios: se respalda en el
+    // comprobante de la operación original, que su flujo dedicado verifica al emitir.
+    const esquelaRelacion = await require('./faregas-certificado-esquela.service').relacionPorCertificado(queryable, id);
+    const rFacturacion = esquelaRelacion ? { rowCount: 1, rows: [{ id: null }] } : await queryable.query(
         `SELECT id, tipo_comprobante, condicion_pago, estado, nro_comprobante, aceptada_sunat, entorno_facturador,
                 proveedor, serie, numero, enlace_pdf, enlace_xml, codigo_hash, cadena_qr
          FROM fg_facturacion
@@ -2876,11 +2996,13 @@ exports.validarEmision = async (id, userContext, options = {}) => {
     );
 
     // Orden y pagos Faregas. La orden es la fuente de verdad del saldo antes de emitir.
-    const rOrdenPago = await db.query(
+    const rOrdenPago = esquelaRelacion ? null : await queryable.query(
         'SELECT id, estado, importe_total, importe_pagado, saldo_pendiente, formapago_key FROM fg_orden_pago WHERE certificado_id = $1',
         [id]
     );
-    if (rOrdenPago.rowCount === 0) {
+    if (esquelaRelacion) {
+        // Sin validaciones de cobro: la operación original es la que tiene el pago.
+    } else if (rOrdenPago.rowCount === 0) {
         pushError('pago', 'orden', 'ORDEN_PAGO_FALTANTE', 'Falta registrar la orden de pago del certificado');
     } else {
         const orden = rOrdenPago.rows[0];
@@ -2890,7 +3012,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
         const esFacturaCredito = tipoComprobante === 'FACTURA' && condicionPago === 'CREDITO';
 
         // Validar cortesía mediante su reserva comercial persistida.
-        const rReservaDesc = await db.query(`
+        const rReservaDesc = await queryable.query(`
             SELECT cmp.*,
                    COALESCE(
                        dc.codigo,
@@ -2911,7 +3033,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
         const reserva = rReservaDesc.rows[0] || null;
         if (!options?.soloLectura && reserva && Number(reserva.descuento_id) === 17 && !reserva.descuento_cliente_id) {
             try {
-                await db.query(`
+                await queryable.query(`
                     UPDATE fg_descuentocomprobante
                     SET descuento_cliente_id = 30
                     WHERE id = $1 AND descuento_cliente_id IS NULL
@@ -2928,7 +3050,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
                 if (condicionPago === 'CREDITO') {
                     pushError('pago', 'condicion', 'CORTESIA_CREDITO_INVALIDO', 'Una operación de cortesía no admite condición a crédito');
                 }
-                const rPagos = await db.query('SELECT SUM(importe) AS total FROM fg_pago WHERE orden_pago_id = $1 AND estado = \'CAN\'', [orden.id]);
+                const rPagos = await queryable.query('SELECT SUM(importe) AS total FROM fg_pago WHERE orden_pago_id = $1 AND estado = \'CAN\'', [orden.id]);
                 if (Number(rPagos.rows[0]?.total || 0) > 0.009) {
                     pushError('pago', 'pagos', 'CORTESIA_PAGOS_INVALIDOS', 'Una operación de cortesía no debe registrar pagos');
                 }
@@ -2946,7 +3068,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
             if (saldoPendiente <= 0.009) {
                 pushError('pago', 'saldo', 'CREDITO_SIN_SALDO', 'Una venta a crédito debe conservar un saldo pendiente. Cambie la condición a CONTADO o reduzca el pago inicial.');
             } else if (fact?.id) {
-                const rCuotas = await db.query(
+                const rCuotas = await queryable.query(
                     'SELECT numero_cuota, fecha_pago, importe FROM fg_facturacion_cuota WHERE facturacion_id = $1 ORDER BY numero_cuota',
                     [fact.id]
                 );
@@ -2971,8 +3093,8 @@ exports.validarEmision = async (id, userContext, options = {}) => {
     // El requerimiento del serial proviene del Producto Fiscal, no de una
     // modalidad ni de una variable del formato. Al validar la emisión la
     // facturación ya debe haber consumido exactamente el chip seleccionado.
-    if (cert.producto_chip_id) {
-        const rChipComercial = await db.query(`
+    if (cert.producto_chip_id && !esquelaRelacion) {
+        const rChipComercial = await queryable.query(`
             SELECT c.producto_inventariable_id, c.estado, c.planta_actual_key
             FROM fg_certificado_chip cc
             JOIN fg_chip c ON c.id = cc.chip_id
@@ -2994,14 +3116,16 @@ exports.validarEmision = async (id, userContext, options = {}) => {
         }
     }
 
-    if (rFacturacion.rowCount === 0) {
+    if (esquelaRelacion) {
+        // Sin comprobante propio.
+    } else if (rFacturacion.rowCount === 0) {
         pushError('facturacion', 'general', 'FACTURACION_FALTANTE', 'Faltan los datos de facturacion');
     } else if (!facturacionSimulada && !esDocumentoBaseOperable(rFacturacion.rows[0])) {
         if (!options?.ignorarComprobanteNoEmitido) {
             pushError('facturacion', 'estado', 'FACTURACION_NO_EMITIDA', 'El comprobante debe estar aceptado por SUNAT en PRODUCCIÓN o generado completamente por NubeFact en DEMO antes de emitir el certificado');
         }
     } else {
-        const anulacionActiva = await db.query(`
+        const anulacionActiva = await queryable.query(`
             SELECT estado
             FROM fg_documento_anulacion
             WHERE facturacion_id = $1
@@ -3017,7 +3141,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
 
     // GNV Especifico
     if (!esFormularioDinamico && cert.tipo_clave === 'GNV_ANUAL') {
-        const rGnv = await db.query('SELECT * FROM fg_certificado_gnv WHERE certificado_id = $1', [id]);
+        const rGnv = await queryable.query('SELECT * FROM fg_certificado_gnv WHERE certificado_id = $1', [id]);
         if (rGnv.rowCount === 0) {
             pushError('gnv', 'general', 'SECCION_FALTANTE', 'Faltan datos de GNV');
         } else {
@@ -3042,7 +3166,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
             }
 
             if (g.modalidad === 'ANUAL') {
-            const rVer = await db.query('SELECT * FROM fg_certificado_gnv_verificacion WHERE certificado_id = $1', [id]);
+            const rVer = await queryable.query('SELECT * FROM fg_certificado_gnv_verificacion WHERE certificado_id = $1', [id]);
             const verifCodes = rVer.rows.map(v => v.codigo);
             const reqCodes = ['a','b','c','d','e','f','g','h'];
             const missing = reqCodes.filter(c => !verifCodes.includes(c));
@@ -3068,7 +3192,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
             if (!g.peso_neto_posterior) {
                 pushError('gnv', 'peso_neto_posterior', 'CAMPO_REQUERIDO', 'Peso neto posterior requerido para GNV Inicial');
             }
-            const rComp = await db.query('SELECT * FROM fg_certificado_gnv_componente WHERE certificado_id = $1', [id]);
+            const rComp = await queryable.query('SELECT * FROM fg_certificado_gnv_componente WHERE certificado_id = $1', [id]);
             const compTypes = rComp.rows.map(c => String(c.componente || '').toUpperCase());
             if (!compTypes.some(t => t.includes('REDUCTOR'))) {
                 pushError('gnv', 'componentes', 'COMPONENTE_REQUERIDO', 'Se requiere componente Reductor para GNV Inicial');
@@ -3092,7 +3216,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
     // GLP Especifico
     if (!esFormularioDinamico && cert.tipo_clave === 'GLP_ANUAL') {
         let modalidadGlp = '';
-        const rGlp = await db.query('SELECT * FROM fg_certificado_glp WHERE certificado_id = $1', [id]);
+        const rGlp = await queryable.query('SELECT * FROM fg_certificado_glp WHERE certificado_id = $1', [id]);
         if (rGlp.rowCount === 0) {
             pushError('glp', 'general', 'SECCION_FALTANTE', 'Faltan datos de GLP');
         } else {
@@ -3119,7 +3243,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
             }
         }
 
-        const rComp = await db.query('SELECT * FROM fg_certificado_glp_componente WHERE certificado_id = $1', [id]);
+        const rComp = await queryable.query('SELECT * FROM fg_certificado_glp_componente WHERE certificado_id = $1', [id]);
         const compTypes = rComp.rows.map(c => c.componente);
         if (!compTypes.includes('CILINDRO')) pushError('glp', 'componentes', 'COMPONENTE_REQUERIDO', 'Se requiere al menos 1 CILINDRO');
         if (!compTypes.includes('REGULADOR')) pushError('glp', 'componentes', 'COMPONENTE_REQUERIDO', 'Se requiere al menos 1 REGULADOR');
@@ -3130,7 +3254,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
             }
         });
 
-        const rVer = await db.query('SELECT * FROM fg_certificado_glp_verificacion WHERE certificado_id = $1', [id]);
+        const rVer = await queryable.query('SELECT * FROM fg_certificado_glp_verificacion WHERE certificado_id = $1', [id]);
         const verifCodes = rVer.rows.map(v => v.codigo);
         const reqCodes = ['1','2','3','4','5','6','7'];
         const missing = reqCodes.filter(c => !verifCodes.includes(c));
@@ -3155,7 +3279,7 @@ exports.validarEmision = async (id, userContext, options = {}) => {
     // La versión HTML oficial cambia el renderer, no el formulario de negocio:
     // Conformidad sigue capturando y validando fg_certificado_conformidad.
     if ((!esFormularioDinamico || cert.formato_es_protegido) && cert.tipo_clave === 'CONFORMIDAD') {
-        const rConf = await db.query('SELECT * FROM fg_certificado_conformidad WHERE certificado_id = $1', [id]);
+        const rConf = await queryable.query('SELECT * FROM fg_certificado_conformidad WHERE certificado_id = $1', [id]);
         if (rConf.rowCount === 0) {
             pushError('conformidad', 'general', 'SECCION_FALTANTE', 'Faltan datos de Conformidad');
         } else {
@@ -3198,7 +3322,7 @@ exports.emitirCertificado = async (id, userContext, options = {}) => {
             SELECT c.*, t.clave as tipo_clave, t.codigo as tipo_codigo, t.ancho_correlativo,
                    ${VENCIMIENTO_BORRADOR_SQL} AS borrador_vence_en_ms,
                    CASE WHEN t.clave = 'CONFORMIDAD' THEN 'UNICA' ELSE s.modalidad END AS modalidad_correlativo,
-                   s.formato_id AS servicio_formato_id,
+                   s.formato_id AS servicio_formato_id, s.id AS servicio_id,
                    s.tipo_flujo AS servicio_tipo_flujo
             FROM fg_certificado c
             JOIN fg_tipo_certificado t ON c.tipo_certificado_clave = t.clave
@@ -3223,10 +3347,32 @@ exports.emitirCertificado = async (id, userContext, options = {}) => {
         }
 
         exigirBorradorVigente(cert);
+        // Certificación por esquela: la decide la relación persistida, nunca el cliente. Solo se emite por su
+        // flujo dedicado, que vuelve a verificar documento y comprobante original dentro de esta transacción.
+        const esquelaService = require('./faregas-certificado-esquela.service');
+        const relacionEsquela = await esquelaService.relacionPorCertificado(client, id);
+        if (relacionEsquela && !options.esquela) {
+            throw Object.assign(new Error('ESQUELA_EMISION_DEDICADA'), { code: 'ESQUELA_EMISION_DEDICADA', statusCode: 409 });
+        }
+        if (options.esquela && !relacionEsquela) {
+            throw Object.assign(new Error('ESQUELA_NO_ENCONTRADA'), { code: 'ESQUELA_NO_ENCONTRADA', statusCode: 404 });
+        }
+        if (options.esquela && options.contingencia) throw new Error('ESTADO_INVALIDO');
+        const servicioEsquela = options.esquela ? await options.esquela.verificar(client) : null;
+        if (servicioEsquela) {
+            if (!servicioEsquela.servicioId || servicioEsquela.servicioId !== Number(cert.servicio_id)) {
+                throw Object.assign(new Error('TARIFA_NO_DISPONIBLE_SEDE'), { code: 'TARIFA_NO_DISPONIBLE_SEDE', statusCode: 409 });
+            }
+            cert.modalidad_correlativo = servicioEsquela.modalidad || cert.modalidad_correlativo;
+        }
         const contingencia = options.contingencia ? require('./faregas-contingencia.service') : null;
         let rangoDemoId = null;
-        if (modoDemoCompartido()) {
-            rangoDemoId = await sedeRangos.verificarRangoDemoCompartido(client, cert);
+        if (modoDemoCompartido() && relacionEsquela) {
+            // Sin comprobante propio: el comprobante DEMO original ya se verificó en el gancho. El número sigue
+            // saliendo solo del rango DEMO autorizado de la sede.
+            rangoDemoId = await kardexService.verificarRangoDemo(client, cert);
+        } else if (modoDemoCompartido()) {
+            rangoDemoId = await kardexService.verificarRangoDemo(client, cert);
             const { rows } = await client.query(
                 'SELECT * FROM fg_facturacion WHERE certificado_id = $1 FOR SHARE', [id]
             );
@@ -3255,8 +3401,13 @@ exports.emitirCertificado = async (id, userContext, options = {}) => {
 
         const valRes = await exports.validarEmision(id, userContext, trabajo ? {
             ignorarComprobanteNoEmitido: true, ignorarChipNoConsumido: true, soloLectura: true
-        } : undefined);
-        if (!valRes.valido) throw new Error('NO_VALIDO_PARA_EMISION');
+        } : servicioEsquela ? { queryable: client, modalidadEsquela: servicioEsquela.modalidad } : undefined);
+        if (!valRes.valido) {
+            const errorValidacion = new Error('NO_VALIDO_PARA_EMISION');
+            errorValidacion.code = 'NO_VALIDO_PARA_EMISION';
+            errorValidacion.detalles = { errores: valRes.errores || [] };
+            throw errorValidacion;
+        }
         if (trabajo) {
             const chipService = require('./faregas-chip-certificado.service');
             await chipService.consumirEnFacturacion(client, { certificadoId: id, operacionId: trabajo.operacion_id, username: userContext.username });
@@ -3280,12 +3431,9 @@ exports.emitirCertificado = async (id, userContext, options = {}) => {
                 numero: nro
             });
 
-            // Modelo vigente: el número sale del inventario de RANGOS DE LA SEDE.
-            // Da igual el tipo, la modalidad o el producto: el bloque recibido
-            // por la sede sirve para cualquier certificado que emita, y cuando se
-            // agota la emisión continúa con el siguiente bloque de esa misma
-            // sede.
-            const consumo = await sedeRangos.consumirNumero(client, cert.planta_key, rangoDemoId);
+            // El número sale de los rangos de la sede: los de su código DG si la
+            // sede ya fue activada por tipo, o el rango mixto histórico si no.
+            const consumo = await kardexService.consumirParaCertificado(client, cert, rangoDemoId, userContext.username);
             if (consumo.migrada) {
                 numero_certificado = formato(consumo.nro);
                 numeroAsignado = true;
@@ -3413,6 +3561,7 @@ exports.emitirCertificado = async (id, userContext, options = {}) => {
         }
 
         exigirBorradorVigente(cert);
+        if (options.esquela) await options.esquela.confirmar(client, { numeroCertificado: numero_certificado });
         await client.query('COMMIT');
 
         // Las futuras emisiones con diseño visual y las de CONFORMIDAD guardan
@@ -3564,7 +3713,8 @@ const renderizarPrevisualizacionDesdeBorrador = async ({
     id,
     userContext,
     datosEspecificos = null,
-    forzarGeneradorSistema = false
+    forzarGeneradorSistema = false,
+    barraHistorica = false
 }) => {
     const tipoClave = borrador.tipo ? borrador.tipo.clave : null;
     const vehiculoPlantilla = paraPlantilla(borrador.vehiculo || {});
@@ -3704,7 +3854,7 @@ const renderizarPrevisualizacionDesdeBorrador = async ({
             vehiculo: vehiculoPlantilla,
             conformidad: dataConf.conformidad || {},
             titulares: borrador.titulares || []
-        }, { modo: modoPlantilla });
+        }, { modo: modoPlantilla, barraHistorica });
         html = aplicarDisenoSistema(html, 'CONFORMIDAD');
         return { html, tipo: 'CONFORMIDAD' };
     } else {
@@ -3784,7 +3934,8 @@ exports.obtenerPrevisualizacion = async (id, userContext) => {
             tipo: borrador.tipo?.clave || null
         };
     }
-    const resultado = await renderizarPrevisualizacionDesdeBorrador({ borrador, id, userContext });
+    // Aquí un emitido solo llega si no guardó su documento: se muestra igual que cuando se emitió.
+    const resultado = await renderizarPrevisualizacionDesdeBorrador({ borrador, id, userContext, barraHistorica: borrador.estado === 'EMITIDO' });
     return {
         ...resultado,
         html: asegurarCentradoWeb(resultado?.html)
@@ -3793,10 +3944,11 @@ exports.obtenerPrevisualizacion = async (id, userContext) => {
 
 /**
  * Genera la previsualización de una rectificación sin persistir nada.
- * El documento conserva el número DG y la fecha de emisión originales porque
- * el borrador de base ya está emitido; los cambios sólo viven en memoria.
+ * El documento conserva la fecha de emisión original porque el borrador de base
+ * ya está emitido; los cambios sólo viven en memoria. Con `numeroCertificado` se
+ * imprime el número nuevo que reemplaza al actual.
  */
-exports.previsualizarRectificacion = async (id, datosPropuestos, userContext) => {
+exports.previsualizarRectificacion = async (id, datosPropuestos, userContext, { numeroCertificado = null } = {}) => {
     const {
         aplicarPropuestaABorrador,
         calcularDiferenciasRectificacion,
@@ -3851,6 +4003,11 @@ exports.previsualizarRectificacion = async (id, datosPropuestos, userContext) =>
         datosEspecificos.componentes = borrador.componentes || datosEspecificos.componentes;
         datosEspecificos.verificaciones = borrador.verificaciones || datosEspecificos.verificaciones;
     }
+    if (numeroCertificado) {
+        borrador.numeroCertificado = numeroCertificado;
+        // El expediente técnico de GLP es el propio número del certificado.
+        if (datosEspecificos?.glp) datosEspecificos.glp = { ...datosEspecificos.glp, expediente_tecnico: numeroCertificado };
+    }
 
     const resultado = await renderizarPrevisualizacionDesdeBorrador({
         borrador,
@@ -3874,6 +4031,27 @@ exports.previsualizarRectificacion = async (id, datosPropuestos, userContext) =>
         advertencias: advertenciasGestionExterna(
             calcularDiferenciasRectificacion(snapshotBase, datosPropuestos)
         )
+    };
+};
+
+/** Variables de la certificación por esquela. Vacías en un certificado normal: no agregan leyendas. */
+const variablesEsquela = (borrador, numeroVisible) => {
+    const esquela = borrador?.esquela;
+    if (!esquela) {
+        return { tipo_operacion: 'CERTIFICACIÓN NORMAL', certificado_anterior: '', operacion_original: '', certificado_nuevo: '',
+            comprobante_original: '', fecha_reinspeccion: '', referencia: '' };
+    }
+    const fecha = borrador.fechaHoraEmision || borrador.fechaEmision || new Date();
+    const fechaTexto = new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric' })
+        .format(new Date(String(fecha).length === 10 ? `${fecha}T12:00:00-05:00` : fecha));
+    return {
+        tipo_operacion: 'CERTIFICACIÓN POR ESQUELA',
+        certificado_anterior: esquela.origenNumeroCertificado || '',
+        operacion_original: String(esquela.origenCertificadoId || ''),
+        certificado_nuevo: numeroVisible || '',
+        comprobante_original: esquela.comprobante?.nroComprobante || '',
+        fecha_reinspeccion: fechaTexto,
+        referencia: `ESQ-${esquela.id}`
     };
 };
 
@@ -3934,6 +4112,7 @@ const buildFormatoData = (borrador, extras = {}) => {
             tipo: borrador.chipSeleccion?.chip?.productoCodigo || '',
             nombre: borrador.chipSeleccion?.chip?.productoNombre || ''
         },
+        esquela: variablesEsquela(borrador, numeroCertificadoVisible),
         documento: {
             clase_preview: borrador.estado === 'EMITIDO' ? 'preview-hidden' : '',
             fecha_dia: fechaDocumento.dia,
@@ -4150,6 +4329,8 @@ exports.obtenerTaller = async (id, user) => {
 };
 
 exports._private = Object.freeze({
+    buildFormatoData,
+    variablesEsquela,
     validarVariablesFormatoDinamico,
     usaFormatoDinamico,
     tipoCombustibleCertificado,

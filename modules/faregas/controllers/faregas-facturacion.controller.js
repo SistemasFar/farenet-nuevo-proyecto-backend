@@ -3,8 +3,12 @@ const facturacionService = require('../services/faregas-facturacion.service');
 const config = require('../../../config/integrations.config');
 const { diagnosticarErrorLocal } = require('../services/faregas-contingencia-errores');
 const auditoriaService = require('../services/faregas-auditoria.service');
+const { responderErrorCorrelativo } = require('./faregas-certificados-correlativos.controller');
+const { MENSAJES: MENSAJES_KARDEX } = require('../services/faregas-correlativos-kardex.service');
+const { MENSAJES: MENSAJES_RANGOS } = require('../services/faregas-correlativos-sede.service');
 
 const responderError = (res, error) => {
+    if (error.esCorrelativo) return responderErrorCorrelativo(res, error);
     const erroresChip = new Set([
         'CHIP_REQUERIDO_NO_SELECCIONADO', 'CHIP_TIPO_INVALIDO', 'CHIP_OTRA_SEDE',
         'CHIP_NO_DISPONIBLE', 'CHIP_ASIGNADO_OTRO_CERTIFICADO',
@@ -35,6 +39,11 @@ const responderError = (res, error) => {
         CHIP_VENDIDO_SIN_TRAZABILIDAD: 'El chip figura vendido sin el movimiento de inventario esperado.',
         VENTA_CREDITO_SIN_SALDO: 'Una venta a crédito debe conservar un saldo pendiente. Cambie la condición a CONTADO o reduzca el pago inicial.',
         CUOTAS_NO_COINCIDEN_CON_SALDO: 'La suma de las cuotas debe coincidir con el saldo pendiente.',
+        CERTIFICADO_DEMO_NO_AUTORIZADO: 'El borrador, la sede o el tipo no está autorizado para facturación DEMO.',
+        RANGO_DEMO_PLAN_DESACTUALIZADO: 'El rango activo por tipo difiere del autorizado para esta sede DEMO. Sistemas debe verificar el nuevo rango y actualizar su autorización antes de emitir.',
+        CUPO_PENDIENTE: 'El cobro quedó registrado y el certificado espera cupo de numeración o materiales. Revise Disponibilidad antes de reintentar.',
+        RANGO_DEMO_NO_DISPONIBLE: 'El siguiente rango de certificados no existe, está agotado o no coincide con el rango autorizado para esta sede y tipo DEMO. Pida a Sistemas verificar la autorización del rango antes de intentar la emisión.',
+        NUBEFACT_SIN_CORRELATIVO_DISPONIBLE: 'La serie electrónica DEMO de esta sede no tiene correlativos disponibles. Revise la serie configurada antes de reintentar.',
         NUBEFACT_DESHABILITADO: 'La integracion con Nubefact esta deshabilitada.',
         NUBEFACT_NO_CONFIGURADO: 'Faltan la URL o el token de Nubefact.',
         NUBEFACT_CONFIGURACION_PENDIENTE: 'Falta aplicar la configuracion Nubefact por empresa.',
@@ -77,15 +86,17 @@ const responderError = (res, error) => {
         ? { categoria: error.diagnosticoContingencia.categoria, seguimiento: error.diagnosticoContingencia.seguimiento }
         : error);
     const codigoOriginal = error.code || error.message || 'ERROR_INTERNO';
+    // Las validaciones de correlativos DG tienen su propio texto, sin datos sensibles: se informa la causa real en vez de una genérica.
+    const mensajeCorrelativo = MENSAJES_KARDEX[codigoOriginal] || MENSAJES_RANGOS[codigoOriginal] || null;
     const codigo = status >= 500
         ? 'FACTURACION_ERROR_INTERNO'
-        : (messages[codigoOriginal] ? codigoOriginal : 'FACTURACION_VALIDACION');
+        : (messages[codigoOriginal] || mensajeCorrelativo ? codigoOriginal : 'FACTURACION_VALIDACION');
     const message = error.diagnosticoContingencia?.categoria === 'LIMITE_DEMO_AGOTADO'
         ? error.diagnosticoContingencia.descripcion
         : codigoOriginal === 'CERTIFICADO_NO_VALIDO_PARA_EMISION' && error.detalles?.mensaje
         ? error.detalles.mensaje
         : status >= 500 ? 'No se pudo guardar la facturación por un error interno. El borrador permanece disponible para reintentar.'
-            : messages[codigoOriginal] || 'No se pudo guardar la facturación. Revise los datos e inténtelo nuevamente.';
+            : messages[codigoOriginal] || mensajeCorrelativo || 'No se pudo guardar la facturación. Revise los datos e inténtelo nuevamente.';
     return res.status(status).json({
         ok: false,
         codigo,

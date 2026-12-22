@@ -1,6 +1,12 @@
 const normalizarNumeroChip = (valor) => String(valor || '').trim().toUpperCase();
 
-const esNumeroChipCertificadoValido = (valor) => /^[A-Z0-9]{1,15}$/.test(normalizarNumeroChip(valor));
+// Mismo formato y longitud que admite el inventario: un código que se pudo ingresar también se puede certificar.
+const MAX_LONGITUD_CHIP = 120;
+const FORMATO_CHIP = /^[A-Z0-9._\/-]+$/;
+const esNumeroChipCertificadoValido = (valor) => {
+    const numero = normalizarNumeroChip(valor);
+    return numero.length <= MAX_LONGITUD_CHIP && FORMATO_CHIP.test(numero);
+};
 
 const normalizarLoteScanner = (valor) => {
     const vistos = new Set();
@@ -10,7 +16,7 @@ const normalizarLoteScanner = (valor) => {
     String(valor || '').split(/[\r\n,;\t]+/).forEach((entrada) => {
         const numero = normalizarNumeroChip(entrada);
         if (!numero) return;
-        if (numero.length > 120 || !/^[A-Z0-9._\/-]+$/.test(numero)) {
+        if (!esNumeroChipCertificadoValido(numero)) {
             errores.push(numero);
         } else if (vistos.has(numero)) {
             duplicados.push(numero);
@@ -22,4 +28,9 @@ const normalizarLoteScanner = (valor) => {
     return { validos, duplicados, errores };
 };
 
-module.exports = { normalizarNumeroChip, esNumeroChipCertificadoValido, normalizarLoteScanner };
+const esHojaInventarioRetirada = ({ codigo, nombre }) => {
+    const normalizar = valor => String(valor ?? '').trim().toUpperCase().replace(/[\s_-]+/g, ' ');
+    return [codigo, nombre].some(valor => /^HOJAS? (?:DE (?:CERTIFICADOS? )?)?(?:GLP|CONFORMIDAD)$/.test(normalizar(valor)));
+};
+
+module.exports = { normalizarNumeroChip, esNumeroChipCertificadoValido, normalizarLoteScanner, esHojaInventarioRetirada };

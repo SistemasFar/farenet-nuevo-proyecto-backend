@@ -7,6 +7,7 @@ const correlativosNubefactService = require('./faregas-correlativos-nubefact.ser
 const integrationsConfig = require('../../../config/integrations.config');
 const { validarAccesoPlanta } = require('./faregas-auth.service');
 const autorizacionFiscalService = require('./faregas-autorizacion-fiscal.service');
+const inventarioCantidadService = require('./faregas-inventario-cantidad.service');
 const {
     construirPayloadNota,
     limpiarRespuestaProveedor,
@@ -522,12 +523,18 @@ const reservarNota = async (certificadoId, tipoEntrada, data, userContext, notaI
             const update = await client.query(`UPDATE ${meta.tabla} SET codigo_unico = $2 WHERE id = $1 RETURNING *`, [nota.id, codigoUnico]);
             nota = update.rows[0];
             const intento = Number(nota.intentos || 0) + 1;
+            // Contacto vigente de la sede emisora; queda guardado con la solicitud de la nota y los reintentos lo reutilizan.
+            const { rows: [sedeEmisora] } = await client.query(`
+                SELECT nombre AS sede_nombre_snapshot, telefono AS sede_telefono_snapshot, correo AS sede_correo_snapshot
+                FROM fg_planta WHERE key = $1
+            `, [facturacion.planta_key]);
             const payload = construirPayloadNota({
                 nota,
                 facturacion,
                 tipoNota: tipo,
                 snapshotFiscal,
-                datosFiscales
+                datosFiscales,
+                sedeEmisora
             });
             const operacionId = await registrarOperacion(client, {
                 referencia: { [meta.fk]: nota.id }, operacion: 'EMITIR', numeroIntento: intento,
@@ -1236,6 +1243,16 @@ const generarAnulacionConAcceso = async (referenciaId, data, userContext, depend
         const motivo = String(data.motivo || '').trim();
         if (!motivo || motivo.length > 100) throw errorNegocio('MOTIVO_ANULACION_INVALIDO');
         const facturacion = await validarAcceso(client, referenciaId, userContext, true);
+        const autorizacionInventario = validarAcceso === validarAccesoFacturacionOperacion
+            ? await dependencies.autorizarSolicitudInventario(client, facturacion)
+            : null;
+        if (autorizacionInventario) {
+            const notas = await client.query(`
+                SELECT 1 FROM fg_credito WHERE facturacion_id = $1 AND estado NOT IN ('RECHAZADO', 'ANULADO')
+                LIMIT 1
+            `, [facturacion.id]);
+            if (notas.rowCount) throw errorNegocio('OPERACION_FISCAL_INCOMPATIBLE', 409);
+        }
         await validarImporteAnulacionCertificado(client, facturacion, 'GENERAR_ANULACION_FISCAL');
         await validarSinAnulacionActiva(client, facturacion.id);
         const objetivo = await obtenerObjetivoAnulacion(client, facturacion, data.tipoDocumento, data.documentoId);
@@ -1295,6 +1312,7 @@ const generarAnulacionConAcceso = async (referenciaId, data, userContext, depend
             referencia: { anulacion_id: anulacion.id }, operacion: 'ANULAR', numeroIntento: 1,
             estado: 'PENDIENTE', solicitud: payload, username: userContext.username
         });
+        if (autorizacionInventario) await autorizacionInventario.registrarReserva(Number(anulacion.id));
         await client.query('COMMIT');
         reserva = { facturacion, objetivo, anulacion, payload, operacionId, credentials: configuracion.credentials };
     } catch (error) {
@@ -1322,18 +1340,32 @@ const generarAnulacionConAcceso = async (referenciaId, data, userContext, depend
 exports.generarAnulacion = async (certificadoId, data, userContext, dependencies = {}) =>
     generarAnulacionConAcceso(certificadoId, data, userContext, dependencies, validarAccesoFacturacion);
 
-exports.generarAnulacionOperacion = async (operacionId, data, userContext, dependencies = {}) =>
-    generarAnulacionConAcceso(operacionId, data, userContext, dependencies, validarAccesoFacturacionOperacion);
+exports.generarAnulacionOperacion = async (operacionId, data, userContext, dependencies = {}) => {
+    if (typeof dependencies.autorizarSolicitudInventario !== 'function') {
+        throw errorNegocio('SOLICITUD_FISCAL_REQUERIDA', 403);
+    }
+    return generarAnulacionConAcceso(operacionId, { motivo: data.motivo }, userContext, dependencies, validarAccesoFacturacionOperacion);
+};
 
 const completarAnulacion = async (reserva, resultado, userContext) => {
     const respuesta = limpiarRespuestaProveedor(resultado.data) || {};
-    const estado = mapearEstadoProveedor(resultado, 'DOCUMENTO_RELACIONADO');
+    const esVenta = !reserva.facturacion.certificado_id && reserva.objetivo.tipo === 'FACTURACION';
+    const estado = esVenta && esResultadoInciertoProveedor(resultado)
+        ? 'PENDIENTE' : mapearEstadoProveedor(resultado, 'DOCUMENTO_RELACIONADO');
     // Baja: confirmación fiscal definitiva => estado ACEPTADO (anulado SUNAT).
     // PENDIENTE / RECHAZADO / ERROR => NO anular certificado.
     const anulacionFiscalConfirmada = estado === 'ACEPTADO';
     const client = await db.connect();
     try {
         await client.query('BEGIN');
+        if (esVenta) {
+            const actual = await client.query('SELECT estado FROM fg_documento_anulacion WHERE id = $1 FOR UPDATE', [reserva.anulacion.id]);
+            if (actual.rows[0]?.estado === 'ACEPTADO') {
+                await finalizarOperacion(client, reserva.operacionId, resultado, respuesta);
+                await client.query('COMMIT');
+                return { id: Number(reserva.anulacion.id), estado: 'ACEPTADO', anulacionFiscalConfirmada: true };
+            }
+        }
         await client.query(`UPDATE fg_documento_anulacion SET estado=$2,
             ticket_sunat=$3, aceptada_sunat=$4, sunat_description=$5,
             sunat_responsecode=$6, sunat_soap_error=$7, enlace_pdf=$8,
@@ -1350,6 +1382,13 @@ const completarAnulacion = async (reserva, resultado, userContext) => {
         if (anulacionFiscalConfirmada) {
             await client.query(`UPDATE ${reserva.objetivo.tabla} SET estado='ANULADO',
                 usuario_modificacion=$2, fecha_modificacion=CURRENT_TIMESTAMP WHERE id=$1`, [reserva.objetivo.row.id, userContext.username]);
+            if (esVenta) {
+                await inventarioCantidadService.regularizarVentaAnulada(client, {
+                    operacionId: reserva.facturacion.operacion_id,
+                    anulacionId: reserva.anulacion.id,
+                    username: userContext.username
+                });
+            }
             if (reserva.facturacion?.certificado_id) {
                 const certificadoId = Number(reserva.facturacion.certificado_id);
                 // Baja = anulación TOTAL del comprobante: anula SOLO el certificado
@@ -1372,6 +1411,34 @@ const completarAnulacion = async (reserva, resultado, userContext) => {
                 ]);
             }
         }
+        if (esVenta && ['ACEPTADO', 'RECHAZADO', 'ERROR'].includes(estado)) {
+            const estadoSolicitud = estado === 'ACEPTADO' ? 'COMPLETADA' : 'REQUIERE_INTERVENCION';
+            const resultadoFiscal = JSON.stringify({
+                tipoOperacion: 'COMUNICACION_BAJA', anulacionId: Number(reserva.anulacion.id), estado,
+                aceptadaSunat: mapearAceptacionSunat(resultado)
+            });
+            await client.query(`
+                WITH previa AS (
+                    SELECT id, estado FROM fg_solicitud_operacion
+                    WHERE facturacion_id = $1 AND certificado_id IS NULL
+                      AND tipo_operacion = 'ANULAR_COMPROBANTE'
+                      AND datos_propuestos->>'origen' = 'VENTA_INVENTARIO'
+                      AND resultado_fiscal->>'anulacionId' = $2::text
+                      AND estado IN ('EN_EJECUCION', 'REQUIERE_INTERVENCION')
+                      AND resultado_fiscal IS DISTINCT FROM $4::jsonb
+                    FOR UPDATE
+                ), solicitud AS (
+                    UPDATE fg_solicitud_operacion s
+                    SET estado = $3, resultado_fiscal = $4::jsonb, version = s.version + 1,
+                        fecha_modificacion = CURRENT_TIMESTAMP
+                    FROM previa WHERE s.id = previa.id
+                    RETURNING s.id, previa.estado AS estado_anterior
+                )
+                INSERT INTO fg_solicitud_operacion_evento
+                    (solicitud_id, tipo_evento, estado_anterior, estado_posterior, usuario_responsable, metadatos)
+                SELECT id, 'ANULACION_VENTA_PROCESADA', estado_anterior, $3, $5, $4::jsonb FROM solicitud
+            `, [reserva.facturacion.id, reserva.anulacion.id, estadoSolicitud, resultadoFiscal, userContext.username]);
+        }
         await client.query('COMMIT');
     } catch (error) {
         await client.query('ROLLBACK');
@@ -1389,6 +1456,9 @@ const consultarAnulacionConAcceso = async (referenciaId, anulacionId, userContex
           OR debito_id IN (SELECT id FROM fg_debito WHERE facturacion_id=$2))`, [anulacionId, facturacion.id]);
     if (result.rowCount === 0) throw errorNegocio('ANULACION_NO_ENCONTRADA', 404);
     const anulacion = result.rows[0];
+    if (validarAcceso === validarAccesoFacturacionOperacion && anulacion.estado === 'ACEPTADO') {
+        return { id: Number(anulacion.id), estado: anulacion.estado, anulacionFiscalConfirmada: true };
+    }
     const objetivo = anulacion.facturacion_id
         ? await obtenerObjetivoAnulacion(db, facturacion, 'FACTURACION')
         : anulacion.credito_id

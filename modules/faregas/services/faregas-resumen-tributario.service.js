@@ -1,4 +1,5 @@
 const db = require('../../../config/database');
+const { numeroOriginalSql } = require('./faregas-certificado-numero.sql');
 const integrationsConfig = require('../../../config/integrations.config');
 const { obtenerCredenciales } = require('./faregas-nubefact-demo.policy');
 const correlativosNubefactService = require('./faregas-correlativos-nubefact.service');
@@ -311,7 +312,7 @@ const construirResumen = (args) => {
 const obtenerContexto = async (certificadoId, queryable) => {
     const result = await queryable.query(`
         SELECT c.id AS certificado_id, c.planta_key, c.tarifa_codigo,
-               c.tipo_certificado_clave, c.numero_certificado,
+               c.tipo_certificado_clave, ${numeroOriginalSql('c')} AS numero_certificado,
                c.formato_datos_snapshot,
                s.tipo_flujo AS servicio_tipo_flujo,
                COALESCE(f.sede_nombre_snapshot, p.nombre) AS sede_nombre,

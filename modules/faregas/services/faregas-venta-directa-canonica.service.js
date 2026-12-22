@@ -2,10 +2,11 @@ const db = require('../../../config/database');
 const authService = require('./faregas-auth.service');
 const { validarCuotasContraTotal } = require('./faregas-facturacion.rules');
 const clientesService = require('./faregas-clientes.service');
-const { normalizarLoteScanner } = require('./faregas-chips.rules');
+const { normalizarLoteScanner, esHojaInventarioRetirada } = require('./faregas-chips.rules');
 const {
     redondear,
-    normalizarPagos
+    normalizarPagos,
+    exigirMedioPagoVigente
 } = require('./faregas-pagos.rules');
 const {
     validarSedeOperativaChips,
@@ -82,13 +83,11 @@ const validarPago = async (client, pago) => {
         const tarjeta = await client.query('SELECT nombre FROM tarjeta WHERE key = $1', [pago.tarjetaKey]);
         if (!tarjeta.rowCount) throw new Error('TARJETA_NOT_FOUND');
 
+        exigirMedioPagoVigente({ key: pago.tarjetaKey, nombre: tarjeta.rows[0].nombre });
         const nombre = String(tarjeta.rows[0].nombre || '').toUpperCase();
-        const sinDigitos = ['CUPONIDAD', 'PAGO WEB', 'YAPE', 'PLIN'].some((tipo) => nombre.includes(tipo));
+        const sinDigitos = ['YAPE', 'PLIN'].some((tipo) => nombre.includes(tipo));
         if (!sinDigitos && !/^\d{4}$/.test(String(pago.digitosTarjeta || ''))) {
             throw new Error('DIGITOS_TARJETA_INVALIDOS');
-        }
-        if (nombre.includes('CUPONIDAD') && String(pago.nroOperacion).trim().length !== 10) {
-            throw new Error('OPERACION_CUPONIDAD_INVALIDA');
         }
         if ((nombre.includes('YAPE') || nombre.includes('PLIN')) && !/^\d{4,10}$/.test(String(pago.nroOperacion).trim())) {
             throw new Error('OPERACION_BILLETERA_INVALIDA');
@@ -139,6 +138,7 @@ const obtenerConfiguracionProducto = async (client, plantaKey, productoInventari
     if (!result.rowCount) throw new Error('PRODUCTO_INVENTARIABLE_NO_CONFIGURADO_SEDE');
 
     const config = result.rows[0];
+    if (esHojaInventarioRetirada(config)) throw new Error('PRODUCTO_INVENTARIO_RETIRADO');
     if (config.stock_permitido !== true) throw new Error('STOCK_CHIP_NO_PERMITIDO');
     if (config.venta_habilitada !== true) throw new Error('VENTA_CHIP_NO_HABILITADA');
     config.precio = validarProductoFiscalChip(config);
@@ -220,6 +220,15 @@ const crearVentaDirecta = async (payload, userContext) => {
                 }
                 return chip;
             });
+
+            // La selección de un certificado bloquea esta misma fila de fg_chip.
+            // Consultar la asociación después de adquirir el bloqueo evita vender
+            // un chip que otro borrador seleccionó mientras esta venta esperaba.
+            const asociados = await client.query(
+                'SELECT chip_id FROM fg_certificado_chip WHERE chip_id = ANY($1::bigint[])',
+                [chips.map(chip => chip.id)]
+            );
+            if (asociados.rowCount) throw new Error('CHIP_ASIGNADO_CERTIFICADO');
 
             const configuraciones = new Map();
             for (const chip of chips) {
@@ -354,10 +363,7 @@ const crearVentaDirecta = async (payload, userContext) => {
             const detalleId = Number(detalleResult.rows[0].id);
             detalleIds.push(detalleId);
             if (detalle.chipId != null) {
-                await client.query(
-                    'INSERT INTO fg_operacion_detalle_chip (operacion_detalle_id, chip_id) VALUES ($1, $2)',
-                    [detalleId, detalle.chipId]
-                );
+                await inventarioCantidadService.vincularChipVenta(client, { detalleId, chipId: detalle.chipId });
             }
         }
 

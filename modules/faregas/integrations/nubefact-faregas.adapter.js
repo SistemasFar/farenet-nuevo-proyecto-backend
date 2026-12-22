@@ -1,5 +1,5 @@
 const config = require('../../../config/integrations.config');
-const { construirInformacionAdicional } = require('./nubefact-faregas-informacion-adicional');
+const { construirInformacionAdicional, lineaPuntoVenta, LIMITE_OBSERVACIONES } = require('./nubefact-faregas-informacion-adicional');
 const { esGratuidadTallerAutorizada, esFlujoTaller } = require('../services/faregas-gratuidad-taller.policy');
 const { evaluarDetraccion, CAT_SPOT, CAT_SPOT_BIENES } = require('../services/faregas-detracciones.service');
 
@@ -398,9 +398,12 @@ const construirPayloadNubefact = ({
     const leyendaDescuentoComercial = usaDescuentoGlobal && descuentoOneroso > 0
         ? `DESCUENTO COMERCIAL APLICADO: S/ ${descuentoOneroso.toFixed(2)} (INCLUYE IGV)`
         : '';
-    const observaciones = [informacionAdicional.texto, leyendaDescuentoComercial]
-        .filter(Boolean)
-        .join('\n');
+    const unirObservaciones = informacion => [informacion, leyendaDescuentoComercial].filter(Boolean).join('\n');
+    // Si no cabe, cede el contacto de la sede; nunca las leyendas ni los datos del servicio.
+    const observacionesCompletas = unirObservaciones(informacionAdicional.texto);
+    const observaciones = observacionesCompletas.length <= LIMITE_OBSERVACIONES
+        ? observacionesCompletas
+        : unirObservaciones(informacionAdicional.textoSinContacto);
 
     const evaluacionDetraccion = typeof facturacion.sujeto_detraccion === 'boolean'
         ? (() => {
@@ -573,7 +576,7 @@ const construirPayloadNotaDebitoLegacy = ({ nota, facturacion }) => {
     };
 };
 
-const construirPayloadNota = ({ nota, facturacion, tipoNota, snapshotFiscal, datosFiscales }) => {
+const construirPayloadNota = ({ nota, facturacion, tipoNota, snapshotFiscal, datosFiscales, sedeEmisora = null }) => {
     if (tipoNota !== 'CREDITO') {
         return construirPayloadNotaDebitoLegacy({ nota, facturacion });
     }
@@ -616,6 +619,8 @@ const construirPayloadNota = ({ nota, facturacion, tipoNota, snapshotFiscal, dat
         numero: numeroModifica,
         fechaRef
     });
+    // El sustento y la referencia conservan su límite de 250; NubeFact admite 1000 en observaciones.
+    const contactoSede = lineaPuntoVenta(sedeEmisora);
     return {
         operacion: 'generar_comprobante',
         tipo_de_comprobante: 3,
@@ -642,7 +647,10 @@ const construirPayloadNota = ({ nota, facturacion, tipoNota, snapshotFiscal, dat
         total_gratuita: dosDecimales(snapshotFiscal.total_gratuita || 0),
         total_otros_cargos: dosDecimales(snapshotFiscal.total_otros_cargos || 0),
         total: dosDecimales(snapshotFiscal.total),
-        observaciones: observacionesFinal,
+        observaciones: contactoSede && !observacionesFinal.includes(contactoSede)
+            && observacionesFinal.length + contactoSede.length < LIMITE_OBSERVACIONES
+            ? `${observacionesFinal}\n${contactoSede}`
+            : observacionesFinal,
         documento_que_se_modifica_tipo: Number(snapshotFiscal.tipo_de_comprobante),
         documento_que_se_modifica_serie: snapshotFiscal.serie,
         documento_que_se_modifica_numero: Number(snapshotFiscal.numero),

@@ -1,4 +1,6 @@
 const { esCodigoGratuidadTaller, esFlujoTaller } = require('../services/faregas-gratuidad-taller.policy');
+/** Máximo de caracteres de `observaciones` en el manual JSON V1 de NubeFact. */
+const LIMITE_OBSERVACIONES = 1000;
 const texto = value => String(value ?? '').trim();
 
 const puntoVenta = facturacion => {
@@ -7,9 +9,21 @@ const puntoVenta = facturacion => {
     return /^FAREGAS\s*-/i.test(sede) ? sede : `FAREGAS - ${sede}`;
 };
 
+/** Punto de venta y contacto corporativo de la sede emisora, en una línea. */
+const lineaPuntoVenta = facturacion => {
+    const sede = puntoVenta(facturacion);
+    if (!sede) return '';
+    return [
+        `PUNTO DE VENTA: ${sede}`,
+        texto(facturacion?.sede_telefono_snapshot) && `TELÉFONO ${texto(facturacion.sede_telefono_snapshot)}`,
+        texto(facturacion?.sede_correo_snapshot) && `CORREO ${texto(facturacion.sede_correo_snapshot)}`
+    ].filter(Boolean).join(' · ');
+};
+
 /**
  * NubeFact no expone campos nativos separados para marca, modelo, clase,
  * motor, teléfono del cliente o código de campaña en el contrato de venta.
+ * Tampoco teléfono ni correo del emisor: `cliente_email` es del receptor.
  * Esta representación es adicional; las fuentes estructuradas permanecen en
  * fg_facturacion, fg_certificado_vehiculo y fg_descuentocomprobante.
  */
@@ -24,11 +38,7 @@ const construirInformacionAdicional = ({
 }) => {
     const lineas = [];
     const sede = puntoVenta(facturacion);
-    const contactoSede = [
-        texto(facturacion?.sede_telefono_snapshot) && `TELÉFONO ${texto(facturacion.sede_telefono_snapshot)}`,
-        texto(facturacion?.sede_correo_snapshot) && `CORREO ${texto(facturacion.sede_correo_snapshot)}`
-    ].filter(Boolean).join(' · ');
-    if (sede) lineas.push(`PUNTO DE VENTA: ${sede}${contactoSede ? ` · ${contactoSede}` : ''}`);
+    if (sede) lineas.push(lineaPuntoVenta(facturacion));
 
     if (texto(facturacion?.telefono)) {
         lineas.push(`TELÉFONO DEL CLIENTE: ${texto(facturacion.telefono)}`);
@@ -79,6 +89,8 @@ const construirInformacionAdicional = ({
 
     return {
         texto: lineas.join('\n'),
+        // El contacto de la sede es lo único prescindible si el texto no cabe en NubeFact.
+        textoSinContacto: (sede ? [`PUNTO DE VENTA: ${sede}`, ...lineas.slice(1)] : lineas).join('\n'),
         lineas,
         puntoVenta: sede || null
     };
@@ -94,6 +106,7 @@ const MATRIZ_INFORMACION_PDF = Object.freeze({
     items: 'NATIVO',
     totales: 'NATIVO',
     puntoVenta: 'INFORMACION_ADICIONAL',
+    contactoSede: 'INFORMACION_ADICIONAL',
     telefonoCliente: 'INFORMACION_ADICIONAL',
     marcaVehiculo: 'INFORMACION_ADICIONAL',
     modeloVehiculo: 'INFORMACION_ADICIONAL',
@@ -106,5 +119,7 @@ const MATRIZ_INFORMACION_PDF = Object.freeze({
 
 module.exports = {
     construirInformacionAdicional,
+    lineaPuntoVenta,
+    LIMITE_OBSERVACIONES,
     MATRIZ_INFORMACION_PDF
 };

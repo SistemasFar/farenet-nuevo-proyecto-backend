@@ -1133,9 +1133,24 @@ const obtenerOCrearEjecutivo = async (client, nombre, username) => {
     return Number(result.rows[0].id);
 };
 
+// Un descuento con usos no se borra: se desactiva y queda marcado aquí como
+// eliminado, en la misma transacción. Así desaparece de la administración y las
+// ventas, certificados y reportes conservan su referencia.
+const CONDICION_ELIMINADO = `EXISTS (
+    SELECT 1 FROM fg_auditoria_config ac
+    WHERE ac.entidad = 'fg_descuento' AND ac.accion = 'ELIMINAR' AND ac.identificador = d.id::text
+)`;
+
+const asegurarNoEliminado = async (queryable, id) => {
+    const result = await queryable.query(
+        `SELECT 1 FROM fg_descuento d WHERE d.id = $1 AND ${CONDICION_ELIMINADO}`, [id]
+    );
+    if (result.rowCount) throw errorNegocio('DESCUENTO_NOT_FOUND', 404);
+};
+
 exports.listarDescuentos = async (filtros = {}) => {
     const params = [];
-    let where = `WHERE 1=1
+    let where = `WHERE NOT ${CONDICION_ELIMINADO}
         AND d.id <> ${DESCUENTO_ID_CORTESIA_HISTORICO}
         AND UPPER(BTRIM(COALESCE(d.codigo, ''))) NOT IN ('CORTESIA_FAREGAS', 'DESCUENTO_TALLER', 'D_CONVENIO_A88137BB742F4157')
         AND UPPER(BTRIM(COALESCE(d.nombre, ''))) NOT IN ('DESCUENTO CERTIFICADO TALLER', 'CORTESIA FAREGAS', 'CORTESÍA FAREGAS')
@@ -1258,6 +1273,7 @@ exports.actualizarDescuento = async (id, data, userContext) => {
     const client = await db.connect();
     try {
         await client.query('BEGIN');
+        await asegurarNoEliminado(client, id);
         const ejecutivoId = await obtenerOCrearEjecutivo(client, ejecutivo, userContext.username);
         const result = await client.query(`UPDATE fg_descuento SET
             nombre=$2, tipo=$3, empresa_aliada_ruc=$4, empresa_aliada_nombre=$5,
@@ -1280,8 +1296,9 @@ exports.cambiarEstadoDescuento = async (id, activo, userContext) => {
     const client = await db.connect();
     try {
         await client.query('BEGIN');
-        const check = await client.query('SELECT * FROM fg_descuento WHERE id=$1', [id]);
+        const check = await client.query('SELECT * FROM fg_descuento WHERE id=$1 FOR UPDATE', [id]);
         if (!check.rowCount) throw errorNegocio('DESCUENTO_NOT_FOUND', 404);
+        await asegurarNoEliminado(client, id);
         const anterior = check.rows[0];
         if (!Boolean(activo) && await consultarConvenioProtegido(client, id, true)) {
             throw errorNegocio('CONVENIO_GRATUIDAD_PROTEGIDO', 409);
@@ -1327,6 +1344,7 @@ exports.eliminarDescuento = async (id, userContext, ipDireccion = null) => {
             'SELECT * FROM fg_descuento WHERE id=$1 FOR UPDATE', [descuentoId]
         );
         if (!check.rowCount) throw errorNegocio('DESCUENTO_NO_ENCONTRADO', 404);
+        await asegurarNoEliminado(client, descuentoId);
         if (await consultarConvenioProtegido(client, descuentoId, true)) {
             throw errorNegocio('CONVENIO_GRATUIDAD_NO_ELIMINABLE', 409);
         }
@@ -1334,13 +1352,43 @@ exports.eliminarDescuento = async (id, userContext, ipDireccion = null) => {
         const impacto = await descuentosImpactoService.calcularImpactoEnTransaccion(
             client, descuentoId, check.rows[0]
         );
+        if (!impacto.eliminable) {
+            await client.query(
+                'UPDATE fg_descuento SET activo=FALSE, usuario_modificacion=$2, fecha_modificacion=CURRENT_TIMESTAMP WHERE id=$1',
+                [descuentoId, userContext.username]
+            );
+            await client.query(`
+                INSERT INTO fg_auditoria_config (username, entidad, accion, identificador, detalles, planta_key, ip_direccion)
+                VALUES ($1, 'fg_descuento', 'ELIMINAR', $2, $3::jsonb, $4, $5)
+            `, [userContext.username, String(descuentoId), JSON.stringify({
+                tipo: 'LOGICA', codigo: check.rows[0].codigo, nombre: check.rows[0].nombre, activoAnterior: check.rows[0].activo
+            }), userContext.planta_key || null, ipDireccion || userContext.ip_direccion || null]);
+            await auditoriaService.registrarEvento({
+                username: userContext.username,
+                evento: 'ELIMINAR_DESCUENTO',
+                exitoso: true,
+                mensaje: `Se eliminó la campaña ${check.rows[0].nombre}. Se conserva su historial de usos.`,
+                ip_direccion: ipDireccion || userContext.ip_direccion,
+                categoria: 'DESCUENTO',
+                entidad: 'fg_descuento',
+                entidad_id: descuentoId,
+                datos: { motivos: impacto.bloqueos.map(bloqueo => bloqueo.motivo) }
+            });
+            await client.query('COMMIT');
+            return {
+                id: descuentoId, codigo: check.rows[0].codigo, nombre: check.rows[0].nombre,
+                archivado: true, descuentoEliminado: 0, codigosEliminados: 0,
+                configuracionesEliminadas: 0, usosEliminados: 0,
+                serviciosPreservados: impacto.serviciosPreservados.length
+            };
+        }
         const limpieza = await descuentosImpactoService.eliminarDescuentoConDependencias(client, impacto);
 
         await auditoriaService.registrarEvento({
             username: userContext.username,
             evento: 'ELIMINAR_DESCUENTO',
             exitoso: true,
-            mensaje: `Se eliminó la campaña ${check.rows[0].nombre} y su configuración de prueba`,
+            mensaje: `Se eliminó la campaña ${check.rows[0].nombre} y su configuración`,
             ip_direccion: ipDireccion || userContext.ip_direccion,
             categoria: 'DESCUENTO',
             entidad: 'fg_descuento',
@@ -1364,6 +1412,7 @@ exports.eliminarDescuento = async (id, userContext, ipDireccion = null) => {
 };
 
 exports.obtenerDetalleAdministracion = async (id) => {
+    await asegurarNoEliminado(db, id);
     const [descuento, reglas] = await Promise.all([
         db.query('SELECT * FROM fg_descuento WHERE id=$1', [id]),
         db.query(`SELECT dd.planta_key AS "plantaKey", dd.servicio_id AS "servicioId",

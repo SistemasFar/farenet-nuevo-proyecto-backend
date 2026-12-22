@@ -1,5 +1,5 @@
 const flujosSinVerificar = [
-    /^\/certificados\/(?:borradores\/[^/]+\/(?:facturacion|contingencia|emitir|anular)(?:\/|$)|facturacion(?:\/|$))/i,
+    /^\/certificados\/(?:borradores\/[^/]+\/(?:facturacion|contingencia|emitir|anular|esquela)(?:\/|$)|esquelas(?:\/|$)|facturacion(?:\/|$))/i,
     /^\/(?:chips|operaciones|duplicados|solicitudes-operacion)(?:\/|$)/i
 ];
 
@@ -18,14 +18,24 @@ const rutasAutorizadasDemoCompartido = [
     { method: 'PUT', pattern: /^\/chips\/productos\/[1-9]\d*$/ },
     { method: 'POST', pattern: /^\/chips\/ingresos(?:\/proponer-codigos)?$/ },
     { method: 'POST', pattern: /^\/chips\/inventario-cantidad\/ingresos$/ },
+    // Inventario físico por sede (migración 018): solo mueve saldos internos y
+    // nunca llama a NubeFact. El servicio exige COLINA, SURCO o SURQUILLO
+    // asignada al usuario y una solicitud idempotente.
+    { method: 'POST', pattern: /^\/chips\/inventario-fisico\/(?:recepciones|consolidaciones|transferencias)$/ },
+    // Almacén central de chips (migración 020): igual que el anterior, solo mueve saldos internos.
+    { method: 'POST', pattern: /^\/chips\/almacen-central\/(?:recepciones(?:\/[0-9a-f-]{36}\/anular)?|distribuciones)$/i },
     { method: 'POST', pattern: /^\/chips\/(?:transferencias|reservas|liberaciones|ventas|bajas)$/ },
     { method: 'POST', pattern: /^\/chips\/venta-directa(?:\/validar)?$/ },
-    { method: 'POST', pattern: /^\/chips\/ventas\/[1-9]\d*\/facturacion\/anulaciones$/ },
+    { method: 'POST', pattern: /^\/chips\/ventas\/[1-9]\d*\/facturacion\/solicitudes-anulacion$/ },
     { method: 'POST', pattern: /^\/chips\/ventas\/[1-9]\d*\/facturacion\/anulaciones\/[1-9]\d*\/consultar$/ },
     { method: 'PUT', pattern: /^\/operaciones\/[1-9]\d*\/(?:pagos|facturacion)$/ },
     { method: 'POST', pattern: /^\/operaciones\/[1-9]\d*\/facturacion\/(?:emitir|reintentar)$/ },
     { method: 'POST', pattern: /^\/solicitudes-operacion\/?$/ },
-    { method: 'POST', pattern: /^\/solicitudes-operacion\/[1-9]\d*\/(?:aprobar|rechazar|cancelar|ejecutar|ejecutar-anulacion-total|aprobar-y-ejecutar-anulacion-total)$/ }
+    // Certificación por esquela: no crea cobro ni comprobante. El servicio verifica la operación
+    // original, su comprobante DEMO y el rango DEMO de la sede con los registros bloqueados.
+    { method: 'POST', pattern: /^\/certificados\/esquelas\/?$/ },
+    { method: 'POST', pattern: /^\/certificados\/borradores\/[1-9]\d*\/esquela\/(?:documento|emitir|desaprobar)$/ },
+    { method: 'POST', pattern: /^\/solicitudes-operacion\/[1-9]\d*\/(?:aprobar|rechazar|cancelar|ejecutar|ejecutar-anulacion-venta|ejecutar-anulacion-total|aprobar-y-ejecutar-anulacion-total)$/ }
 ];
 
 module.exports = function limitarMutacionesDemoCompartido(req, res, next) {

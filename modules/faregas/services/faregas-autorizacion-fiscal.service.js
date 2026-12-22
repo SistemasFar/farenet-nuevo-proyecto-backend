@@ -59,7 +59,7 @@ const validarSolicitudAprobada = async ({
                c.estado AS certificado_estado, c.numero_certificado,
                f.estado AS facturacion_estado, f.nro_comprobante, f.aceptada_sunat,
                f.entorno_facturador, f.proveedor, f.serie, f.numero,
-               f.enlace_pdf, f.enlace_xml,
+               f.codigo_hash, f.enlace_pdf, f.enlace_xml,
                u.perfil_id, u.estado AS usuario_activo,
                EXISTS (
                    SELECT 1
@@ -114,6 +114,7 @@ const validarSolicitudAprobada = async ({
         nro_comprobante: row.nro_comprobante,
         serie: row.serie,
         numero: row.numero,
+        codigo_hash: row.codigo_hash,
         enlace_pdf: row.enlace_pdf,
         enlace_xml: row.enlace_xml
     })) {

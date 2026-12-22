@@ -50,7 +50,7 @@ test('el modo compartido habilita certificados, duplicados, inventario y ventas 
         ['/chips/bajas', 'POST'],
         ['/chips/venta-directa/validar', 'POST'],
         ['/chips/venta-directa', 'POST'],
-        ['/chips/ventas/12/facturacion/anulaciones', 'POST'],
+        ['/chips/ventas/12/facturacion/solicitudes-anulacion', 'POST'],
         ['/chips/ventas/12/facturacion/anulaciones/4/consultar', 'POST'],
         ['/operaciones/12/pagos', 'PUT'],
         ['/operaciones/12/facturacion', 'PUT'],
@@ -63,6 +63,7 @@ test('el modo compartido habilita certificados, duplicados, inventario y ventas 
         ['/solicitudes-operacion/3/ejecutar-anulacion-total', 'POST'],
         ['/solicitudes-operacion/3/aprobar-y-ejecutar-anulacion-total', 'POST'],
         ['/solicitudes-operacion/3/ejecutar', 'POST'],
+        ['/solicitudes-operacion/3/ejecutar-anulacion-venta', 'POST'],
         ['/certificados/borradores/41', 'PATCH'],
         ['/auth/login', 'POST'],
         ['/ping', 'GET']

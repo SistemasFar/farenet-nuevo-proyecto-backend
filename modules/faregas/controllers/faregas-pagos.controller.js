@@ -1,13 +1,20 @@
 const pagosService = require('../services/faregas-pagos.service');
 const auditoriaService = require('../services/faregas-auditoria.service');
 const cuentaBancariaService = require('../services/faregas-cuenta-bancaria.service');
+const { responderErrorCorrelativo } = require('./faregas-certificados-correlativos.controller');
 
 const responderError = (res, error) => {
+    if (error.esCorrelativo) return responderErrorCorrelativo(res, error);
     const errores = {
         COBRO_REQUIERE_CONFIRMACION: [409, 'Confirma que el dinero fue recibido antes de registrar el cobro.'],
         COBRO_CONFIRMACION_INVALIDA: [400, 'Falta la confirmación de recepción o la identificación de la solicitud.'],
         COBRO_IDEMPOTENCIA_CONFLICTO: [409, 'La solicitud ya se utilizó con otros datos. Recarga el pago antes de continuar.'],
         COBRO_ESTADO_DESACTUALIZADO: [409, 'Otro usuario cambió los pagos de este borrador. Recarga la pantalla antes de confirmar.'],
+        CORRECCION_PAGO_DATOS_INVALIDOS: [400, 'Indica el motivo de la corrección y confirma la operación.'],
+        CORRECCION_PAGO_NO_AUTORIZADA: [403, 'Pide a un supervisor con permiso de caja en esta sede que confirme la corrección.'],
+        CORRECCION_ORDEN_NO_ELEGIBLE: [409, 'La orden ya no admite correcciones desde el borrador. Pide a Caja que revise su estado.'],
+        CORRECCION_COMPROBANTE_PROTEGIDO: [409, 'Ya se inició la emisión del comprobante. Consulta su estado antes de corregir el pago.'],
+        CORRECCION_PAGO_NO_ELEGIBLE: [409, 'El pago no tiene una confirmación conciliable, ya tiene una devolución o fue enviado al sistema contable. Pide a Caja que lo revise.'],
         DEVOLUCION_DATOS_INVALIDOS: [400, 'Indica la fecha efectiva, la autorización, una referencia y los pagos a los que corresponde el reintegro.'],
         IMPORTE_DEVOLUCION_INVALIDO: [400, 'El importe del reintegro debe ser positivo y tener hasta dos decimales.'],
         DEVOLUCION_PAGO_DUPLICADO: [400, 'Cada pago original debe aparecer una sola vez por reintegro.'],
@@ -44,7 +51,7 @@ const responderError = (res, error) => {
         FECHA_INICIO_CREDITO_INVALIDA: [400, 'Seleccione una fecha de inicio válida para el crédito.'],
         FECHA_VENCIMIENTO_CREDITO_INVALIDA: [400, 'Seleccione una fecha de vencimiento válida para el crédito.'],
         PERIODO_CREDITO_INVALIDO: [400, 'La fecha de vencimiento no puede ser anterior a la fecha de inicio del crédito.'],
-        OPERACION_CUPONIDAD_INVALIDA: [400, 'La operación Cuponidad debe tener exactamente 10 caracteres.'],
+        MEDIO_PAGO_RETIRADO: [400, 'Este medio de pago ya no está disponible para nuevas operaciones.'],
         OPERACION_BILLETERA_INVALIDA: [400, 'La operación Yape/Plin debe tener entre 4 y 10 dígitos.'],
         DATOS_BANCO_INCOMPLETOS: [400, 'Complete banco, cuenta, operación y fecha de depósito.'],
         CUENTA_BANCARIA_INVALIDA: [400, 'Use únicamente la cuenta bancaria autorizada de FAREGAS.'],
@@ -153,6 +160,18 @@ exports.confirmarCobros = async (req, res) => {
 exports.confirmarDevolucion = async (req, res) => {
     try {
         const data = await require('../services/faregas-caja.service').confirmarDevolucion(req.body, req.user);
+        return res.status(200).json({ ok: true, data });
+    } catch (error) {
+        return responderError(res, error);
+    }
+};
+
+exports.revertirCobroBorrador = async (req, res) => {
+    try {
+        if (req.user?.faregas_flow !== 'authenticated' || !req.user?.planta_key) {
+            return responderError(res, new Error('CORRECCION_PAGO_NO_AUTORIZADA'));
+        }
+        const data = await pagosService.revertirCobroBorrador(req.params.id, req.params.pagoId, req.body, req.user);
         return res.status(200).json({ ok: true, data });
     } catch (error) {
         return responderError(res, error);

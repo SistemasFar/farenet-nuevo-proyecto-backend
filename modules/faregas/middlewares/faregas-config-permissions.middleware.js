@@ -25,9 +25,9 @@ const createFaregasConfigPermissionGuards = (db) => ({
     requireConfigTarifasPerm: crearMiddlewarePermisoFaregas(db, {
         anyOf: ['CONFIGURACION_TARIFAS'], message: 'No tiene permisos para administrar tarifas.'
     }),
-    // Se acepta el permiso de Series propio de Facturación o el permiso administrativo equivalente.
+    // Series de comprobantes: solo Facturación > Series. Configuración > Correlativos es independiente.
     requireConfigSeriesPerm: crearMiddlewarePermisoFaregas(db, {
-        anyOf: ['CONFIGURACION_SERIES', 'MENU_FACTURACION_SERIES'],
+        anyOf: ['MENU_FACTURACION_SERIES'],
         message: 'No tiene permisos para administrar series.'
     }),
     requireConfigEmpresasPerm: crearMiddlewarePermisoFaregas(db, {

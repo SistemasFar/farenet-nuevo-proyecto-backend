@@ -59,12 +59,12 @@ test('MENU_CONFIGURACION_CATALOGO habilita el catálogo sin requerir llaves CONF
     assert.equal((await invoke(guards.requireConfigCategoriasPerm, 'CONTADOR')).next, true);
 });
 
-test('MENU_CONFIGURACION_CORRELATIVOS habilita el acceso ordinario a Series', async () => {
+test('MENU_CONFIGURACION_CORRELATIVOS no habilita Series: son permisos independientes', async () => {
     const guards = createFaregasConfigPermissionGuards(makeDb({
         granted: { CONTADOR: ['MENU_CONFIGURACION_CORRELATIVOS'] },
     }));
 
-    assert.equal((await invoke(guards.requireConfigSeriesPerm, 'CONTADOR')).next, true);
+    assert.equal((await invoke(guards.requireConfigSeriesPerm, 'CONTADOR')).statusCode, 403);
 });
 
 test('usa el perfil vigente de PostgreSQL, no el perfil posiblemente antiguo del token', async () => {
@@ -101,7 +101,7 @@ test('MENU_CONFIGURACION_SEDES no desbloquea la configuración de empresas', asy
     assert.equal((await invoke(guards.requireConfigEmpresasPerm, 'OPERADOR')).statusCode, 403);
 });
 
-test('series admite su permiso propio de Facturación y no el permiso contenedor', async () => {
+test('series admite solo su permiso propio de Facturación, no el antiguo ni el contenedor', async () => {
     const fromConfig = createFaregasConfigPermissionGuards(makeDb({
         granted: { A: ['CONFIGURACION_SERIES'] },
     }));
@@ -112,7 +112,7 @@ test('series admite su permiso propio de Facturación y no el permiso contenedor
         granted: { C: ['MENU_CONFIGURACION'] },
     }));
 
-    assert.equal((await invoke(fromConfig.requireConfigSeriesPerm, 'A')).next, true);
+    assert.equal((await invoke(fromConfig.requireConfigSeriesPerm, 'A')).statusCode, 403);
     assert.equal((await invoke(fromBilling.requireConfigSeriesPerm, 'B')).next, true);
     assert.equal((await invoke(parentOnly.requireConfigSeriesPerm, 'C')).statusCode, 403);
 });

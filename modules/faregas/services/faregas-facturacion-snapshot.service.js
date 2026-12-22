@@ -13,6 +13,10 @@ const fechaPeruIso = (date = new Date()) => {
  * Congela únicamente datos de maestros que sí podrían cambiar después.
  * Vehículo, cliente, precios e ítems ya tienen snapshots propios y no se
  * duplican aquí.
+ *
+ * El teléfono y el correo son los de la sede emisora al emitir: mientras el
+ * documento no se haya enviado ni tenga número se actualizan con el maestro;
+ * desde el primer intento quedan fijos.
  */
 const capturarSnapshotFacturacion = async ({
     queryable,
@@ -26,8 +30,10 @@ const capturarSnapshotFacturacion = async ({
                                 THEN $3::date ELSE COALESCE(f.fecha_documento, $3::date) END,
             sede_nombre_snapshot = COALESCE(f.sede_nombre_snapshot, p.nombre),
             sede_direccion_snapshot = COALESCE(f.sede_direccion_snapshot, p.direccion),
-            sede_telefono_snapshot = COALESCE(f.sede_telefono_snapshot, p.telefono),
-            sede_correo_snapshot = COALESCE(f.sede_correo_snapshot, p.correo),
+            sede_telefono_snapshot = CASE WHEN COALESCE(f.intentos, 0) = 0 AND f.numero IS NULL
+                                THEN p.telefono ELSE COALESCE(f.sede_telefono_snapshot, p.telefono) END,
+            sede_correo_snapshot = CASE WHEN COALESCE(f.intentos, 0) = 0 AND f.numero IS NULL
+                                THEN p.correo ELSE COALESCE(f.sede_correo_snapshot, p.correo) END,
             codigo_descuento_snapshot = COALESCE(
                 f.codigo_descuento_snapshot,
                 (

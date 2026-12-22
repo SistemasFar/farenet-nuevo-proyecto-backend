@@ -1,4 +1,5 @@
 const db = require('../../../config/database');
+const { esMedioPagoRetirado } = require('./faregas-pagos.rules');
 
 const obtenerCuentaAutorizada = async (queryable) => {
     try {
@@ -22,7 +23,7 @@ const obtenerMaestrosPago = async (queryable = db) => {
     const tarjetas = await queryable.query('SELECT key, nombre FROM tarjeta ORDER BY nombre ASC');
     return {
         formasPago: formasPago.rows,
-        tarjetas: tarjetas.rows,
+        tarjetas: tarjetas.rows.filter(tarjeta => !esMedioPagoRetirado(tarjeta)),
         entidadesFinancieras: [{ key: cuenta.entidad_key, nombre: cuenta.entidad_nombre }],
         cuentasCorrientes: [{ key: cuenta.key, nombre: cuenta.numero, entidadfinanciera_key: cuenta.entidad_key }],
         cuentaFaregas: {

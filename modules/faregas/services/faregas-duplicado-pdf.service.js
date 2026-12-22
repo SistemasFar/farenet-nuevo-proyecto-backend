@@ -1,6 +1,7 @@
 /**
- * El duplicado usa exactamente el HTML original almacenado. No se agrega
- * ninguna marca, sello ni superposición al documento generado.
+ * El duplicado parte del documento almacenado, sin sellos ni superposiciones. El
+ * número nuevo y la referencia al certificado que reemplaza los agrega
+ * faregas-certificado-reemplazo.service.js.
  */
 const prepararHtmlDuplicado = (html) => {
     const contenido = String(html || '');

@@ -864,7 +864,7 @@ exports.eliminarPerfil = async (req, res) => {
 
 exports.obtenerPlantas = async (req, res) => {
     try {
-        const data = await service.obtenerPlantas();
+        const data = await service.obtenerPlantas(req.user);
         res.json(data);
     } catch (e) {
         console.error(e);

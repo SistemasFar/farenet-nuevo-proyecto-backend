@@ -1,6 +1,13 @@
 const db = require('../../../config/database');
+const { numeroOriginalSql, numeroDuplicadoSql, numeroVigenteSql } = require('./faregas-certificado-numero.sql');
 const { calcularVentasEmitidas } = require('./faregas-ventas-emitidas.service');
 const { calcularIntervaloFechas } = require('./faregas-dashboard.service');
+
+/**
+ * Nombre del ejecutivo comercial vinculado al usuario que atendió la venta, o NULL si ese usuario no está registrado como
+ * ejecutivo. Nunca se usa a quien cobró: el usuario de la operación comercial de un certificado es el del pago.
+ */
+const ejecutivoSql = (usuario) => `(SELECT NULLIF(BTRIM(ejv.nombre), '') FROM fg_ejecutivo ejv WHERE ejv.username = ${usuario} ORDER BY ejv.id LIMIT 1)`;
 
 const sqlPlantas = (expression) => `${expression} = ANY($1::varchar[])`;
 
@@ -47,7 +54,14 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                          od.importe_total, COALESCE(cs.nombre, cp.nombre) AS categoria,
                          COALESCE(pf.codigo_sku, od.codigo_sku_snapshot) AS codigo_producto,
                          COALESCE(pf.descripcion, s.nombre, od.descripcion_snapshot) AS producto,
-                          COALESCE(cert.numero_certificado, dup.numero_certificado_snapshot) AS numero_certificado,
+                          numeros.numero_certificado,
+                          -- Vigente hoy, sólo si el número del comprobante ya fue reemplazado.
+                          ${numeroVigenteSql('numeros.numero_certificado')} AS numero_certificado_vigente,
+                          COALESCE(veh.placa, dup.placa) AS vehiculo_placa, veh.marca AS vehiculo_marca, veh.modelo AS vehiculo_modelo,
+                          veh.numero_motor AS vehiculo_motor, veh.categoria AS vehiculo_tipo,
+                          ${ejecutivoSql(`CASE WHEN cert.id IS NOT NULL THEN cert.usuario_creacion WHEN dup.id IS NOT NULL THEN dup.solicitado_por
+                              WHEN NOT EXISTS (SELECT 1 FROM fg_operacion_detalle odc WHERE odc.operacion_id = od.operacion_id AND odc.certificado_id IS NOT NULL)
+                              THEN oc.usuario_creacion END`)} AS ejecutivo_atencion,
                           COALESCE(cert.estado, dup.estado) AS certificado_estado,
                           COALESCE(cert.tipo_certificado_clave, dup.tipo_certificado_clave) AS tipo_certificado_clave,
                           cert.usuario_creacion AS usuario_creacion_certificado,
@@ -66,6 +80,8 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                   LEFT JOIN fg_categoria_servicio cp ON cp.id = pf.categoria_id
                   LEFT JOIN fg_certificado cert ON cert.id = od.certificado_id
                   LEFT JOIN fg_certificado_duplicado dup ON dup.operacion_id = od.operacion_id
+                  CROSS JOIN LATERAL (SELECT COALESCE(${numeroOriginalSql('cert')}, ${numeroDuplicadoSql('dup')}) AS numero_certificado) numeros
+                  LEFT JOIN fg_certificado_vehiculo veh ON veh.certificado_id = COALESCE(cert.id, dup.certificado_original_id)
                   LEFT JOIN LATERAL (
                       SELECT STRING_AGG(DISTINCT relacionados.numero_chip, ', ' ORDER BY relacionados.numero_chip) AS numero_chip
                       FROM (
@@ -85,7 +101,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                   ORDER BY od.operacion_id, od.orden, od.id`, params),
         db.query(`SELECT v.id, v.planta_key, pl.nombre AS planta_nombre, v.creado_en AS fecha_creacion, v.estado,
                          v.base_imponible, v.igv, v.importe_total, v.cliente_nombre, v.cliente_tipo_documento,
-                         v.cliente_nro_documento, v.creado_por AS usuario_creacion, vd.id AS detalle_id,
+                         v.cliente_nro_documento, v.creado_por AS usuario_creacion, ${ejecutivoSql('v.creado_por')} AS ejecutivo_atencion, vd.id AS detalle_id,
                          vd.precio_unitario, vd.cantidad, vd.total AS importe_detalle, pi.codigo AS codigo_producto,
                          pi.nombre AS producto, COALESCE(cat.nombre, pi.tipo) AS categoria, pi.tipo AS tipo_producto_inventario,
                          chip.numero_chip
@@ -105,20 +121,23 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                           AND f.fecha_documento >= $4::date
                           AND f.fecha_documento <= $5::date) AS en_periodo_emision,
                          f.nombre_razon_social, f.tipo_documento_cliente,
-                         f.nro_documento, f.estado, f.aceptada_sunat, f.entorno_facturador, f.proveedor,
+                         f.nro_documento, f.telefono, f.estado, f.aceptada_sunat, f.entorno_facturador, f.proveedor,
                          f.enlace_pdf, f.enlace_xml, f.codigo_hash, f.base_imponible, f.igv, f.importe_total, f.ruc_emisor,
                          f.razon_social_emisor, f.medio_pago, f.condicion_pago, f.codigo_descuento_snapshot,
                          cuotas.cuotas_count, cuotas.max_cuota,
                          f.usuario_creacion AS usuario_emisor_creacion,
                          f.usuario_modificacion AS usuario_modificacion_comprobante,
                           f.certificado_id, cert.estado AS certificado_estado,
-                          cert.numero_certificado,
+                          ${numeroOriginalSql('cert')} AS numero_certificado,
                           cert.fecha_emision AS fecha_emision_certificado,
                           ${columnaHoraCert} AS fecha_hora_emision,
                           ${columnaHoraCert} AS hora_emision_certificado,
                           ${columnaHoraCompFact} AS fecha_hora_emision_comprobante,
                           ${columnaHoraCompFact} AS hora_emision_comprobante,
                           gnv.numero_chip AS numero_chip,
+                          veh.placa AS vehiculo_placa, veh.marca AS vehiculo_marca, veh.modelo AS vehiculo_modelo,
+                          veh.numero_motor AS vehiculo_motor, veh.categoria AS vehiculo_tipo,
+                          ${ejecutivoSql('COALESCE(cert.usuario_creacion, v.creado_por)')} AS ejecutivo_atencion,
                           -- Anulación / NC idéntico a la hoja Datos (por facturacion_id, LIFO).
                           an.codigo_unico AS documento_anulacion,
                           an.fecha_creacion AS fecha_anulacion_solicitud,
@@ -164,6 +183,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                    LEFT JOIN fg_certificado cert ON cert.id = COALESCE(f.certificado_id,
                        (SELECT od.certificado_id FROM fg_operacion_detalle od WHERE od.operacion_id = f.operacion_id AND od.certificado_id IS NOT NULL ORDER BY od.id LIMIT 1))
                    LEFT JOIN fg_certificado_gnv gnv ON gnv.certificado_id = cert.id
+                   LEFT JOIN fg_certificado_vehiculo veh ON veh.certificado_id = cert.id
                    LEFT JOIN LATERAL (
                        SELECT COUNT(fc.id)::int AS cuotas_count,
                               MAX(fc.numero_cuota)::int AS max_cuota
@@ -268,7 +288,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                              OR (op.venta_id IS NOT NULL AND f.venta_id = op.venta_id)
                              OR (op.certificado_id IS NOT NULL AND f.certificado_id = op.certificado_id))
                            AND ${filtroEmision})
-                     ${soloVentas ? '' : `OR EXISTS (SELECT 1 FROM fg_pago_caja pago_periodo WHERE pago_periodo.orden_pago_id = op.id
+                     ${soloVentas ? '' : `OR EXISTS (SELECT 1 FROM (SELECT * FROM fg_pago_caja WHERE estado IS DISTINCT FROM 'REV') pago_periodo WHERE pago_periodo.orden_pago_id = op.id
                                 AND pago_periodo.fecha_efectiva >= $2::timestamptz AND pago_periodo.fecha_efectiva < $3::timestamptz
                                 AND (oc.planta_key = ANY($1::varchar[]) OR v.planta_key = ANY($1::varchar[]) OR cert.planta_key = ANY($1::varchar[])))`})
                   ORDER BY op.id`, params),
@@ -278,7 +298,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                          op.operacion_id, op.venta_id, op.certificado_id, p.confirmado_por AS usuariocreacion_username,
                          (p.fecha_efectiva >= $2::timestamptz AND p.fecha_efectiva < $3::timestamptz) AS en_periodo,
                          p.planta_caja_key AS planta_key, pl.nombre AS planta_nombre
-                  FROM fg_pago_caja p JOIN fg_orden_pago op ON op.id = p.orden_pago_id
+                  FROM (SELECT * FROM fg_pago_caja WHERE estado IS DISTINCT FROM 'REV') p JOIN fg_orden_pago op ON op.id = p.orden_pago_id
                   LEFT JOIN fg_operacion_comercial oc ON oc.id = op.operacion_id
                   LEFT JOIN fg_venta v ON v.id = op.venta_id
                   LEFT JOIN fg_certificado cert ON cert.id = op.certificado_id
@@ -295,11 +315,12 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                          dc.importe_descuento, dc.importe_final, dc.estado, dc.fecha_aplicacion,
                          dcli.codigo, dc.descuento_id, dc.descuento_cliente_id,
                          d.tipo AS tipo_descuento, d.tipo_calculo, d.valor AS valor_descuento,
-                         d.nombre AS nombre_descuento,
+                         d.nombre AS nombre_descuento, COALESCE(NULLIF(BTRIM(ej.nombre), ''), NULLIF(BTRIM(d.ejecutivo), '')) AS ejecutivo,
                          COALESCE(c.planta_key, f.planta_key, oc.planta_key, opoc.planta_key, v.planta_key) AS planta_key
                   FROM fg_descuentocomprobante dc
                   LEFT JOIN fg_descuentocliente dcli ON dcli.id = dc.descuento_cliente_id
                   LEFT JOIN fg_descuento d ON d.id = COALESCE(dc.descuento_id, dcli.descuento_id)
+                  LEFT JOIN fg_ejecutivo ej ON ej.id = d.ejecutivo_id
                   LEFT JOIN fg_facturacion f ON f.id = dc.facturacion_id
                   LEFT JOIN fg_operacion_comercial oc ON oc.id = f.operacion_id
                   LEFT JOIN fg_certificado c ON c.id = dc.certificado_id

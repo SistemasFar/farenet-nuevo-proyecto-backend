@@ -257,6 +257,8 @@ server.listen(PORT, HOST, () => {
     if (pool.faregasDbEnabled) {
         const { startCronJobs } = require('./cron_jobs');
         startCronJobs();
+        // Alertas internas de stock: no dependen del cron general ni de NubeFact.
+        require('./modules/faregas/services/faregas-correlativos-alertas.service').iniciar();
     } else {
         console.log('[FAREGAS] Prevalidación HTTP. PostgreSQL y tareas automáticas deshabilitados.');
     }

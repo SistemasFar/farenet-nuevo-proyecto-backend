@@ -130,6 +130,7 @@ async function confirmarDevolucion(data, usuario, pool = db) {
                    COALESCE((SELECT sum(d.importe) FROM fg_pago_devolucion_detalle d WHERE d.pago_id = p.id),0) AS devuelto
             FROM fg_pago p JOIN fg_pago_confirmacion c ON c.pago_id = p.id
             WHERE p.orden_pago_id = $1 AND c.planta_key = $2 AND p.id = ANY($3::bigint[])
+              AND p.estado IS DISTINCT FROM 'REV'
         `, [dto.ordenId, row.planta_key, dto.detalles.map(p => p.pagoId)]);
         const porId = new Map(cobrados.rows.map(p => [String(p.id), p]));
         for (const pago of dto.detalles) {
@@ -167,4 +168,4 @@ async function confirmarDevolucion(data, usuario, pool = db) {
     }
 }
 
-module.exports = { registrarConfirmacion, confirmarDevolucion, errorCaja, _private: { normalizarDevolucion } };
+module.exports = { registrarConfirmacion, confirmarDevolucion, errorCaja, PERMISO_DEVOLVER, _private: { normalizarDevolucion } };

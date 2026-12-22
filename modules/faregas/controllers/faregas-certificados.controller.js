@@ -1,6 +1,7 @@
 const service = require('../services/faregas-certificados.service');
 const rangosService = require('../services/faregas-correlativos-rangos.service');
 const sedeRangosService = require('../services/faregas-correlativos-sede.service');
+const { responderErrorCorrelativo } = require('./faregas-certificados-correlativos.controller');
 const db = require('../../../config/database');
 const auditoriaService = require('../services/faregas-auditoria.service');
 const certificadoPdfService = require('../services/faregas-certificado-pdf.service');
@@ -353,6 +354,13 @@ exports.actualizarBorrador = async (req, res) => {
         if (e.message === 'CERTIFICADO_NOT_FOUND') return res.status(404).json({ ok: false, message: 'El certificado indicado no existe' });
         if (e.message === 'PLANTA_NO_AUTORIZADA') return res.status(403).json({ ok: false, message: 'No tiene acceso a la planta de este certificado.' });
         if (e.message === 'CERTIFICADO_NO_EDITABLE') return res.status(409).json({ ok: false, message: 'El certificado ya no se encuentra en estado BORRADOR.' });
+        if (e.message === 'CONFIGURACION_CHIP_INCOMPLETA') return res.status(409).json({
+            ok: false, codigo: e.message, detalles: e.detalles,
+            message: 'La tarifa requiere un producto físico, un producto fiscal válido y un precio de chip.'
+        });
+        if (e.message === 'CORRELATIVO_YA_RESERVADO') return res.status(409).json({
+            ok: false, codigo: e.message, message: 'El borrador ya tiene un correlativo reservado.'
+        });
         if (e.message === 'DATOS_PREVIOS_NO_EDITABLES') return res.status(409).json({ ok: false, message: 'No se pueden modificar servicio o datos técnicos después de confirmar el pago o la facturación.' });
         if (e.message === 'TARIFA_REQUERIDA') return res.status(400).json({ ok: false, message: 'tarifaCodigo es obligatorio' });
         if (e.message === 'TARIFA_NO_CONFIGURADA') return res.status(400).json({ ok: false, message: 'Tarifa no configurada para la sede actual' });
@@ -840,12 +848,17 @@ exports.emitir = async (req, res) => {
         if (error.code === 'BORRADOR_VENCIDO') {
             return res.status(409).json({ ok: false, codigo: error.code, message: error.message });
         }
+        if (error.code === 'ESQUELA_EMISION_DEDICADA') {
+            return res.status(409).json({ ok: false, codigo: error.code,
+                message: require('../services/faregas-certificado-esquela.service').MENSAJES.ESQUELA_EMISION_DEDICADA });
+        }
         if (error.message === 'CERTIFICADO_NOT_FOUND' || error.message === 'PLANTA_NO_AUTORIZADA') {
             return res.status(403).json({ ok: false, message: 'No autorizado o no encontrado' });
         }
         if (['NO_VALIDO_PARA_EMISION', 'NO_EXISTE_RANGO_ACTIVO', 'RANGO_AGOTADO', 'FORMATO_NUMERO_NO_CONFIGURADO'].includes(error.message)) {
             return res.status(400).json({ ok: false, codigo: error.message, message: error.message });
         }
+        if (error.esCorrelativo) return responderErrorCorrelativo(res, error);
         // Sede sin correlativos en el inventario por sede. Se devuelve el texto
         // acordado en lugar del código, para que el operador sepa qué hacer.
         if (error.code === 'SEDE_SIN_CORRELATIVOS' || error.message === 'SEDE_SIN_CORRELATIVOS') {

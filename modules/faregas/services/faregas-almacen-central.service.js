@@ -1,0 +1,201 @@
+const db = require('../../../config/database');
+const sedeRangos = require('./faregas-correlativos-sede.service');
+const kardex = require('./faregas-correlativos-kardex.service');
+
+/**
+ * Almacén central de correlativos DG, hojas y stickers (migración 020).
+ *
+ * - No es una sede: lo que está aquí no sirve para emitir. Una distribución lo descuenta y crea la recepción de la sede.
+ * - Correlativos, hojas y stickers se controlan por separado, siempre dentro de su código DG.
+ * - Los saldos y los números que quedan los calcula PostgreSQL al insertar cada movimiento; los movimientos son inmutables.
+ *
+ * Orden de bloqueos, el mismo del kardex: sede -> serie DG.
+ */
+
+const { errorNegocio, enTransaccion, RECURSOS } = kardex;
+const { exigirIdempotencia, normalizarRecepcion, cantidadFisica, texto, exigirMotivo, bloquearSerie, validarNumerosLibres,
+    insertarRecepcion, insertarMovimiento, rebalancear } = kardex._interno;
+const PERMISOS = Object.freeze({
+    ver: 'FAREGAS_CORRELATIVOS_CENTRAL_VER',
+    recibir: 'FAREGAS_CORRELATIVOS_CENTRAL_RECIBIR',
+    distribuir: 'FAREGAS_CORRELATIVOS_CENTRAL_DISTRIBUIR'
+});
+
+let instaladoHasta = 0;
+const instalado = async (queryable = db) => {
+    if (Date.now() < instaladoHasta) return true;
+    const { rows } = await queryable.query("SELECT to_regclass('public.fg_almacen_central_movimiento') IS NOT NULL AS listo");
+    if (rows?.[0]?.listo !== true) return false;
+    instaladoHasta = Date.now() + 60000;
+    return true;
+};
+const exigirInstalado = async () => {
+    if (!await instalado()) throw errorNegocio('ALMACEN_CENTRAL_NO_INSTALADO', 503);
+};
+
+/** Tipo DG, rango opcional y cantidades físicas opcionales. Al menos uno de los tres recursos debe venir. */
+const normalizar = async (client, datos, usuario) => {
+    const hojas = cantidadFisica(datos.hojas) || null;
+    const stickers = cantidadFisica(datos.stickers) || null;
+    const vacio = (valor) => valor === undefined || valor === null || valor === '';
+    const conRango = !vacio(datos.rangoInicio) || !vacio(datos.rangoFin);
+    if (!conRango && !hojas && !stickers) throw errorNegocio('CENTRAL_SIN_MATERIAL', 400);
+    const { rows: [{ hoy }] } = await client.query("SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date::text AS hoy");
+    // Sin números, el rango 1-1 solo sirve para validar el tipo con las mismas reglas de una recepción.
+    const base = await normalizarRecepcion(client, { ...datos, ...(conRango ? {} : { rangoInicio: 1, rangoFin: 1 }),
+        fechaRecepcion: hoy, responsable: usuario });
+    return { ...base, conRango, hojas, stickers, documento: texto(datos.documento, 100), observacion: texto(datos.observacion, 500) };
+};
+
+const asientos = (r) => [
+    ...(r.conRango ? [{ recurso: 'CORRELATIVO', cantidad: r.fin - r.inicio + 1, desde: r.inicio, hasta: r.fin }] : []),
+    ...(r.hojas ? [{ recurso: 'HOJA', cantidad: r.hojas }] : []),
+    ...(r.stickers ? [{ recurso: 'STICKER', cantidad: r.stickers }] : [])
+];
+
+const insertarCentral = (client, m) => client.query(`
+    INSERT INTO fg_almacen_central_movimiento (solicitud, serie, tipo_certificado_clave, recurso, tipo, entrada, salida, numero_desde,
+        numero_hasta, planta_destino, anula_solicitud, documento, observacion, usuario)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, [m.solicitud, m.serie, m.tipoClave, m.recurso, m.tipo,
+    m.tipo === 'RECEPCION' ? m.cantidad : 0, m.tipo === 'RECEPCION' ? 0 : m.cantidad, m.desde ?? null, m.hasta ?? null,
+    m.planta || null, m.anula || null, m.documento, m.observacion, m.usuario]);
+
+/** true si la misma solicitud ya se registró con los mismos datos; con otros, conflicto. */
+const yaRegistrada = async (client, solicitud, tipo, serie, planta, filas) => {
+    const { rows } = await client.query('SELECT * FROM fg_almacen_central_movimiento WHERE solicitud = $1', [solicitud]);
+    if (!rows.length) return false;
+    const igual = rows.length === filas.length && filas.every((f) => rows.some((r) => r.recurso === f.recurso && r.tipo === tipo
+        && r.serie === serie && (r.planta_destino || null) === (planta || null) && Number(r.entrada) + Number(r.salida) === f.cantidad
+        && (f.desde === undefined || Number(r.numero_desde) === f.desde)));
+    if (!igual) throw errorNegocio('IDEMPOTENCIA_CONFLICTO');
+    return true;
+};
+
+const resumenOperacion = (r) => ({ serie: r.tipo.codigo, tipoCertificado: r.tipo.clave,
+    rangoInicio: r.conRango ? r.inicio : null, rangoFin: r.conRango ? r.fin : null,
+    correlativos: r.conRango ? r.fin - r.inicio + 1 : 0, hojas: r.hojas || 0, stickers: r.stickers || 0 });
+
+const recibir = async (datos, usuario) => {
+    await exigirInstalado();
+    const solicitud = exigirIdempotencia(datos.idempotencia);
+    return enTransaccion(async (client) => {
+        const r = await normalizar(client, datos, usuario);
+        const serie = r.tipo.codigo;
+        await bloquearSerie(client, serie, true);
+        const filas = asientos(r);
+        if (await yaRegistrada(client, solicitud, 'RECEPCION', serie, null, filas)) return { ...resumenOperacion(r), repetida: true };
+        if (r.conRango) await validarNumerosLibres(client, serie, r.inicio, r.fin);
+        for (const f of filas) {
+            await insertarCentral(client, { ...f, solicitud, serie, tipoClave: r.tipo.clave, tipo: 'RECEPCION', documento: r.documento,
+                observacion: r.observacion, usuario });
+        }
+        return { ...resumenOperacion(r), repetida: false };
+    });
+};
+
+/** Pasa material del central a una sede ya autorizada para el usuario. Todo ocurre en una sola transacción. */
+const distribuir = async (datos, usuario) => {
+    await exigirInstalado();
+    const solicitud = exigirIdempotencia(datos.idempotencia);
+    const { plantaKey } = datos;
+    return enTransaccion(async (client) => {
+        const r = await normalizar(client, datos, usuario);
+        const serie = r.tipo.codigo;
+        await sedeRangos.bloquearSede(client, plantaKey);
+        await bloquearSerie(client, serie, true);
+        const filas = asientos(r);
+        if (await yaRegistrada(client, solicitud, 'DISTRIBUCION', serie, plantaKey, filas)) {
+            return { ...resumenOperacion(r), repetida: true, atendidas: 0, activada: false };
+        }
+        // Primero sale del central: así los números dejan de figurar en él antes de registrarse en la sede.
+        for (const f of filas) {
+            await insertarCentral(client, { ...f, solicitud, serie, tipoClave: r.tipo.clave, tipo: 'DISTRIBUCION', planta: plantaKey,
+                documento: r.documento, observacion: r.observacion, usuario });
+        }
+        const clave = `CEN|${solicitud}`;
+        const motivo = 'Recibido del Almacén central';
+        let id = null;
+        if (r.conRango) {
+            await validarNumerosLibres(client, serie, r.inicio, r.fin);
+            id = await insertarRecepcion(client, plantaKey, r, { clave, documento: r.documento, observacion: r.observacion, motivo, usuario });
+        } else {
+            for (const f of filas) {
+                await insertarMovimiento(client, { clave: `${clave}|${f.recurso}`, plantaKey, serie, recurso: f.recurso, tipo: 'RECEPCION',
+                    entrada: f.cantidad, documento: r.documento, motivo, usuario });
+            }
+        }
+        const activada = await kardex.activarSiCorresponde(client, plantaKey, usuario, 'Activación automática por recepción por tipo');
+        const { atendidas } = await rebalancear(client, plantaKey, serie);
+        await kardex.evaluarAlertas(client, plantaKey, serie, { repuestos: filas.map((f) => f.recurso) });
+        return { ...resumenOperacion(r), id, repetida: false, atendidas, activada };
+    });
+};
+
+/** Corrige una recepción mal registrada. Solo si todo lo recibido sigue en el central; el movimiento original se conserva. */
+const anularRecepcion = async (solicitudRecepcion, datos, usuario) => {
+    await exigirInstalado();
+    const recepcion = exigirIdempotencia(solicitudRecepcion);
+    const solicitud = exigirIdempotencia(datos.idempotencia);
+    const motivo = exigirMotivo(datos.motivo);
+    return enTransaccion(async (client) => {
+        const leer = async () => (await client.query(
+            "SELECT * FROM fg_almacen_central_movimiento WHERE solicitud = $1 AND tipo = 'RECEPCION' ORDER BY id", [recepcion])).rows;
+        const [primera] = await leer();
+        if (!primera) throw errorNegocio('CENTRAL_RECEPCION_NO_ENCONTRADA', 404);
+        await bloquearSerie(client, primera.serie, true);
+        const { rowCount } = await client.query('SELECT 1 FROM fg_almacen_central_movimiento WHERE anula_solicitud = $1', [recepcion]);
+        if (rowCount) return { serie: primera.serie, repetida: true };
+        for (const m of await leer()) {
+            await insertarCentral(client, { solicitud, serie: m.serie, tipoClave: m.tipo_certificado_clave, recurso: m.recurso, tipo: 'ANULACION',
+                cantidad: Number(m.entrada), desde: m.numero_desde, hasta: m.numero_hasta, anula: recepcion, documento: m.documento,
+                observacion: motivo, usuario });
+        }
+        return { serie: primera.serie, repetida: false };
+    });
+};
+
+/** Saldos del central y de las sedes del usuario por código DG. Cada unidad figura en un solo lugar. */
+const resumen = async (plantas) => {
+    await exigirInstalado();
+    const [tipos, saldos, tramos, sedes] = await Promise.all([
+        db.query(`SELECT clave, codigo, nombre, activo AND ancho_correlativo IS NOT NULL AS recibe FROM fg_tipo_certificado
+            WHERE codigo IS NOT NULL ORDER BY codigo`),
+        db.query('SELECT serie, recurso, saldo::float8 AS saldo FROM fg_almacen_central_saldo'),
+        db.query(`SELECT serie, numero_desde::float8 AS desde, numero_hasta::float8 AS hasta FROM fg_almacen_central_tramo ORDER BY serie, numero_desde`),
+        db.query(`SELECT planta_key, serie, recurso, saldo::float8 AS saldo FROM fg_correlativo_saldo
+            WHERE planta_key = ANY($1) AND serie <> '${kardex.MIXTO}'`, [plantas.map((p) => p.key)])
+    ]);
+    const cantidades = (filas) => Object.fromEntries(RECURSOS.map((recurso) => [recurso, filas.find((f) => f.recurso === recurso)?.saldo || 0]));
+    return tipos.rows.map((t) => ({
+        serie: t.codigo, tipoCertificado: t.clave, nombre: t.nombre, recibe: t.recibe,
+        central: cantidades(saldos.rows.filter((f) => f.serie === t.codigo)),
+        tramos: tramos.rows.filter((f) => f.serie === t.codigo).map(({ desde, hasta }) => ({ desde, hasta, cantidad: hasta - desde + 1 })),
+        sedes: plantas.map((p) => ({ plantaKey: p.key, sede: p.nombre,
+            saldos: cantidades(sedes.rows.filter((f) => f.serie === t.codigo && f.planta_key === p.key)) }))
+    })).filter((t) => t.recibe || RECURSOS.some((r) => t.central[r]));
+};
+
+const fecha = (valor) => (/^\d{4}-\d{2}-\d{2}$/.test(String(valor || '')) ? valor : null);
+const opcional = (valor) => String(valor || '').trim() || null;
+const movimientos = async (filtros = {}) => {
+    await exigirInstalado();
+    const limite = Math.min(5000, Math.max(1, Number.parseInt(filtros.limite, 10) || 50));
+    const pagina = Math.max(1, Number.parseInt(filtros.pagina, 10) || 1);
+    const { rows } = await db.query(`
+        SELECT COUNT(*) OVER ()::int AS total_filas, m.id::float8 AS id, m.solicitud, m.registrado_en AS "registradoEn", m.serie, t.nombre AS "tipoNombre",
+               m.recurso, m.tipo, m.entrada::float8 AS entrada, m.salida::float8 AS salida, m.saldo_anterior::float8 AS "saldoAnterior",
+               m.saldo_posterior::float8 AS "saldoPosterior", m.numero_desde::float8 AS "numeroDesde", m.numero_hasta::float8 AS "numeroHasta",
+               p.nombre AS destino, m.documento, m.observacion, m.usuario,
+               EXISTS (SELECT 1 FROM fg_almacen_central_movimiento a WHERE a.anula_solicitud = m.solicitud) AS anulado
+        FROM fg_almacen_central_movimiento m
+        JOIN fg_tipo_certificado t ON t.clave = m.tipo_certificado_clave
+        LEFT JOIN fg_planta p ON p.key = m.planta_destino
+        WHERE ($1::text IS NULL OR m.serie = $1) AND ($2::text IS NULL OR m.recurso = $2) AND ($3::text IS NULL OR m.tipo = $3)
+          AND ($4::date IS NULL OR m.registrado_en >= $4::date::timestamp AT TIME ZONE 'America/Lima')
+          AND ($5::date IS NULL OR m.registrado_en < ($5::date + 1)::timestamp AT TIME ZONE 'America/Lima')
+        ORDER BY m.id DESC LIMIT $6 OFFSET $7`, [opcional(filtros.serie), opcional(filtros.recurso), opcional(filtros.movimiento),
+        fecha(filtros.desde), fecha(filtros.hasta), limite, (pagina - 1) * limite]);
+    return { total: rows[0]?.total_filas || 0, pagina, limite, filas: rows.map(({ total_filas: _t, ...fila }) => fila) };
+};
+
+module.exports = { PERMISOS, instalado, recibir, distribuir, anularRecepcion, resumen, movimientos };

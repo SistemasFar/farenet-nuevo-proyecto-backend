@@ -18,3 +18,4 @@ ALTER TABLE public.fg_pago VALIDATE CONSTRAINT ck_fg_pago_cuenta_bancaria;
 CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_fg_pago_cuenta_bancaria
     ON public.fg_pago (cuenta_bancaria_key)
     WHERE cuenta_bancaria_key IS NOT NULL;
+

@@ -37,9 +37,12 @@ const authService = require('../services/faregas-auth.service');
 const clientesService = require('../services/faregas-clientes.service');
 const duplicadosService = require('../services/faregas-duplicados.service');
 const facturacionService = require('../services/faregas-facturacion.service');
-const { prepararHtmlDuplicado } = require('../services/faregas-duplicado-pdf.service');
+const kardex = require('../services/faregas-correlativos-kardex.service');
+const certificadosService = require('../services/faregas-certificados.service');
+const rectificaciones = require('../services/faregas-rectificaciones.service')._private;
+const reemplazos = require('../services/faregas-certificado-reemplazo.service');
 
-test('duplicado DEMO compartido: flujo completo S/ 50.00 (boleta y factura), idempotencia, reintento sin doble cobro y sin tocar correlativo original', async (t) => {
+test('duplicado DEMO compartido: flujo completo S/ 50.00 (boleta y factura), idempotencia, reintento sin doble cobro y con un solo número nuevo', async (t) => {
     const origConnect = db.connect;
     const origQuery = db.query;
     const origValidarPlanta = authService.validarAccesoPlanta;
@@ -50,10 +53,40 @@ test('duplicado DEMO compartido: flujo completo S/ 50.00 (boleta y factura), ide
         db.query = origQuery;
         authService.validarAccesoPlanta = origValidarPlanta;
         clientesService.asegurarCliente = origAsegurarCliente;
+        restaurar.forEach((deshacer) => deshacer());
     });
 
     authService.validarAccesoPlanta = async () => true;
     clientesService.asegurarCliente = async () => ({ id: 901 });
+    // Este caso cubre el cobro y el comprobante con la entrega del número simulada. El consumo, la concurrencia y el
+    // documento se prueban con base real en faregas-correcciones-integrales-http-pg17.test.js.
+    const restaurar = [];
+    const simular = (objeto, dobles) => {
+        const reales = Object.fromEntries(Object.keys(dobles).map((clave) => [clave, objeto[clave]]));
+        restaurar.push(() => Object.assign(objeto, reales));
+        Object.assign(objeto, dobles);
+    };
+    const cuposSolicitados = [];
+    let numerosEntregados = 0;
+    simular(kardex, { reservarDuplicado: async (_client, { duplicadoId, permitirPendiente }) => { cuposSolicitados.push([duplicadoId, permitirPendiente]); } });
+    simular(certificadosService, { obtenerPrevisualizacion: async () => ({ html: state.duplicado.html_original_snapshot }) });
+    simular(rectificaciones, {
+        consultaCertificadoBase: () => 'CERTIFICADO_VIGENTE', obtenerVersionActual: async () => 1, cargarSnapshotTecnico: async () => ({}),
+        asegurarVersionOriginal: async () => ({ id: 1 }), obtenerVersionVigenteId: async () => 1
+    });
+    simular(reemplazos, {
+        preparar: async (_client, id, { tipo, duplicadoId }) => {
+            assert.deepEqual([id, tipo, duplicadoId], [4, 'DUPLICADO', 7]);
+            const html = reemplazos.sustituirNumero(state.duplicado.html_original_snapshot, 'DG-41-000504', 'DG-41-000505');
+            return {
+                consumir: async () => ({ numeroAnterior: 'DG-41-000504', numeroNuevo: 'DG-41-000505', documento: { html, pdf: { enlace: '/v2.pdf' } } }),
+                confirmar: async () => {
+                    numerosEntregados += 1;
+                    Object.assign(state.duplicado, { numero_anterior: 'DG-41-000504', numero_certificado: 'DG-41-000505', version_nueva_id: 2, html_nuevo: html });
+                }
+            };
+        }
+    });
 
     // Estado en memoria del duplicado de DG-41-000504 (SURCO 98, ABC123, S/ 50.00)
     const state = {
@@ -103,6 +136,13 @@ test('duplicado DEMO compartido: flujo completo S/ 50.00 (boleta y factura), ide
             throw new Error('NO_DEBE_CONSUMIR_CORRELATIVO_CERTIFICADO');
         }
         if (s.startsWith('BEGIN') || s.startsWith('COMMIT') || s.startsWith('ROLLBACK')) return { rows: [], rowCount: 0 };
+        if (s.includes('SELECT estado, fecha_anulacion FROM fg_certificado')) return { rows: [{ estado: 'EMITIDO', fecha_anulacion: null }], rowCount: 1 };
+        if (s === 'CERTIFICADO_VIGENTE') return { rows: [{ estado: 'EMITIDO', fecha_anulacion: null, numero_certificado: 'DG-41-000504' }], rowCount: 1 };
+        if (s.includes('enlace_pdf_original IS NOT NULL')) return { rows: [{}], rowCount: 1 };
+        if (s.includes('INSERT INTO fg_certificado_version')) return { rows: [{ id: 2 }], rowCount: 1 };
+        if (s.includes("SELECT snapshot_datos #>> '{formatoDatosSnapshot")) return { rows: [{ html: state.duplicado.html_nuevo }], rowCount: 1 };
+        if (s.includes('SELECT certificado_original_id AS id')) return { rows: [{ id: 4 }], rowCount: 1 };
+        if (s.startsWith('SELECT * FROM fg_certificado_duplicado')) return { rows: [{ ...state.duplicado }], rowCount: 1 };
         if (s.includes('SELECT id FROM fg_certificado_duplicado WHERE id=$1 FOR UPDATE')) return { rows: [{ id: 7 }], rowCount: 1 };
         if (s.includes('FROM fg_certificado_duplicado d')) return { rows: [{ ...state.duplicado }], rowCount: 1 };
         if (s.includes('FROM fg_orden_pago o') && s.includes('JOIN fg_pago p')) return { rows: state.duplicado.pagos, rowCount: state.duplicado.pagos.length };
@@ -111,7 +151,7 @@ test('duplicado DEMO compartido: flujo completo S/ 50.00 (boleta y factura), ide
         if (s.includes("SET facturacion_id=$2, estado='PENDIENTE_COMPROBANTE'")) {
             state.duplicado.facturacion_id = params[1];
             state.duplicado.facturacion_id_real = params[1];
-            state.duplicado.facturacion_estado = 'BORRADOR';
+            state.duplicado.facturacion_estado ||= 'BORRADOR';
             state.duplicado.estado = 'PENDIENTE_COMPROBANTE';
             return { rows: [], rowCount: 1 };
         }
@@ -121,10 +161,10 @@ test('duplicado DEMO compartido: flujo completo S/ 50.00 (boleta y factura), ide
         if (s.includes('SELECT id FROM fg_facturacion WHERE operacion_id=$1')) {
             return { rows: [{ id: state.duplicado.facturacion_id_real || 880 }], rowCount: 1 };
         }
-        if (s.includes('UPDATE fg_certificado_duplicado') && s.includes('fecha_disponible=')) {
+        if (s.includes('UPDATE fg_certificado_duplicado') && s.includes('fecha_disponible = COALESCE')) {
             state.duplicado.facturacion_id = params[1];
-            state.duplicado.estado = params[2];
-            if (params[2] === 'DISPONIBLE') state.duplicado.fecha_disponible = '2026-12-07T18:30:00Z';
+            state.duplicado.estado = 'DISPONIBLE';
+            state.duplicado.fecha_disponible = '2026-12-07T18:30:00Z';
             return { rows: [], rowCount: 1 };
         }
         if (s.includes('cantidad_descargas=cantidad_descargas+1')) return { rows: [], rowCount: 1 };
@@ -148,7 +188,7 @@ test('duplicado DEMO compartido: flujo completo S/ 50.00 (boleta y factura), ide
         evaluarDatosFacturacion: facturacionService.evaluarDatosFacturacion,
         async guardarFacturacionOperacion() {
             state.duplicado.facturacion_id_real = 880;
-            state.duplicado.facturacion_estado = 'BORRADOR';
+            state.duplicado.facturacion_estado ||= 'BORRADOR';
             state.duplicado.condicion_pago = 'CONTADO';
         },
         async emitirFacturacionOperacion() {
@@ -214,11 +254,12 @@ test('duplicado DEMO compartido: flujo completo S/ 50.00 (boleta y factura), ide
 
     const resOk = await duplicadosService.procesar(7, payloadBoleta, user, { pagosService: pagosMock, facturacionService: factMockOk });
     assert.equal(state.pagosGuardados, 1, 'Cero doble cobro en reintento');
+    assert.deepEqual(cuposSolicitados, [[7, false], [7, true]], 'El reintento pide el mismo cupo y, como ya está cobrado, puede esperar');
     assert.equal(state.emisionesIntentadas, 2);
     assert.equal(resOk.estado, 'DISPONIBLE');
     assert.equal(resOk.nroComprobante, 'BBB1-00000002');
-    assert.equal(resOk.numeroCertificado, 'DG-41-000504');
-    assert.equal(state.correlativoCertificadoTocado, false, 'Nunca consume nuevo correlativo de certificado');
+    assert.deepEqual([resOk.numeroAnterior, resOk.numeroCertificado], ['DG-41-000504', 'DG-41-000505']);
+    assert.equal(state.correlativoCertificadoTocado, false, 'El número solo lo entrega el reemplazo');
 
     // Escenario 3: Idempotencia total — reenviar procesar sobre duplicado DISPONIBLE no vuelve a cobrar ni llamar a NubeFact
     const resIdem = await duplicadosService.procesar(7, payloadBoleta, user, {
@@ -230,14 +271,15 @@ test('duplicado DEMO compartido: flujo completo S/ 50.00 (boleta y factura), ide
     });
     assert.equal(resIdem.estado, 'DISPONIBLE');
     assert.equal(resIdem.nroComprobante, 'BBB1-00000002');
+    assert.equal(numerosEntregados, 1, 'El duplicado entrega un solo número');
 
-    // Escenario 4: Vista y descarga conservan exactamente el HTML del certificado original DG-41-000504
+    // Escenario 4: Vista y descarga muestran el documento con el número nuevo
     const vista = await duplicadosService.obtenerVista(7, user);
-    assert.equal(vista.numeroCertificado, 'DG-41-000504');
-    assert.match(vista.html, /DG-41-000504/);
+    assert.equal(vista.numeroCertificado, 'DG-41-000505');
+    assert.match(vista.html, /DG-41-000505/);
     const doc = await duplicadosService.obtenerDocumento(7, user);
-    assert.equal(doc.filename, 'DUPLICADO-DG-41-000504.pdf');
-    assert.equal(doc.html, prepararHtmlDuplicado(state.duplicado.html_original_snapshot));
+    assert.equal(doc.filename, 'DUPLICADO-DG-41-000505.pdf');
+    assert.equal(doc.html, state.duplicado.html_nuevo);
 });
 
 test('reservarEmisionOperacion en DEMO compartido bloquea documentos de PRODUCCION y concurrencia EMISION_EN_PROCESO', async (t) => {

@@ -208,8 +208,8 @@ exports.impactoDescuento = async (req, res) => {
 exports.eliminarDescuento = async (req, res) => {
     try {
         const resultado = await descuentosService.eliminarDescuento(req.params.id, req.user, req.ip);
-        await registrarAdministracion(req, 'DESCUENTO_ELIMINADO',
-            'Eliminó una campaña o descuento de prueba.',
+        await registrarAdministracion(req, resultado.archivado ? 'DESCUENTO_ARCHIVADO' : 'DESCUENTO_ELIMINADO',
+            resultado.archivado ? 'Retiró una campaña del catálogo.' : 'Eliminó una campaña sin usos.',
             'fg_descuento', req.params.id, resultado);
         res.json({ success: true, resultado });
     }

@@ -187,8 +187,8 @@ test('Caso D: SISTEMAS y CONTADOR son evaluados estrictamente por permisos efect
     const sistEmpresas = await invokeGuard(guards.requireConfigEmpresasPerm, 'admin_sistemas');
     assert.equal(sistEmpresas.statusCode, 403, 'SISTEMAS debe recibir 403 si el permiso está desmarcado');
 
-    // CONTADOR solo tiene Series / Correlativos
-    assert.equal((await invokeGuard(guards.requireConfigSeriesPerm, 'contador_user')).next, true);
+    // CONTADOR solo tiene Correlativos, que es independiente de Series
+    assert.equal((await invokeGuard(guards.requireConfigSeriesPerm, 'contador_user')).statusCode, 403);
     assert.equal((await invokeGuard(guards.requireConfigSedesPerm, 'contador_user')).statusCode, 403);
     assert.equal((await invokeGuard(guards.requireConfigProductosPerm, 'contador_user')).statusCode, 403);
 });

@@ -241,7 +241,7 @@ test('3. OPERADOR, CONTADOR y SISTEMAS respetan estrictamente sus permisos indiv
 
 test('4. Editar Perfil aplica altas y revocaciones correctamente (incluye limpieza de claves ordinarias legacy sin alterar otros modulos)', async (t) => {
     t.mock.method(sensiblesService, 'verificarAutorizacionPerfiles', async () => ({
-        username: 'admin-qa', permisos: new Set(['MENU_USUARIOS'])
+        username: 'admin-qa', permisos: new Set(['MENU_USUARIOS', 'MENU_DESCUENTOS'])
     }));
 
     const catalogo = [

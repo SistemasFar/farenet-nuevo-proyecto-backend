@@ -34,6 +34,8 @@ const respond = (res, error) => {
         DATOS_CLIENTE_REQUERIDOS: 'Complete los datos del cliente.',
         DATOS_CLIENTE_INVALIDOS: 'Los datos del cliente no son válidos.',
         CONDICION_PAGO_INVALIDA: 'La condición de pago no es válida.',
+        PRODUCTO_INVENTARIO_RETIRADO: 'Este producto está retirado del inventario operativo.',
+        MEDIO_PAGO_RETIRADO: 'Este medio de pago ya no está disponible para nuevas operaciones.',
         CONDICION_PAGO_NO_DISPONIBLE: 'Selecciona Factura para usar crédito. La boleta requiere pago al contado.',
         CREDITO_NO_ADMITE_PAGOS: 'El crédito de inventario financia el saldo sin cobros de caja. Retira los medios de pago antes de confirmar.',
         VENTA_CREDITO_SIN_SALDO: 'La factura a crédito requiere un saldo pendiente para financiar.',
@@ -59,6 +61,16 @@ const respond = (res, error) => {
         SEDE_ALMACEN_CHIP_NO_HABILITADA: 'El ingreso de chips sólo está habilitado en los almacenes de COLINA, SURCO y SURQUILLO.',
         SEDE_TRANSFERENCIA_CHIP_NO_PERMITIDA: 'Los chips sólo pueden transferirse entre COLINA, SURCO y SURQUILLO.',
         SEDE_CHIP_NO_HABILITADA: 'La venta de chips sólo está habilitada en COLINA, SURCO y SURQUILLO.',
+        PRODUCTO_CHIP_NO_SERIALIZADO: 'El producto CHIP debe estar configurado como serializado.',
+        PRODUCTO_INVENTARIABLE_NO_CONFIGURADO_SEDE: 'El producto CHIP no está habilitado en la sede activa.',
+        ALMACEN_CENTRAL_NO_INSTALADO: 'Falta instalar la actualización de base de datos del Almacén central.',
+        CENTRAL_SALDO_INSUFICIENTE: 'La cantidad supera el saldo del Almacén central.',
+        CENTRAL_RECEPCION_NO_ENCONTRADA: 'La recepción del Almacén central no existe.',
+        MOTIVO_REQUERIDO: 'Indique el motivo.',
+        SOLICITUD_CHIP_INVALIDA: 'Recargue el formulario y vuelva a intentarlo.',
+        SOLICITUD_CHIP_CONFLICTIVA: 'La solicitud ya fue utilizada con datos distintos. Actualice el inventario antes de reintentar.',
+        LOTE_CONSOLIDACION_INVALIDO: 'Ingrese de 1 a 1000 códigos únicos. Cada código admite hasta 40 caracteres.',
+        CHIP_PENDIENTE_INSUFICIENTE: 'La cantidad supera el saldo pendiente de consolidar de la sede.',
         CANTIDAD_INVALIDA: 'Ingrese una cantidad entera mayor a cero.',
         REFERENCIA_INVALIDA: 'La referencia admite como máximo 250 caracteres.',
         PRODUCTO_CANTIDAD_NO_CONFIGURADO_SEDE: 'El producto por cantidad no está configurado para esta sede.',
@@ -70,7 +82,7 @@ const respond = (res, error) => {
         AMBIENTE_PRODUCCION: 'La limpieza de tipos de chip sólo está disponible en ambiente DEMO o desarrollo.'
     };
     const status = error.statusCode || error.status
-        || ['CHIP_DUPLICADO','CHIP_CODIGO_RESERVADO','CHIP_NO_DISPONIBLE','CHIP_OTRA_SEDE','CHIP_ASIGNADO_CERTIFICADO','RESERVA_NO_COINCIDE','PRODUCTO_INVENTARIABLE_DUPLICADO','PAGO_INCOMPLETO','PAGO_EXCEDE_TOTAL','VENTA_CHIP_NO_HABILITADA','STOCK_CHIP_NO_PERMITIDO','CHIP_PRODUCTO_FISCAL_NO_CONFIGURADO','PRODUCTO_FISCAL_CHIP_INVALIDO','PRECIO_VENTA_FISCAL_CHIP_INVALIDO','CONDICION_PAGO_NO_DISPONIBLE','TIPO_CHIP_BLOQUEADO','AMBIENTE_PRODUCCION','SEDE_ALMACEN_CHIP_NO_HABILITADA','SEDE_TRANSFERENCIA_CHIP_NO_PERMITIDA','SEDE_CHIP_NO_HABILITADA','SEDES_IGUALES','STOCK_INSUFICIENTE','VENTA_PRODUCTO_NO_HABILITADA','STOCK_PRODUCTO_NO_PERMITIDO','CODIGOS_DISPONIBLES_CONFIGURACION_REQUERIDA','CODIGOS_DISPONIBLES_NO_ENCONTRADOS','CODIGOS_PROPUESTA_EXPIRADA','PRODUCTO_NO_HABILITADO_SEDE_INGRESO'].includes(error.message) ? 409
+        || ['CHIP_DUPLICADO','CHIP_CODIGO_RESERVADO','CHIP_NO_DISPONIBLE','CHIP_OTRA_SEDE','CHIP_ASIGNADO_CERTIFICADO','RESERVA_NO_COINCIDE','PRODUCTO_INVENTARIABLE_DUPLICADO','PAGO_INCOMPLETO','PAGO_EXCEDE_TOTAL','VENTA_CHIP_NO_HABILITADA','STOCK_CHIP_NO_PERMITIDO','CHIP_PRODUCTO_FISCAL_NO_CONFIGURADO','PRODUCTO_FISCAL_CHIP_INVALIDO','PRECIO_VENTA_FISCAL_CHIP_INVALIDO','CONDICION_PAGO_NO_DISPONIBLE','TIPO_CHIP_BLOQUEADO','AMBIENTE_PRODUCCION','SEDE_ALMACEN_CHIP_NO_HABILITADA','SEDE_TRANSFERENCIA_CHIP_NO_PERMITIDA','SEDE_CHIP_NO_HABILITADA','SEDES_IGUALES','STOCK_INSUFICIENTE','VENTA_PRODUCTO_NO_HABILITADA','STOCK_PRODUCTO_NO_PERMITIDO','CODIGOS_DISPONIBLES_CONFIGURACION_REQUERIDA','CODIGOS_DISPONIBLES_NO_ENCONTRADOS','CODIGOS_PROPUESTA_EXPIRADA','PRODUCTO_NO_HABILITADO_SEDE_INGRESO','PRODUCTO_INVENTARIO_RETIRADO'].includes(error.message) ? 409
         : ['OPERACION_NOT_FOUND','TIPO_CHIP_NO_ENCONTRADO'].includes(error.message) ? 404
         : ['PLANTA_NO_AUTORIZADA'].includes(error.message) ? 403 : 400;
     let message = mensajes[error.message] || error.message;
@@ -84,7 +96,7 @@ const respond = (res, error) => {
 };
 
 exports.listar = async(req,res)=>{try{res.json({success:true,...await service.listar({plantaKey:req.user.planta_key,...req.query},req.user)});}catch(e){respond(res,e);}};
-exports.resumen = async(req,res)=>{try{res.json({success:true,resumen:await service.resumen(req.user.planta_key,req.user,req.query.productoInventariableId)});}catch(e){respond(res,e);}};
+exports.resumen = async(req,res)=>{try{res.json({success:true,resumen:await service.resumen(String(req.query.plantaKey||'').trim()||req.user.planta_key,req.user,req.query.productoInventariableId)});}catch(e){respond(res,e);}};
 exports.listarProductosInventariables = async(req,res)=>{try{res.json({success:true,productos:await service.listarProductosInventariables(req.user.planta_key,req.user)});}catch(e){respond(res,e);}};
 exports.listarProductosVendibles = async(req,res)=>{try{res.json({success:true,productos:await service.listarProductosVendibles(req.user.planta_key,req.user)});}catch(e){respond(res,e);}};
 exports.catalogosProductosInventariables = async(req,res)=>{try{res.json({success:true,...await service.catalogosProductosInventariables(req.user.planta_key,req.user)});}catch(e){respond(res,e);}};
@@ -93,6 +105,98 @@ exports.editarProductoInventariable = async(req,res)=>{try{res.json({success:tru
 exports.impactoProductoInventariable = async(req,res)=>{try{res.json({success:true,impacto:await service.obtenerImpactoTipoChip(Number(req.params.id))});}catch(e){respond(res,e);}};
 exports.eliminarProductoInventariable = async(req,res)=>{try{res.json({success:true,resultado:await service.eliminarProductoInventariable(Number(req.params.id),req.user,req.ip)});}catch(e){respond(res,e);}};
 exports.consultarDisponibilidad = async(req,res)=>{try{res.json({success:true,chip:await service.consultarDisponibilidad({plantaKey:req.user.planta_key,numeroChip:req.params.numeroChip,certificadoId:req.query.certificadoId},req.user)});}catch(e){respond(res,e);}};
+// Sede elegida en Inventario físico. La sede activa solo se usa si el cliente no
+// envía ninguna (compatibilidad). El servicio vuelve a exigir COLINA, SURCO o
+// SURQUILLO y que la sede esté asignada al usuario.
+const sedeInventario = (req) => {
+    const elegida = req.method === 'GET' ? req.query?.plantaKey : req.body?.plantaKey;
+    return String(elegida ?? '').trim() || req.user.planta_key;
+};
+exports.sedesInventarioFisico = async (req, res) => {
+    try { res.json({ success: true, sedes: await service.sedesInventarioFisico(req.user) }); }
+    catch (error) { respond(res, error); }
+};
+exports.movimientosChipSede = async (req, res) => {
+    try { res.json({ success: true, movimientos: await service.movimientosChipSede(sedeInventario(req), req.params.id, req.user) }); }
+    catch (error) { respond(res, error); }
+};
+exports.kardexChips = async (req, res) => {
+    try {
+        const { desde, hasta, page, pageSize } = req.query || {};
+        res.json({ success: true, ...await service.kardexChips(sedeInventario(req), { desde, hasta, page, pageSize }, req.user) });
+    } catch (error) { respond(res, error); }
+};
+exports.inventarioFisico = async (req, res) => {
+    try { res.json({ success: true, ...await service.inventarioFisico(sedeInventario(req), req.user) }); }
+    catch (error) { respond(res, error); }
+};
+const moverInventarioFisico = (tipo) => async (req, res) => {
+    try {
+        const { cantidad, numeros, destinoKey, solicitud } = req.body || {};
+        const plantaKey = sedeInventario(req);
+        const movimiento = await service.moverInventarioFisico(tipo, {
+            plantaKey, cantidad, numeros, destinoKey, solicitud
+        }, req.user);
+        try {
+            await auditoriaService.registrarEvento({
+                ...auditoriaService.contextoRequest(req),
+                categoria: 'INVENTARIO',
+                modulo: 'INVENTARIO',
+                evento: `CHIP_INVENTARIO_${tipo}`,
+                mensaje: `${tipo} de ${movimiento.cantidad} chips en sede ${plantaKey}${destinoKey ? ` hacia sede ${destinoKey}` : ''}`,
+                entidad: 'fg_chip_inventario_pendiente',
+                datos: { solicitud, plantaKey, destinoKey: destinoKey || null, cantidad: movimiento.cantidad }
+            });
+        } catch (errorAuditoria) {
+            // El movimiento ya quedó confirmado y es idempotente; la auditoría no lo revierte.
+            console.error('[FAREGAS_AUDITORIA_INVENTARIO_CHIPS]', errorAuditoria.message);
+        }
+        res.status(201).json({ success: true, ...movimiento });
+    } catch (error) { respond(res, error); }
+};
+exports.recibirStockFisico = moverInventarioFisico('RECEPCION');
+exports.consolidarStockFisico = moverInventarioFisico('CONSOLIDACION');
+exports.transferirPendientes = moverInventarioFisico('TRANSFERENCIA');
+exports.almacenCentral = async (req, res) => {
+    try { res.json({ success: true, ...await service.resumenAlmacenCentral(req.user) }); }
+    catch (error) { respond(res, error); }
+};
+exports.kardexAlmacenCentral = async (req, res) => {
+    try { res.json({ success: true, ...await service.kardexAlmacenCentral(req.query) }); }
+    catch (error) { respond(res, error); }
+};
+const moverAlmacenCentral = (tipo) => async (req, res) => {
+    try {
+        const { plantaKey, cantidad, documento, observacion, solicitud } = req.body || {};
+        const movimiento = await service.moverAlmacenCentral(tipo, {
+            plantaKey, cantidad, documento, observacion, solicitud, recepcion: req.params.solicitud
+        }, req.user);
+        if (!movimiento.repetida) {
+            try {
+                await auditoriaService.registrarEvento({
+                    ...auditoriaService.contextoRequest(req),
+                    categoria: 'INVENTARIO',
+                    modulo: 'INVENTARIO',
+                    evento: `CHIP_ALMACEN_CENTRAL_${tipo}`,
+                    mensaje: `${tipo} de ${movimiento.cantidad} chips en el Almacén central${tipo === 'DISTRIBUCION' ? ` hacia sede ${plantaKey}` : ''}`,
+                    entidad: 'fg_chip_almacen_central',
+                    datos: { solicitud, plantaKey: plantaKey || null, cantidad: movimiento.cantidad, saldo: movimiento.saldo,
+                        recepcion: req.params.solicitud || null, observacion: observacion || null }
+                });
+            } catch (errorAuditoria) {
+                console.error('[FAREGAS_AUDITORIA_ALMACEN_CENTRAL_CHIPS]', errorAuditoria.message);
+            }
+        }
+        res.status(201).json({ success: true, ...movimiento });
+    } catch (error) { respond(res, error); }
+};
+exports.recibirEnCentral = moverAlmacenCentral('RECEPCION');
+exports.distribuirDesdeCentral = moverAlmacenCentral('DISTRIBUCION');
+exports.anularRecepcionCentral = moverAlmacenCentral('ANULACION');
+exports.ingresoSerialAnterior = (_req, res) => res.status(410).json({
+    success: false, codigo: 'INGRESO_CHIP_ACTUALIZADO',
+    message: 'Registre primero la recepción física y después consolide sus códigos. Recargue Inventario si aún ve el formulario anterior.'
+});
 exports.ingresar = async (req, res) => {
     try {
         const chips = await service.ingresar({ plantaKey: req.user.planta_key, ...req.body }, req.user);
@@ -132,13 +236,15 @@ exports.ingresarCantidad = async (req, res) => {
 exports.listarMovimientosCantidad = async(req,res)=>{try{res.json({success:true,movimientos:await inventarioCantidadService.listarMovimientos({plantaKey:req.user.planta_key,productoInventariableId:Number(req.params.productoInventariableId),limite:req.query.limite},req.user)});}catch(e){respond(res,e);}};
 exports.transferir = async (req, res) => {
     try {
-        const cantidad = await service.transferir({ ...req.body, origenKey: req.user.planta_key }, req.user);
+        // La sede de origen es la elegida en Inventario; el servicio exige que esté asignada al usuario.
+        const origenKey = String(req.body?.origenKey ?? '').trim() || req.user.planta_key;
+        const cantidad = await service.transferir({ ...req.body, origenKey }, req.user);
         await auditoriaService.registrarEvento({
             ...auditoriaService.contextoRequest(req),
             categoria: 'INVENTARIO',
             modulo: 'INVENTARIO',
             evento: 'CHIP_TRANSFERIDO',
-            mensaje: `Transferencia de ${cantidad} chips desde sede ${req.user.planta_key} a sede ${req.body.destinoKey}`,
+            mensaje: `Transferencia de ${cantidad} chips desde sede ${origenKey} a sede ${req.body.destinoKey}`,
             entidad: 'fg_chip',
             datos: { cantidad, destinoKey: req.body.destinoKey }
         });

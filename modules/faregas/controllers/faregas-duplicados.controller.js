@@ -1,6 +1,7 @@
 const duplicadosService = require('../services/faregas-duplicados.service');
 const certificadoPdfService = require('../services/faregas-certificado-pdf.service');
 const descargaNubefactService = require('../services/faregas-descarga-nubefact.service');
+const kardexService = require('../services/faregas-correlativos-kardex.service');
 
 const MENSAJES = {
     PLACA_INVALIDA: 'Ingrese una placa válida.',
@@ -54,7 +55,7 @@ const responderError = (res, error) => {
     return res.status(status).json({
         ok: false,
         codigo,
-        message: detalleFacturacion || motivoNubefact || MENSAJES[codigo] || error.message || 'No se pudo procesar el duplicado.',
+        message: detalleFacturacion || motivoNubefact || MENSAJES[codigo] || kardexService.MENSAJES[codigo] || error.message || 'No se pudo procesar el duplicado.',
         detalles: error.detalles || undefined
     });
 };

@@ -6,6 +6,9 @@ const pagosService = require('./faregas-pagos.service');
 const facturacionService = require('./faregas-facturacion.service');
 const { normalizarFacturacion, validarCuotasContraTotal } = require('./faregas-facturacion.rules');
 const { prepararHtmlDuplicado } = require('./faregas-duplicado-pdf.service');
+const kardex = require('./faregas-correlativos-kardex.service');
+const reemplazos = require('./faregas-certificado-reemplazo.service');
+const pdfVersionService = require('./faregas-rectificacion-pdf.service');
 
 const PRECIO_DUPLICADO = 50;
 const BASE_DUPLICADO = 42.37;
@@ -243,9 +246,20 @@ const obtenerCandidato = async (certificadoId, userContext, queryable = db, bloq
     return candidato;
 };
 
+/**
+ * Número del duplicado: el que se le entregó al emitirlo. Los duplicados anteriores al reemplazo de números
+ * conservan el que tenía el certificado, aunque después haya cambiado.
+ */
+const NUMERO_DUPLICADO_SQL = `
+    CASE WHEN r.id IS NOT NULL THEN r.numero_nuevo WHEN d.estado = 'DISPONIBLE' THEN d.numero_certificado_snapshot
+        ELSE c.numero_certificado END AS numero_certificado,
+    r.numero_anterior, r.version_nueva_id,
+    (SELECT s.numero_nuevo FROM fg_certificado_reemplazo s WHERE s.numero_anterior = COALESCE(r.numero_nuevo, d.numero_certificado_snapshot)
+        AND d.estado = 'DISPONIBLE') AS reemplazado_por`;
+
 const obtenerDuplicadoAutorizado = async (duplicadoId, userContext, queryable = db, forUpdate = false) => {
     const result = await queryable.query(`
-        SELECT d.*, c.numero_certificado, c.tipo_certificado_clave,
+        SELECT d.*, ${NUMERO_DUPLICADO_SQL}, c.tipo_certificado_clave,
                o.estado AS operacion_estado, o.importe_total,
                f.id AS facturacion_id_real, f.estado AS facturacion_estado,
                f.aceptada_sunat, f.entorno_facturador, f.nro_comprobante,
@@ -279,6 +293,7 @@ const obtenerDuplicadoAutorizado = async (duplicadoId, userContext, queryable = 
                END AS numero_duplicado
         FROM fg_certificado_duplicado d
         JOIN fg_certificado c ON c.id = d.certificado_original_id
+        LEFT JOIN fg_certificado_reemplazo r ON r.duplicado_id = d.id
         JOIN fg_operacion_comercial o ON o.id = d.operacion_id
         LEFT JOIN fg_facturacion f ON f.operacion_id = o.id AND f.certificado_id IS NULL
         LEFT JOIN fg_orden_pago orden ON orden.operacion_id = o.id
@@ -313,6 +328,8 @@ const respuestaDuplicado = (row) => ({
     operacionId: Number(row.operacion_id),
     facturacionId: row.facturacion_id_real ? Number(row.facturacion_id_real) : null,
     numeroCertificado: row.numero_certificado,
+    numeroAnterior: row.numero_anterior || null,
+    reemplazadoPor: row.reemplazado_por || null,
     numeroDuplicado: row.numero_duplicado ? Number(row.numero_duplicado) : null,
     placa: row.placa,
     tipoNombre: row.tipo_nombre_snapshot,
@@ -365,13 +382,14 @@ const consultarHistorial = async (plantaKey, filtros = {}, queryable = db) => {
             WHERE d.estado = 'DISPONIBLE'
         ),
         historial AS (
-            SELECT d.*, c.numero_certificado, c.tipo_certificado_clave,
+            SELECT d.*, ${NUMERO_DUPLICADO_SQL}, c.tipo_certificado_clave,
                    o.estado AS operacion_estado, o.importe_total,
                    f.id AS facturacion_id_real, f.estado AS facturacion_estado,
                    f.aceptada_sunat, f.entorno_facturador, f.nro_comprobante,
                    f.tipo_comprobante, f.enlace_pdf, f.enlace_xml, f.enlace_pdf_faregas
             FROM duplicados_con_ordinal d
             JOIN fg_certificado c ON c.id = d.certificado_original_id
+            LEFT JOIN fg_certificado_reemplazo r ON r.duplicado_id = d.id
             JOIN fg_operacion_comercial o ON o.id = d.operacion_id
             JOIN fg_facturacion f ON f.id = d.facturacion_id
             WHERE d.planta_key = $1
@@ -424,6 +442,9 @@ exports.crearSolicitud = async (certificadoId, userContext) => {
             await client.query('COMMIT');
             return respuestaDuplicado(await obtenerDuplicadoAutorizado(existente.rows[0].id, userContext));
         }
+
+        // Antes de ofrecer el cobro: la sede debe poder entregar el número y la hoja del duplicado.
+        await kardex.verificarReemplazo(client, Number(certificadoId));
 
         const operacion = await client.query(`
             INSERT INTO fg_operacion_comercial (
@@ -516,8 +537,11 @@ const asegurarSnapshotOperacion = async (operacionId, queryable = db) => {
                                        (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date),
             sede_nombre_snapshot = COALESCE(f.sede_nombre_snapshot, p.nombre),
             sede_direccion_snapshot = COALESCE(f.sede_direccion_snapshot, p.direccion),
-            sede_telefono_snapshot = COALESCE(f.sede_telefono_snapshot, p.telefono),
-            sede_correo_snapshot = COALESCE(f.sede_correo_snapshot, p.correo),
+            -- Un documento ya enviado conserva su contacto, aunque sea vacío: no se rellena con el actual.
+            sede_telefono_snapshot = CASE WHEN COALESCE(f.intentos, 0) = 0 AND f.numero IS NULL
+                THEN p.telefono ELSE f.sede_telefono_snapshot END,
+            sede_correo_snapshot = CASE WHEN COALESCE(f.intentos, 0) = 0 AND f.numero IS NULL
+                THEN p.correo ELSE f.sede_correo_snapshot END,
             fecha_modificacion = CURRENT_TIMESTAMP
         FROM fg_operacion_comercial o
         JOIN fg_planta p ON p.key = o.planta_key
@@ -528,6 +552,101 @@ const asegurarSnapshotOperacion = async (operacionId, queryable = db) => {
     `, [Number(operacionId)]);
     if (!result.rowCount) throw errorNegocio('FACTURACION_FALTANTE', 409);
     return Number(result.rows[0].id);
+};
+
+/**
+ * Aparta el correlativo y la hoja antes de guardar el cobro, con el certificado ya bloqueado. Si no alcanza, no se
+ * registra ningún pago. Un duplicado ya cobrado, también los de antes de existir el reemplazo, queda en espera de cupo.
+ */
+const apartarCupo = (client, duplicado, yaCobrado, usuario) => kardex.reservarDuplicado(client, {
+    certificadoId: Number(duplicado.certificado_original_id), duplicadoId: Number(duplicado.id), usuario, permitirPendiente: yaCobrado
+});
+
+const MARCAR_DISPONIBLE_SQL = `
+    UPDATE fg_certificado_duplicado
+    SET estado = 'DISPONIBLE', facturacion_id = $2, fecha_disponible = COALESCE(fecha_disponible, CURRENT_TIMESTAMP),
+        fecha_modificacion = CURRENT_TIMESTAMP
+    WHERE id = $1`;
+
+/**
+ * Emite el duplicado con su número nuevo cuando el comprobante ya es válido. Es repetible: si falla, el cobro y el
+ * comprobante se conservan, el certificado anterior sigue vigente y reintentar solo repite este paso.
+ */
+const finalizar = async (duplicadoId, facturacionId, userContext) => {
+    const rectificaciones = require('./faregas-rectificaciones.service')._private;
+    const archivos = [];
+    const client = await db.connect();
+    let confirmando = false;
+    try {
+        await client.query('BEGIN');
+        const { rows: [base] } = await client.query('SELECT certificado_original_id AS id FROM fg_certificado_duplicado WHERE id = $1', [duplicadoId]);
+        const id = Number(base.id);
+        // Mismo orden que la rectificación: primero el certificado, después el duplicado y la sede.
+        const { rows: [cert] } = await client.query(rectificaciones.consultaCertificadoBase(true), [id]);
+        const { rows: [duplicado] } = await client.query('SELECT * FROM fg_certificado_duplicado WHERE id = $1 FOR UPDATE', [duplicadoId]);
+        if (duplicado.estado === 'DISPONIBLE') { await client.query('COMMIT'); return; }
+        if (duplicado.estado === 'ANULADO') throw errorNegocio('DUPLICADO_ANULADO', 409);
+        if (cert.estado !== 'EMITIDO' || cert.fecha_anulacion) throw errorNegocio('CERTIFICADO_NO_DISPONIBLE_PARA_DUPLICADO', 409);
+
+        // El certificado pudo rectificarse después de solicitar el duplicado: se parte siempre del documento vigente.
+        const { html: htmlAnterior } = await certificadosService.obtenerPrevisualizacion(id, userContext);
+        if (!htmlAnterior) throw errorNegocio('CERTIFICADO_SIN_CONTENIDO', 409);
+        const usuario = userContext.username;
+        const versionBase = await rectificaciones.obtenerVersionActual(client, id);
+        const guardarPdf = async (html, numero, numeroVersion, tipo) => {
+            const pdf = await pdfVersionService.generarPdfVersionPersistente({ html, certificadoId: id, numeroCertificado: numero,
+                numeroVersion: `v${numeroVersion}`, tipo });
+            archivos.push(pdf);
+            return pdf;
+        };
+        const reemplazo = await reemplazos.preparar(client, id, {
+            tipo: 'DUPLICADO', duplicadoId, usuario,
+            generar: async (numero) => {
+                const html = reemplazos.insertarReferencia(
+                    reemplazos.sustituirNumero(prepararHtmlDuplicado(htmlAnterior), cert.numero_certificado, numero), cert.numero_certificado, 'DUPLICADO');
+                return { html, pdf: await guardarPdf(html, numero, versionBase + 1, 'DUPLICADO') };
+            }
+        });
+        const { rowCount: conservado } = await client.query(`SELECT 1 FROM fg_certificado_version
+            WHERE certificado_id = $1 AND numero_version = 1 AND enlace_pdf_original IS NOT NULL`, [id]);
+        const pdfOriginal = conservado ? null : await guardarPdf(htmlAnterior, cert.numero_certificado, versionBase, 'ORIGINAL');
+        const snapshot = await rectificaciones.cargarSnapshotTecnico(client, cert, usuario, versionBase);
+        const { numeroAnterior, numeroNuevo, documento } = await reemplazo.consumir();
+
+        const original = await rectificaciones.asegurarVersionOriginal(client, cert, snapshot, usuario, pdfOriginal);
+        const versionAnteriorId = await rectificaciones.obtenerVersionVigenteId(client, id, original.id);
+        await client.query(`UPDATE fg_certificado_version SET es_vigente = FALSE,
+            estado_version = CASE WHEN estado_version = 'ORIGINAL' THEN estado_version ELSE 'SUSTITUIDA' END
+            WHERE certificado_id = $1 AND es_vigente`, [id]);
+        const formatoDatosSnapshot = { ...(snapshot.formatoDatosSnapshot || {}), __representacion_html_emitida: documento.html };
+        const motivo = 'Duplicado por pérdida del certificado';
+        const { rows: [version] } = await client.query(`
+            INSERT INTO fg_certificado_version (certificado_id, solicitud_id, numero_version, estado_version, es_vigente,
+                fecha_emision_original, fecha_aplicacion_oficial, usuario_creacion, motivo, snapshot_datos, diferencias,
+                enlace_pdf_original, enlace_pdf_version, metadatos)
+            VALUES ($1, NULL, $2, 'VIGENTE', TRUE, $3, clock_timestamp(), $4, $5, $6::jsonb, '[]'::jsonb, $7, $8, $9::jsonb) RETURNING id`,
+        [id, versionBase + 1, cert.fecha_emision, usuario, motivo,
+            JSON.stringify({ ...snapshot, numeroCertificado: numeroNuevo, formatoDatosSnapshot, versionBase: versionBase + 1,
+                especifico: snapshot.especifico && cert.tipo_certificado_clave === 'GLP_ANUAL'
+                    ? { ...snapshot.especifico, expediente_tecnico: numeroNuevo } : snapshot.especifico }),
+            original.enlace_pdf_original || pdfOriginal?.enlace || null, documento.pdf.enlace,
+            JSON.stringify({ origen: 'DUPLICADO', duplicadoId, versionBase, numeroCertificado: numeroNuevo, numeroAnterior,
+                fechaEmisionOriginal: cert.fecha_emision, facturacionId })]);
+        await reemplazo.confirmar({ versionAnteriorId, versionNuevaId: version.id, htmlAnterior, motivo });
+        await client.query(`UPDATE fg_certificado SET formato_datos_snapshot = jsonb_set(COALESCE(formato_datos_snapshot, '{}'::jsonb),
+            '{__representacion_html_emitida}', to_jsonb($2::text), true) WHERE id = $1`, [id, documento.html]);
+        await client.query(MARCAR_DISPONIBLE_SQL, [duplicadoId, facturacionId]);
+        confirmando = true;
+        await client.query('COMMIT');
+    } catch (error) {
+        // Una desconexión al confirmar puede ocultar un COMMIT ya aplicado: en ese caso los PDF se conservan.
+        const incierto = confirmando && (!error.severity || /^08|^57P0/.test(error.code || ''));
+        try { await client.query('ROLLBACK'); } catch (_) { /* la conexión ya no sirve */ }
+        if (!incierto) archivos.forEach((archivo) => archivo.limpiar());
+        throw error;
+    } finally {
+        client.release();
+    }
 };
 
 exports.procesar = async (duplicadoId, payload, userContext, dependencies = {}) => {
@@ -581,10 +700,19 @@ exports.procesar = async (duplicadoId, payload, userContext, dependencies = {}) 
     const client = await db.connect();
     try {
         await client.query('BEGIN');
+        const { rows: [certificado] } = await client.query(
+            'SELECT estado, fecha_anulacion FROM fg_certificado WHERE id=$1 FOR UPDATE', [duplicado.certificado_original_id]);
         await client.query('SELECT id FROM fg_certificado_duplicado WHERE id=$1 FOR UPDATE', [duplicadoId]);
         duplicado = await obtenerDuplicadoAutorizado(duplicadoId, userContext, client, true);
         if (duplicado.estado === 'ANULADO') throw errorNegocio('DUPLICADO_ANULADO', 409);
         validarCondicionGuardada(duplicado);
+        if (duplicado.estado !== 'DISPONIBLE') {
+            const yaCobrado = facturacionPreparada(duplicado);
+            if (!yaCobrado && (certificado?.estado !== 'EMITIDO' || certificado.fecha_anulacion)) {
+                throw errorNegocio('CERTIFICADO_NO_DISPONIBLE_PARA_DUPLICADO', 409);
+            }
+            await apartarCupo(client, duplicado, yaCobrado, userContext.username);
+        }
         if (!facturacionPreparada(duplicado)) {
             const cliente = await clientesService.asegurarCliente({
                 tipoDocumento: fiscal.tipoDocumentoCliente,
@@ -641,7 +769,8 @@ exports.procesar = async (duplicadoId, payload, userContext, dependencies = {}) 
             'SELECT estado FROM fg_facturacion WHERE operacion_id=$1 AND certificado_id IS NULL',
             [duplicado.operacion_id]
         );
-        const facturacion = String(facturacionActual.rows[0]?.estado || '').toUpperCase() === 'RECHAZADO'
+        // Con un comprobante ya válido solo falta emitir el duplicado: no se vuelve a llamar a facturación.
+        const facturacion = facturacionOperable(duplicado) ? duplicado : String(facturacionActual.rows[0]?.estado || '').toUpperCase() === 'RECHAZADO'
             ? await servicioFacturacion.reintentarFacturacionOperacion(duplicado.operacion_id, userContext, dependencies.nubefact || {})
             : await servicioFacturacion.emitirFacturacionOperacion(duplicado.operacion_id, userContext, dependencies.nubefact || {});
         const disponible = facturacionOperable(facturacion);
@@ -651,11 +780,10 @@ exports.procesar = async (duplicadoId, payload, userContext, dependencies = {}) 
         );
         await db.query(`
             UPDATE fg_certificado_duplicado
-            SET facturacion_id=$2, estado=$3::varchar,
-                fecha_disponible=CASE WHEN $3::varchar='DISPONIBLE' THEN COALESCE(fecha_disponible, CURRENT_TIMESTAMP) ELSE fecha_disponible END,
-                fecha_modificacion=CURRENT_TIMESTAMP
-            WHERE id=$1 AND (estado <> 'DISPONIBLE' OR $3::varchar = 'DISPONIBLE')
-        `, [duplicadoId, factRow.rows[0]?.id || null, disponible ? 'DISPONIBLE' : 'PENDIENTE_COMPROBANTE']);
+            SET facturacion_id=$2, estado='PENDIENTE_COMPROBANTE', fecha_modificacion=CURRENT_TIMESTAMP
+            WHERE id=$1 AND estado <> 'DISPONIBLE'
+        `, [duplicadoId, factRow.rows[0]?.id || null]);
+        if (disponible) await finalizar(Number(duplicadoId), factRow.rows[0]?.id || null, userContext);
         return respuestaDuplicado(await obtenerDuplicadoAutorizado(duplicadoId, userContext));
     } catch (error) {
         const detalles = Array.isArray(error.detalles)
@@ -670,6 +798,18 @@ exports.obtener = async (duplicadoId, userContext) => respuestaDuplicado(
     await obtenerDuplicadoAutorizado(duplicadoId, userContext)
 );
 
+/** Documento entregado al cliente. Si después se rectificó o duplicó de nuevo, sale marcado como reemplazado. */
+const htmlDelDuplicado = async (duplicado) => {
+    if (duplicado.reemplazado_por) {
+        return reemplazos.documentoReemplazado(await reemplazos.porNumeroAnterior(duplicado.numero_certificado));
+    }
+    if (!duplicado.version_nueva_id) return prepararHtmlDuplicado(duplicado.html_original_snapshot);
+    const { rows: [version] } = await db.query(
+        "SELECT snapshot_datos #>> '{formatoDatosSnapshot,__representacion_html_emitida}' AS html FROM fg_certificado_version WHERE id = $1",
+        [duplicado.version_nueva_id]);
+    return prepararHtmlDuplicado(version?.html);
+};
+
 exports.obtenerDocumento = async (duplicadoId, userContext) => {
     const duplicado = await obtenerDuplicadoAutorizado(duplicadoId, userContext);
     if (duplicado.estado !== 'DISPONIBLE' || !facturacionOperable(duplicado)) {
@@ -682,8 +822,9 @@ exports.obtenerDocumento = async (duplicadoId, userContext) => {
         WHERE id=$1
     `, [duplicadoId]);
     return {
-        html: prepararHtmlDuplicado(duplicado.html_original_snapshot),
-        filename: `DUPLICADO-${String(duplicado.numero_certificado || duplicado.id).replace(/[^A-Za-z0-9_-]/g, '-')}.pdf`
+        html: await htmlDelDuplicado(duplicado),
+        filename: `DUPLICADO-${String(duplicado.numero_certificado || duplicado.id).replace(/[^A-Za-z0-9_-]/g, '-')}${
+            duplicado.reemplazado_por ? '-ANULADO-POR-REEMPLAZO' : ''}.pdf`
     };
 };
 
@@ -693,7 +834,9 @@ exports.obtenerVista = async (duplicadoId, userContext) => {
         throw errorNegocio('DUPLICADO_NO_DISPONIBLE', 409);
     }
     return {
-        html: prepararHtmlDuplicado(duplicado.html_original_snapshot),
+        html: await htmlDelDuplicado(duplicado),
+        numeroAnterior: duplicado.numero_anterior || null,
+        reemplazadoPor: duplicado.reemplazado_por || null,
         numeroCertificado: duplicado.numero_certificado || duplicado.numero_certificado_snapshot
     };
 };

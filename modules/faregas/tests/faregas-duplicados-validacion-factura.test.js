@@ -49,7 +49,7 @@ test('duplicado pagado con RUC inválido se detiene antes de abrir transacción 
     const consultas = [];
     db.query = async (sql) => {
         consultas.push(String(sql).trim());
-        if (String(sql).includes('SELECT d.*, c.numero_certificado')) {
+        if (String(sql).includes('FROM fg_certificado_duplicado d')) {
             return {
                 rowCount: 1,
                 rows: [{

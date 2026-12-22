@@ -136,7 +136,7 @@ const crearWorker = ({
         return { ...trabajo, creada };
     };
 
-    const reclamarUno = async () => {
+    const reclamarUno = async (soloDemo = false) => {
         const client = await database.connect();
         const propietario = crearPropietario();
         const leaseMs = Math.max(30000, Number(config.nubefact?.notasWorkerLeaseMs) || 120000);
@@ -150,6 +150,7 @@ const crearWorker = ({
                        f.nro_comprobante AS facturacion_nro_comprobante,
                        f.serie AS facturacion_serie,
                        f.numero AS facturacion_numero,
+                       f.codigo_hash AS facturacion_codigo_hash,
                        f.enlace_pdf AS facturacion_enlace_pdf,
                        f.enlace_xml AS facturacion_enlace_xml,
                        u.perfil_id AS usuario_perfil_id
@@ -162,10 +163,11 @@ const crearWorker = ({
                     OR (t.estado = 'EMITIENDO' AND t.bloqueo_hasta < CURRENT_TIMESTAMP)
                 )
                   AND (t.estado <> 'ERROR' OR t.intentos < $2)
+                  AND (NOT $3::boolean OR UPPER(BTRIM(f.entorno_facturador)) = 'DEMO')
                 ORDER BY t.disponible_desde, t.id
                 LIMIT 1
                 FOR UPDATE OF t SKIP LOCKED
-            `, [Array.from(ESTADOS_RECLAMABLES), Number(config.nubefact?.maxAttempts) || 5]);
+            `, [Array.from(ESTADOS_RECLAMABLES), Number(config.nubefact?.maxAttempts) || 5, soloDemo]);
             if (encontrado.rowCount === 0) {
                 await client.query('COMMIT');
                 return null;
@@ -334,6 +336,7 @@ const crearWorker = ({
                     nro_comprobante: trabajo.facturacion_nro_comprobante,
                     serie: trabajo.facturacion_serie,
                     numero: trabajo.facturacion_numero,
+                    codigo_hash: trabajo.facturacion_codigo_hash,
                     enlace_pdf: trabajo.facturacion_enlace_pdf,
                     enlace_xml: trabajo.facturacion_enlace_xml
                 });
@@ -435,7 +438,7 @@ const crearWorker = ({
         ));
         const resultados = [];
         for (let index = 0; index < batchSize; index++) {
-            const trabajo = await reclamarUno();
+            const trabajo = await reclamarUno(opciones.soloDemo === true);
             if (!trabajo) break;
             resultados.push(await procesarReclamado(trabajo, opciones.dependencies || {}));
         }
@@ -443,11 +446,16 @@ const crearWorker = ({
     };
 
     const despertar = () => {
-        if (config.nubefact?.notasAutoEmissionEnabled !== true || procesamientoLocal) return procesamientoLocal;
+        const nubefact = config.nubefact;
+        if (nubefact?.notasAutoEmissionEnabled !== true || procesamientoLocal) return procesamientoLocal;
+        const soloDemo = String(process.env.FAREGAS_CRON_ENABLED ?? '').trim().toLowerCase() !== 'true'
+            && String(process.env.FAREGAS_NOTAS_CREDITO_CRON_DEMO_ENABLED ?? '').trim().toLowerCase() === 'true';
+        if (soloDemo && (!nubefact.enabled || nubefact.environment !== 'DEMO'
+            || nubefact.productionConfirmed || nubefact.enviarSunat || nubefact.enviarCliente)) return null;
         procesamientoLocal = new Promise((resolve) => {
             setImmediate(async () => {
                 try {
-                    resolve(await procesarPendientes());
+                    resolve(await procesarPendientes({ soloDemo }));
         } catch (error) {
                                 logger.error('[FAREGAS NOTAS WORKER] Error procesando cola:', error.message);
                     resolve({ habilitado: true, reclamados: 0, resultados: [], error: error.code || error.message });

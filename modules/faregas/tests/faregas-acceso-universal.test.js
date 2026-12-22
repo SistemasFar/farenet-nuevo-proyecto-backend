@@ -5,6 +5,8 @@ const row=()=>({certificado_id:10,certificado_estado:'EMITIDO',numero_certificad
 const result=(rows=[])=>({rows,rowCount:rows.length});
 const fake={query:async(sql,args=[])=>{sql=typeof sql==='string'?sql:sql.text;queries.push({sql,args});
  if(/^(BEGIN|COMMIT|ROLLBACK)/.test(sql))return result();
+ // Certificación por esquela (019): sin la tabla instalada, la solicitud sigue su flujo normal.
+ if(sql.includes("to_regclass('public.fg_certificado_esquela')"))return result([{ok:false}]);
  if(sql.includes('LEFT JOIN fg_usuario_sesion'))return result([{username:'test',perfil_id:perfil,estado:activo,isactive:true,session_planta_key:'98',access_expires_utc:new Date(Date.now()+60000)}]);
  if(/FROM (?:public\.)?fg_usuario\b/.test(sql))return result([{username:'test',perfil_id:perfil,estado:activo}]);
  if(/SELECT TRUE AS acceso_global/.test(sql))return result();
@@ -107,7 +109,8 @@ test('API certificados usa el perfil vigente de PostgreSQL cuando el JWT está d
   assert.equal(correlativosConfig.status,200);
   permisos=['MENU_FACTURACION_SERIES'];
   const correlativosConSerie=await fetch(`http://127.0.0.1:${server.address().port}/certificados/correlativos-sede`,{headers:{Authorization:`Bearer ${staleToken}`}});
-  assert.equal(correlativosConSerie.status,200);
+  // Regla vigente: solo Configuración > Correlativos abre este submódulo; Facturación > Series ya no.
+  assert.equal(correlativosConSerie.status,403);
   permisos=['MENU_FACTURACION'];
   const correlativosSoloConPadre=await fetch(`http://127.0.0.1:${server.address().port}/certificados/correlativos-sede`,{headers:{Authorization:`Bearer ${staleToken}`}});
   assert.equal(correlativosSoloConPadre.status,403);
@@ -134,7 +137,8 @@ test('API HTTP de chips permite las operaciones ordinarias del submódulo y cons
   const listResponse=await get('/ventas');
   assert.equal(listResponse.status,200,await listResponse.text());
   assert.equal((await post('/ventas')).status,200);
-  assert.equal((await post('/ventas/1/facturacion/anulaciones')).status,403);
+  // La baja directa se retiró: ahora pasa por una solicitud que aprueba el Supervisor.
+  assert.equal((await post('/ventas/1/facturacion/anulaciones')).status,404);
   permisos=['CHIPS_VER','CHIPS_VENDER'];
   assert.equal((await get('/ventas')).status,403);
  }finally{await new Promise(resolve=>server.close(resolve));delete require.cache[rutaId];}
@@ -152,6 +156,7 @@ test('catálogos frontend/backend reconocen las mismas claves obsoletas',()=>{
 });
 test('API solicitudes: perfiles activos crean pendiente; sin sesión/inactivo/sede ajena quedan bloqueados',async()=>{
  reset();const audit=[];stub('../services/faregas-auditoria.service',{contextoRequest:(_req,data)=>data,registrarEvento:async data=>audit.push(data)});
+ for(const ruta of ['../controllers/faregas-solicitudes-operacion.controller','../routes/faregas-solicitudes-operacion.routes'])delete require.cache[require.resolve(ruta)];
  const app=express();app.use(express.json());app.use('/solicitudes',require('../routes/faregas-solicitudes-operacion.routes'));const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
  try{const token=jwt.sign(req().user,process.env.JWT_SECRET_FAREGAS,{expiresIn:'1h'});const base=`http://127.0.0.1:${server.address().port}/solicitudes`;
  const post=(auth=true)=>fetch(base,{method:'POST',headers:{'Content-Type':'application/json',...(auth?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify({certificadoId:10,tipoOperacion:'EMITIR_NOTA_CREDITO',motivo:'Sustento de prueba',datosPropuestos:{motivoCodigo:'01'},idempotenciaClave:require('node:crypto').randomUUID()})});

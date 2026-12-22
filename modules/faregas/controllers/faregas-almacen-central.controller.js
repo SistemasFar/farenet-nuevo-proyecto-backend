@@ -1,0 +1,57 @@
+const central = require('../services/faregas-almacen-central.service');
+const auditoriaService = require('../services/faregas-auditoria.service');
+const { ruta, plantasDe, exigirSede } = require('./faregas-certificados-correlativos.controller');
+
+/** Almacén central de correlativos, hojas y stickers. Los permisos se exigen en las rutas; la sede de destino, aquí. */
+
+const auditar = async (req, detalle) => {
+    try {
+        await auditoriaService.registrarEvento(auditoriaService.contextoRequest(req, {
+            categoria: 'CONFIGURACION', entidad: 'fg_almacen_central_movimiento', ...detalle }));
+    } catch (error) {
+        // El movimiento ya quedó confirmado y es idempotente; la auditoría no lo revierte.
+        console.error('[FAREGAS_AUDITORIA_ALMACEN_CENTRAL]', error.message);
+    }
+};
+const describir = (r) => [
+    r.correlativos ? `correlativos ${r.rangoInicio}-${r.rangoFin}` : null,
+    r.hojas ? `${r.hojas} hojas` : null,
+    r.stickers ? `${r.stickers} stickers` : null
+].filter(Boolean).join(', ');
+
+exports.resumen = ruta(async (req, res) => {
+    res.json({ ok: true, data: await central.resumen(await plantasDe(req)) });
+});
+
+exports.movimientos = ruta(async (req, res) => {
+    res.json({ ok: true, data: await central.movimientos(req.query) });
+});
+
+exports.recibir = ruta(async (req, res) => {
+    const data = await central.recibir(req.body || {}, req.user.username);
+    if (!data.repetida) {
+        await auditar(req, { evento: 'ALMACEN_CENTRAL_RECEPCION', datos: data,
+            mensaje: `Recibió en el Almacén central DG-${data.serie}: ${describir(data)}.` });
+    }
+    res.status(data.repetida ? 200 : 201).json({ ok: true, data });
+});
+
+exports.distribuir = ruta(async (req, res) => {
+    const datos = req.body || {};
+    const sede = await exigirSede(req, datos.plantaKey);
+    const data = await central.distribuir({ ...datos, plantaKey: sede.key }, req.user.username);
+    if (!data.repetida) {
+        await auditar(req, { evento: 'ALMACEN_CENTRAL_DISTRIBUCION', planta_key: sede.key, datos: data,
+            mensaje: `Distribuyó del Almacén central a ${sede.nombre} DG-${data.serie}: ${describir(data)}.` });
+    }
+    res.status(data.repetida ? 200 : 201).json({ ok: true, data });
+});
+
+exports.anularRecepcion = ruta(async (req, res) => {
+    const data = await central.anularRecepcion(req.params.solicitud, req.body || {}, req.user.username);
+    if (!data.repetida) {
+        await auditar(req, { evento: 'ALMACEN_CENTRAL_RECEPCION_ANULADA', mensaje: `Anuló una recepción del Almacén central DG-${data.serie}.`,
+            datos: { recepcion: req.params.solicitud, motivo: req.body?.motivo } });
+    }
+    res.json({ ok: true, data });
+});

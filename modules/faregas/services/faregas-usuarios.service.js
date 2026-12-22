@@ -5,6 +5,7 @@ const validacion = require('./faregas-usuarios-validacion.service');
 const perfilRepository = require('./faregas-usuario-perfil.repository');
 const permisosSensiblesService = require('./faregas-permisos-sensibles.service');
 const authService = require('./faregas-auth.service');
+const { obtenerPlantasAutorizadas } = require('./faregas-acceso-sedes.service');
 const {
     PERMISOS_SENSIBLES_SET,
     PERMISOS_OBSOLETOS_SET,
@@ -702,6 +703,41 @@ exports.obtenerPerfiles = async () => {
     }));
 };
 
+const sedesAsignablesPerfil = async (executor, actor) => {
+    const sedes = await obtenerPlantasAutorizadas(executor, { username: actor?.username, perfilId: actor?.perfil_id });
+    return new Set(sedes.map(({ key }) => String(key)));
+};
+
+const validarAltasPermisosPerfil = async (executor, perfil, actor, validados, editar) => {
+    const fuera = [...new Set([...(validados.permisosGestionables || []), ...(validados.permisosSensibles || [])])]
+        .filter((clave) => !actor.permisos.has(clave));
+    if (!fuera.length) return;
+    const actuales = editar ? (await executor.query(
+        'SELECT permiso_clave FROM fg_perfil_permiso WHERE perfil_clave = $1 AND permiso_clave = ANY($2::varchar[])',
+        [perfil, fuera]
+    )).rows.map(({ permiso_clave }) => permiso_clave) : [];
+    if (fuera.some((clave) => !actuales.includes(clave))) {
+        throw permisosSensiblesService._private.errorNegocio('PERMISOS_PERFIL_FUERA_DE_ALCANCE', 403,
+            'Solo puede asignar permisos incluidos en su propio alcance.');
+    }
+};
+
+const cambiosSedesPerfil = async (executor, perfil, actor, sedes, editar) => {
+    const solicitadas = new Set(sedes.map(String));
+    const actuales = new Set(editar ? (await executor.query(
+        'SELECT planta_key FROM fg_perfil_planta WHERE perfil_clave = $1', [perfil]
+    )).rows.map(({ planta_key }) => String(planta_key)) : []);
+    const altas = [...solicitadas].filter((key) => !actuales.has(key));
+    const bajas = [...actuales].filter((key) => !solicitadas.has(key));
+    if (!altas.length && !bajas.length) return { altas, bajas };
+    const asignables = await sedesAsignablesPerfil(executor, actor);
+    if (altas.some((key) => !asignables.has(key))) {
+        throw permisosSensiblesService._private.errorNegocio('SEDE_PERFIL_FUERA_DE_ALCANCE', 403,
+            'Solo puede asignar sedes activas de su propio alcance.');
+    }
+    return { altas, bajas: bajas.filter((key) => asignables.has(key)) };
+};
+
 exports.crearPerfil = async (data, actor = null, contexto = {}) => {
     const { clave, nombre, visible, sedes, permisos, permisosSensibles } = data;
     const isVisible = visible === true || visible === 'true';
@@ -728,16 +764,17 @@ exports.crearPerfil = async (data, actor = null, contexto = {}) => {
             permisosSensibles,
             perfilClave: clave
         });
+        await validarAltasPermisosPerfil(client, clave, actorAutorizado, validados, false);
+        const { altas: altasSedes } = Array.isArray(sedes)
+            ? await cambiosSedesPerfil(client, clave, actorAutorizado, sedes, false) : { altas: [] };
 
         await client.query(`
             INSERT INTO fg_perfil (clave, nombre, visible)
             VALUES ($1, $2, $3)
         `, [clave, nombre, isVisible]);
 
-        if (Array.isArray(sedes) && sedes.length > 0) {
-            for (const planta_key of sedes) {
-                await client.query('INSERT INTO fg_perfil_planta (perfil_clave, planta_key) VALUES ($1, $2)', [clave, planta_key]);
-            }
+        for (const planta_key of altasSedes) {
+            await client.query('INSERT INTO fg_perfil_planta (perfil_clave, planta_key) VALUES ($1, $2)', [clave, planta_key]);
         }
 
         // Los permisos sensibles pasan por el servicio dedicado para auditar
@@ -811,6 +848,7 @@ exports.actualizarPerfil = async (clave, data, actor = null, contexto = {}) => {
             permisosSensibles,
             perfilClave: clave
         });
+        await validarAltasPermisosPerfil(client, clave, actorAutorizado, validados, true);
 
         await client.query(`
             UPDATE fg_perfil
@@ -819,20 +857,16 @@ exports.actualizarPerfil = async (clave, data, actor = null, contexto = {}) => {
         `, [nombre, isVisible, clave]);
 
         if (Array.isArray(sedes)) {
-            await client.query('DELETE FROM fg_perfil_planta WHERE perfil_clave = $1', [clave]);
-            for (const planta_key of sedes) {
+            const { altas, bajas } = await cambiosSedesPerfil(client, clave, actorAutorizado, sedes, true);
+            for (const planta_key of altas) {
                 await client.query('INSERT INTO fg_perfil_planta (perfil_clave, planta_key) VALUES ($1, $2)', [clave, planta_key]);
             }
-
-            await client.query(`
-                DELETE FROM fg_usuario_planta up
-                USING fg_usuario u
-                WHERE up.usuario_username = u.username
-                  AND u.perfil_id = $1
-                  AND up.plantas_key NOT IN (
-                      SELECT planta_key FROM fg_perfil_planta WHERE perfil_clave = $1
-                  )
-            `, [clave]);
+            if (bajas.length) {
+                await client.query('DELETE FROM fg_perfil_planta WHERE perfil_clave = $1 AND planta_key = ANY($2::varchar[])', [clave, bajas]);
+                await client.query(`DELETE FROM fg_usuario_planta up USING fg_usuario u
+                    WHERE up.usuario_username = u.username AND u.perfil_id = $1
+                      AND up.plantas_key = ANY($2::varchar[])`, [clave, bajas]);
+            }
         }
 
         // Los clientes que omiten una clave pueden tener un catálogo incompleto.
@@ -1019,9 +1053,11 @@ exports.eliminarPerfil = async (clave, { nuevoPerfilClave = null } = {}, actor =
     }
 };
 
-exports.obtenerPlantas = async () => {
+exports.obtenerPlantas = async (actor) => {
     const result = await db.query('SELECT key, nombre, activo FROM fg_planta ORDER BY nombre');
-    return result.rows;
+    if (!actor) return result.rows;
+    const asignables = await sedesAsignablesPerfil(db, actor);
+    return result.rows.map((sede) => ({ ...sede, asignablePerfil: asignables.has(String(sede.key)) }));
 };
 
 exports.obtenerPermisos = async () => {

@@ -1,6 +1,7 @@
 const db = require('../../../config/database');
 const paginacion = require('./faregas-paginacion.rules');
 const categoriasImpactoService = require('./faregas-categorias-impacto.service');
+const { tieneAccesoGlobal } = require('./faregas-acceso-sedes.service');
 
 const TIPOS_FLUJO = new Set(['CERTIFICACION', 'SERVICIO_COMPLEMENTARIO', 'TALLER_INSPECCION']);
 
@@ -246,6 +247,49 @@ exports.asignarEmpresaSede = async (plantaKey, empresaKey, username, ip_direccio
     }
 };
 
+/** Alcance administrativo: incluye sedes inactivas, que esta pantalla también lista. */
+const puedeAdministrarSede = async (client, usuario, plantaKey) => {
+    if (await tieneAccesoGlobal(client, usuario.perfil_id)) return true;
+    const asignada = await client.query(`
+        SELECT 1
+        FROM fg_usuario_planta up
+        JOIN fg_perfil_planta pp ON pp.planta_key = up.plantas_key AND pp.perfil_clave = $2
+        WHERE up.usuario_username = $1 AND up.plantas_key = $3
+    `, [usuario.username, usuario.perfil_id, plantaKey]);
+    return asignada.rowCount > 0;
+};
+
+exports.actualizarContactoSede = async (key, { telefono, correo }, usuario, ip_direccion) => {
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const { rows: [sede] } = await client.query(
+            'SELECT key, nombre, telefono, correo FROM fg_planta WHERE key = $1 FOR UPDATE', [key]
+        );
+        if (!sede) throw new Error('SEDE_NO_ENCONTRADA');
+        if (!await puedeAdministrarSede(client, usuario, key)) throw new Error('SEDE_NO_AUTORIZADA');
+
+        if (sede.telefono !== telefono || sede.correo !== correo) {
+            await client.query('UPDATE fg_planta SET telefono = $1, correo = $2 WHERE key = $3', [telefono, correo, key]);
+            await this.registrarAuditoria(client, {
+                username: usuario.username, entidad: 'SEDE', accion: 'EDITAR_CONTACTO_SEDE', identificador: key,
+                detalles: {
+                    antes: { telefono: sede.telefono, correo: sede.correo },
+                    despues: { telefono, correo }
+                },
+                planta_key: key, ip_direccion
+            });
+        }
+        await client.query('COMMIT');
+        return { key: sede.key, nombre: sede.nombre, telefono, correo };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+};
+
 exports.editarSede = async (key, sede, username, ip_direccion) => {
     const client = await db.connect();
     try {
@@ -254,17 +298,18 @@ exports.editarSede = async (key, sede, username, ip_direccion) => {
         const check = await client.query('SELECT * FROM fg_planta WHERE key = $1', [key]);
         if (check.rows.length === 0) throw new Error('Sede no encontrada.');
         const anterior = check.rows[0];
+        const correo = sede.correo === undefined ? anterior.correo : (sede.correo || null);
 
         await client.query(`
             UPDATE fg_planta SET nombre = $1, direccion = $2, telefono = $3, correo = $4
             WHERE key = $5
-        `, [sede.nombre, sede.direccion, sede.telefono, sede.correo || null, key]);
+        `, [sede.nombre, sede.direccion, sede.telefono, correo, key]);
 
         await this.registrarAuditoria(client, {
             username, entidad: 'SEDE', accion: 'EDITAR_SEDE', identificador: key,
             detalles: { 
                 antes: { nombre: anterior.nombre, direccion: anterior.direccion, telefono: anterior.telefono, correo: anterior.correo },
-                despues: { nombre: sede.nombre, direccion: sede.direccion, telefono: sede.telefono, correo: sede.correo }
+                despues: { nombre: sede.nombre, direccion: sede.direccion, telefono: sede.telefono, correo }
             },
             planta_key: key, ip_direccion
         });

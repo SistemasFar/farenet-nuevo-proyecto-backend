@@ -12,8 +12,8 @@ const db = require('../../../config/database');
 
 const productoFiscal = (overrides = {}) => ({
     id: 35,
-    codigo: 'HOJA_GLP',
-    nombre: 'Hojas GLP',
+    codigo: 'PORTA_CHIP',
+    nombre: 'Porta chip',
     tipo: 'CANTIDAD',
     control_stock: true,
     activo: true,
@@ -22,7 +22,7 @@ const productoFiscal = (overrides = {}) => ({
     venta_habilitada: true,
     producto_facturacion_id: 227,
     codigo_sku: '0130',
-    descripcion: 'HOJAS GLP',
+    descripcion: 'PORTA CHIP',
     unidad: 'NIU',
     tipo_afectacion_igv: '10',
     codigo_clasificacion_sunat: null,
@@ -106,6 +106,16 @@ test('la preparación valida configuración por sede, bloquea esa fila y consult
     assert.match(consultas[0].sql, /FOR UPDATE OF pis/);
     assert.match(consultas[0].sql, /p\.empresa_key = 'FAREGAS'/);
     assert.equal(consultas[1].params[1], '160');
+});
+
+test('las hojas quedan fuera de movimientos nuevos y permiten leer configuración histórica', async () => {
+    for (const [codigo, nombre] of [['HOJA_GLP', 'Hojas GLP'], ['HOJA_CONFORMIDAD', 'Hojas de Conformidad']]) {
+        const fake = { query: async () => ({ rowCount: 1, rows: [productoFiscal({ codigo, nombre })] }) };
+        await assert.rejects(service.prepararVentaEnTransaccion(fake, {
+            productoInventariableId: 35, cantidad: 1, plantaKey: '98'
+        }), /PRODUCTO_INVENTARIO_RETIRADO/);
+        assert.equal((await service.obtenerConfiguracion(fake, 35, '98', { historico: true })).codigo, codigo);
+    }
 });
 
 test('la salida por venta descuenta cantidad una vez y la enlaza al detalle comercial', async () => {
@@ -242,7 +252,7 @@ test('el selector vendible limita catálogo y stock a la sede activa', async () 
             sqlEjecutado = sql;
             parametros = values;
             return { rows: [{
-                id: '35', codigo: 'HOJA_GLP', nombre: 'Hojas GLP', tipo: 'CANTIDAD', control_stock: true, activo: true,
+                id: '35', codigo: 'PORTA_CHIP', nombre: 'Porta chip', tipo: 'CANTIDAD', control_stock: true, activo: true,
                 codigo_autogenerable: false, producto_facturacion_id: '227', sedes: [{ plantaKey: '160', ventaHabilitada: true }],
                 stock_total: '999', stock_sede: '150', disponibles_sede: '150', reservados_sede: '0', vendidos_sede: '20', bajas_sede: '0'
             }] };
