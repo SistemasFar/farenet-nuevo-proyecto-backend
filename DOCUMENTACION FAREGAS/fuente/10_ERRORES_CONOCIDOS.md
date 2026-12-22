@@ -10,6 +10,11 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 | `CUENTA_FAREGAS_NO_CONFIGURADA` | No hay cuenta bancaria activa, o falta la migración 013 | Registrar la cuenta con la plantilla `013_alta_y_rotacion_…` |
 | `PERMISOS_PERFIL_FUERA_DE_ALCANCE` | Quien edita no tiene el permiso que quiere dar | Que lo haga alguien que lo tenga, o el DBA la primera vez |
 | `SALDO_INSUFICIENTE` | No quedan números, hojas o stickers libres | Revisar saldo y reservas. Distribuir más |
+| `CENTRAL_SALDO_INSUFICIENTE` | El almacén central no tiene la cantidad pedida de ese material | Registrar antes la recepción general en el central, o pedir menos |
+| `CENTRAL_RANGO_NO_DISPONIBLE` | Algún número del rango no está en el central para ese DG | Usar los números que muestra la pantalla |
+| `INGRESO_DIRECTO_RETIRADO` | Se llamó a un ingreso directo, ya retirado | Recibir del almacén central |
+| `RECEPCION_NO_MODIFICABLE` | Se quiso cambiar la cantidad o los números de una recepción | Eliminarla y recibirla de nuevo |
+| `AJUSTE_NO_SUMA_STOCK` | Se quiso sumar con un ajuste | Recibir del almacén central |
 | `ALMACEN_CENTRAL_NO_INSTALADO` | Falta la migración 020 | Instalarla |
 | `ESQUELA_NO_INSTALADA` | Falta la migración 019 | Instalarla |
 | `SEDE_ALMACEN_CHIP_NO_HABILITADA` | La sede no maneja chips | Usar COLINA, SURCO o SURQUILLO |
@@ -26,6 +31,8 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 | Problema | Causa | Corrección |
 |---|---|---|
 | Un pago guardado contaba como cobrado | El autoguardado registraba ingresos | Migración 015: preparar y confirmar son pasos distintos |
+| Una sede sumó 999 chips que nadie le entregó | La recepción de sede no miraba ni descontaba el almacén central | Migración 021: todo ingreso sale del central |
+| Una recepción anulada desaparecía del inventario | El material no volvía al central | La anulación lo devuelve |
 | Error 409 al emitir en DEMO | La sede no tenía rango activo para ese tipo | Activación automática al registrar la recepción |
 | Error 409 al pulsar Ir a Inicio después de emitir | El guardado automático trataba de editar un certificado ya emitido | El asistente cierra el borrador al emitir |
 | Chips de 40 dígitos rechazados | La columna era corta | Migración 017 |

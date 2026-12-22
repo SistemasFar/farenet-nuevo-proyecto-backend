@@ -17,7 +17,7 @@ Se entrega un ZIP hecho desde estos repositorios, con solo los archivos que camb
 
 1. Compare la huella del ZIP con la entregada: `(Get-FileHash .\paquete.zip -Algorithm SHA256).Hash`.
 2. Respalde la base si hay migración.
-3. Ejecute el SQL en este orden: `_previa` (ninguna fila debe decir BLOQUEA), migración, `_verificacion` (todo OK).
+3. Ejecute el SQL en este orden: `_previa` (ninguna fila debe decir BLOQUEA), migración, `_verificacion` (todo OK). El paquete de la 021 lo hace solo, con respaldo de las tablas que toca: `-Accion PrevalidarBase`, `-Accion MigrarBase` y `-Accion VerificarBase`.
 4. `-Accion Prevalidar`. Comprueba que el servidor tiene la versión esperada. No cambia nada.
 5. `-Accion Instalar`. Respalda, copia, reinicia solo el Node de FAREGAS y comprueba. Si falla, restaura.
 6. `-Accion Verificar` y prueba en el navegador con Ctrl+F5.

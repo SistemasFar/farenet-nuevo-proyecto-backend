@@ -1,6 +1,6 @@
 # Catálogo de endpoints
 
-Generado desde las rutas reales con `herramientas/generar-endpoints.cjs`. Son **366 rutas** en 20 archivos, más tres que define `app.js`: `GET /api/health` (el servicio responde), `GET /api/ready` (la base responde) y `/api-docs` (Swagger).
+Generado desde las rutas reales con `herramientas/generar-endpoints.cjs`. Son **367 rutas** en 20 archivos, más tres que define `app.js`: `GET /api/health` (el servicio responde), `GET /api/ready` (la base responde) y `/api-docs` (Swagger).
 
 Cómo leer la columna **Acceso**:
 
@@ -138,6 +138,7 @@ Archivo: `modules/faregas/routes/faregas-certificados.routes.js`
 | POST | `/api/faregas/certificados/correlativos-sede/almacen-central/recepciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_CENTRAL_RECIBIR` | `faregas-almacen-central.controller → recibir` |
 | POST | `/api/faregas/certificados/correlativos-sede/almacen-central/recepciones/:solicitud/anular` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_CENTRAL_RECIBIR` | `faregas-almacen-central.controller → anularRecepcion` |
 | POST | `/api/faregas/certificados/correlativos-sede/almacen-central/distribuciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_CENTRAL_DISTRIBUIR` | `faregas-almacen-central.controller → distribuir` |
+| GET | `/api/faregas/certificados/correlativos-sede/central-disponible` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-almacen-central.controller → disponible` |
 | GET | `/api/faregas/certificados/correlativos-sede/catalogo` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → catalogo` |
 | GET | `/api/faregas/certificados/correlativos-sede/disponibilidad` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → disponibilidad` |
 | GET | `/api/faregas/certificados/correlativos-sede/recepciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → listarRecepciones` |
@@ -160,17 +161,17 @@ Archivo: `modules/faregas/routes/faregas-certificados.routes.js`
 | GET | `/api/faregas/certificados/correlativos-sede/resumen` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → resumenRangosSede` |
 | GET | `/api/faregas/certificados/correlativos-sede/auditoria` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → auditarRangosSede` |
 | GET | `/api/faregas/certificados/correlativos-sede/sugerencia` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → sugerirRangoSede` |
-| POST | `/api/faregas/certificados/correlativos-sede` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → agregarRangoSede` |
+| POST | `/api/faregas/certificados/correlativos-sede` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-almacen-central.controller → distribuir` |
 | PATCH | `/api/faregas/certificados/correlativos-sede/:id` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → editarRangoSede` |
 | PATCH | `/api/faregas/certificados/correlativos-sede/:id/cerrar` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CERRAR` | `faregas-certificados-correlativos.controller → cerrarRangoSede` |
 | GET | `/api/faregas/certificados/correlativos` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados.controller → obtenerCorrelativos` |
 | GET | `/api/faregas/certificados/correlativos/:plantaKey/:tipo` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados.controller → obtenerRangoActivo` |
-| POST | `/api/faregas/certificados/correlativos` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados.controller → crearRango` |
-| PATCH | `/api/faregas/certificados/correlativos/:id` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados.controller → actualizarRango` |
+| POST | `/api/faregas/certificados/correlativos` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → modeloAnteriorRetirado` |
+| PATCH | `/api/faregas/certificados/correlativos/:id` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → modeloAnteriorRetirado` |
 | PATCH | `/api/faregas/certificados/correlativos/:id/cerrar` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CERRAR` | `faregas-certificados.controller → cerrarRango` |
 | GET | `/api/faregas/certificados/correlativos-plan/auditoria` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_ACCESO_GLOBAL_SEDES` | `faregas-certificados.controller → auditarCorrelativos` |
 | GET | `/api/faregas/certificados/correlativos-plan/plan` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_ACCESO_GLOBAL_SEDES` | `faregas-certificados.controller → obtenerPlanCorrelativos` |
-| POST | `/api/faregas/certificados/correlativos-plan/aplicar` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_ACTIVAR`; `FAREGAS_ACCESO_GLOBAL_SEDES` | `faregas-certificados.controller → aplicarPlanCorrelativos` |
+| POST | `/api/faregas/certificados/correlativos-plan/aplicar` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_ACTIVAR` | `faregas-certificados-correlativos.controller → modeloAnteriorRetirado` |
 | GET | `/api/faregas/certificados/correlativos-plan/siguiente` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados.controller → sugerirSiguienteRango` |
 | GET | `/api/faregas/certificados/numeros/:numero` | Sesión; `MENU_INICIO` | `faregas-certificados-correlativos.controller → consultarNumero` |
 | GET | `/api/faregas/certificados/borradores` | Sesión; `MENU_INICIO` | `faregas-certificados.controller → obtenerBorradores` |
@@ -388,6 +389,7 @@ Archivo: `modules/faregas/routes/faregas-chips.routes.js`
 | POST | `/api/faregas/chips/almacen-central/recepciones` | Sesión; `MENU_CHIPS_INVENTARIO`; `FAREGAS_CHIPS_CENTRAL_VER` y `FAREGAS_CHIPS_CENTRAL_RECIBIR` | `faregas-chips.controller → recibirEnCentral` |
 | POST | `/api/faregas/chips/almacen-central/recepciones/:solicitud/anular` | Sesión; `MENU_CHIPS_INVENTARIO`; `FAREGAS_CHIPS_CENTRAL_VER` y `FAREGAS_CHIPS_CENTRAL_RECIBIR` | `faregas-chips.controller → anularRecepcionCentral` |
 | POST | `/api/faregas/chips/almacen-central/distribuciones` | Sesión; `MENU_CHIPS_INVENTARIO`; `FAREGAS_CHIPS_CENTRAL_VER` y `FAREGAS_CHIPS_CENTRAL_DISTRIBUIR` | `faregas-chips.controller → distribuirDesdeCentral` |
+| POST | `/api/faregas/chips/almacen-central/distribuciones/:solicitud/anular` | Sesión; `MENU_CHIPS_INVENTARIO`; `FAREGAS_CHIPS_CENTRAL_VER` y `FAREGAS_CHIPS_CENTRAL_DISTRIBUIR` | `faregas-chips.controller → anularDistribucionCentral` |
 | GET | `/api/faregas/chips/inventario-fisico/chips/:id/movimientos` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_VER` | `faregas-chips.controller → movimientosChipSede` |
 | GET | `/api/faregas/chips/inventario-fisico/sedes` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_VER` | `faregas-chips.controller → sedesInventarioFisico` |
 | GET | `/api/faregas/chips/inventario-fisico/kardex` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_VER` | `faregas-chips.controller → kardexChips` |
@@ -395,8 +397,7 @@ Archivo: `modules/faregas/routes/faregas-chips.routes.js`
 | POST | `/api/faregas/chips/inventario-fisico/recepciones` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_INGRESAR` | `faregas-chips.controller → recibirStockFisico` |
 | POST | `/api/faregas/chips/inventario-fisico/consolidaciones` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_INGRESAR` | `faregas-chips.controller → consolidarStockFisico` |
 | POST | `/api/faregas/chips/inventario-fisico/transferencias` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_TRANSFERIR` | `faregas-chips.controller → transferirPendientes` |
-| POST | `/api/faregas/chips/ingresos,/ingresos/proponer-codigos` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_INGRESAR` | `faregas-chips.controller → ingresoSerialAnterior` |
-| POST | `/api/faregas/chips/inventario-cantidad/ingresos` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_INGRESAR` | `faregas-chips.controller → ingresarCantidad` |
+| POST | `/api/faregas/chips/ingresos,/ingresos/proponer-codigos,/inventario-cantidad/ingresos` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_INGRESAR` | `faregas-chips.controller → ingresoDirectoRetirado` |
 | GET | `/api/faregas/chips/inventario-cantidad/:productoInventariableId/movimientos` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_VER` | `faregas-chips.controller → listarMovimientosCantidad` |
 | POST | `/api/faregas/chips/transferencias` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_TRANSFERIR` | `faregas-chips.controller → transferir` |
 | GET | `/api/faregas/chips/ventas` | Sesión; `MENU_CHIPS_VENTAS`; `CHIPS_VER` | `faregas-chips.controller → listarVentas` |

@@ -24,7 +24,7 @@ El usuario entra a las sedes que están en **ambas** listas. `FAREGAS_ACCESO_GLO
 
 Los permisos tienen dos niveles:
 
-- `MENU_*` abre un módulo o submódulo, y ya incluye sus funciones habituales. Por ejemplo, `MENU_CHIPS_INVENTARIO` permite consultar, ingresar, transferir y dar de baja.
+- `MENU_*` abre un módulo o submódulo, y ya incluye sus funciones habituales. Por ejemplo, `MENU_CHIPS_INVENTARIO` permite consultar, recibir del almacén central, transferir y dar de baja. Recibir en la propia sede no exige los permisos del almacén central, que abren su pantalla, sus saldos y la distribución a cualquier sede.
 - Los demás habilitan acciones delicadas y se conceden uno por uno: anular, aprobar, devolver dinero, ajustar correlativos, emitir por esquela o usar el almacén central.
 
 La tabla completa, con los perfiles que recibe cada uno al instalar, está en [Permisos y perfiles](PERMISOS.md).
@@ -46,6 +46,8 @@ El sistema no decide por el nombre del perfil, sino por sus permisos. `AMINISTRA
 |---|---|
 | La cuenta de la aplicación solo escribe en tablas `fg_*` | Privilegios del SQL maestro |
 | Movimientos de inventario y solicitudes que no se pueden editar ni borrar | Triggers `*_inmutable` |
+| Ninguna sede suma stock que no salió del almacén central o de otra sede | Servicios y triggers de la migración 021 |
+| Dos personas a la vez no gastan el mismo saldo | Bloqueo por sede, código DG y almacén central, dentro de la transacción |
 | Un número de certificado no se usa dos veces | Trigger e índice en `fg_certificado` |
 | Dos rangos de correlativos no se superponen | Restricciones de exclusión |
 | Doble clic o reintento no duplica cobros, ventas ni movimientos | Clave de solicitud única |

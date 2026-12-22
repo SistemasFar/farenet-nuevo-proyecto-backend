@@ -10,7 +10,7 @@ La simulación es de solo lectura y puede correrse antes para revisar el resulta
 
 | Elemento | Tratamiento |
 | --- | --- |
-| Recepción por tipo sin ningún número usado | Se anula con un asiento de compensación y se archiva. Sus números se pueden volver a recibir. |
+| Recepción por tipo sin ningún número usado | Se anula con un asiento de compensación y se archiva. Si vino del almacén central, sus números vuelven a él y se pueden distribuir de nuevo. |
 | Recepción por tipo con números usados | Se cierra el saldo restante con un asiento de cierre y se archiva. Sus números no vuelven a usarse. |
 | Rango mixto histórico con números | Se asienta el saldo pendiente (si la sede no estaba por tipo), se cierra y se archiva. |
 | Rangos ya anulados, agotados o cerrados | Se archivan. Los ya archivados no se tocan. |
@@ -54,8 +54,8 @@ dejar el saldo en cero los dejaría sin número. Primero hay que emitirlos o reg
    Corre en una transacción SERIALIZABLE con `lock_timeout` de 5 s. Al final valida: saldos en cero, ningún rango abierto y
    registros protegidos idénticos. Si algo falla, ROLLBACK completo (`VALIDACION_POSTERIOR_FALLIDA`).
 7. **Verificar** con una nueva simulación: todos los rangos deben salir como `YA_ARCHIVADO` y los saldos en cero.
-8. **Registrar el inventario real** en Configuración > Correlativos > Recepciones. Un número ya usado no se puede volver a
-   recibir; los de recepciones anuladas sin uso sí.
+8. **Registrar el inventario real** en Configuración > Correlativos > Almacén central y distribuirlo a cada sede. Los números
+   anulados sin uso ya figuran ahí. Las hojas y los stickers contados se registran de nuevo. Un número ya usado no se vuelve a recibir.
 
 ## Evidencia de laboratorio
 

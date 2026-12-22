@@ -1,6 +1,6 @@
 -- FAREGAS_DATABASE_MASTER.sql
 -- Construye desde cero la base de datos de FAREGAS: 99 tablas propias, con sus relaciones, funciones, permisos y catálogos.
--- Archivo generado por herramientas/generar-sql.cjs a partir de database/MIGRACION_SCRIPT.sql y las migraciones 013 a 020.
+-- Archivo generado por herramientas/generar-sql.cjs a partir de database/MIGRACION_SCRIPT.sql y las migraciones 013 a 021.
 -- No lo edite a mano: agregue una migración y vuelva a generarlo.
 --
 -- Uso: psql -X -v ON_ERROR_STOP=1 -d <base> -f FAREGAS_DATABASE_MASTER.sql, o abrir y ejecutar el archivo completo en pgAdmin.
@@ -30,7 +30,7 @@ SET LOCAL search_path = pg_catalog;
 
 CREATE TEMP TABLE fg_maestro_esperado (objeto text PRIMARY KEY, piezas int, huella text) ON COMMIT DROP;
 INSERT INTO pg_temp.fg_maestro_esperado VALUES
-    ('fg_almacen_central_movimiento', 41, '20b9c9a211bf579d537ee113f1db83e3'),
+    ('fg_almacen_central_movimiento', 42, 'ddb22840d7a71e77266dfb83e5af4ee0'),
     ('fg_almacen_central_saldo', 7, '458e1a186f2f84cf2c78d690bd99fc7e'),
     ('fg_almacen_central_tramo', 9, '553b4609127547937f053ba56ce4e5d1'),
     ('fg_auditoria_acceso', 39, '15838e1ca33f8b52aed842ad0694188f'),
@@ -38,8 +38,9 @@ INSERT INTO pg_temp.fg_maestro_esperado VALUES
     ('fg_bloquear_mutacion_movimiento_inventario_cantidad()', 1, '50c6565ee6e8e2ebd1bdd0bee1416b69'),
     ('fg_bloquear_mutacion_solicitud_evento()', 1, 'd0b507a6fce5855efec8399d99bee501'),
     ('fg_categoria_servicio', 12, '6de63cdfdb8550f8801bd7aa564e5a48'),
-    ('fg_central_aplicar()', 1, '86e498f9fc655721d6f3f8f7d217898e'),
-    ('fg_central_guardia_sede()', 1, '08c481a452357e4fc6585ccedddb99cb'),
+    ('fg_central_aplicar()', 1, '4f9275a3881b1a51eb75e48fc1d058b3'),
+    ('fg_central_contraparte()', 1, '90c678f3d3b57e53153a1b87ed01c7e8'),
+    ('fg_central_guardia_sede()', 1, 'e4c8c815ff5400c5dfe02abc5a76a9d6'),
     ('fg_cert_numero_no_reutilizable()', 1, 'a037d220bacb4165c9f85943b0419c4e'),
     ('fg_cert_reemplazo_guardia()', 1, '44a6f4713e7a238dea147ef123578da5'),
     ('fg_certificado', 58, '006aee0db14ae155e2b477ae6437d961'),
@@ -62,15 +63,18 @@ INSERT INTO pg_temp.fg_maestro_esperado VALUES
     ('fg_certificado_vehiculo', 32, '15156ee884e8f6aa07a2ea93e0e56f19'),
     ('fg_certificado_version', 30, '888100243d53de8f65c8b902bebfdbfb'),
     ('fg_chip', 24, '5be441ac1e43374572a603f48dcc17af'),
-    ('fg_chip_almacen_central', 31, 'e1347f0dd5f863befd9468eb4e992bb0'),
+    ('fg_chip_almacen_central', 32, '359f170df1f559f650a6494ae9b883ab'),
     ('fg_chip_almacen_central_saldo', 6, '32895400ca0c361386ee868125ceec11'),
-    ('fg_chip_central_aplicar()', 1, 'd9b943cd8c2432ea731a013d70b78c63'),
+    ('fg_chip_central_aplicar()', 1, 'c66b1074d7898d99293dcd28b5e16eb9'),
+    ('fg_chip_central_contraparte()', 1, '90aa19635827c17abd0884c470857dc2'),
     ('fg_chip_codigo_reserva', 17, 'e7b38ed255b35d2e7c8d026996ee3e38'),
-    ('fg_chip_inventario_pendiente', 21, 'ff240bf0bf6dcecbb5ecf6fcef9b7e09'),
+    ('fg_chip_inventario_pendiente', 28, 'bf0ae931327703a8f582bbadb01375ce'),
     ('fg_chip_movimiento', 21, '7797fa76f4d634428acae755b02fa011'),
+    ('fg_chip_pendiente_guardia()', 1, '9a3ea9a0e70523567e8736d63f198f3b'),
     ('fg_cliente', 14, '62f61304436bde0e4c9cf129e880ea3d'),
     ('fg_corr_aplicar_movimiento()', 1, '532b54a92b5c6b20c388d22896955718'),
     ('fg_corr_guardia()', 1, '5a343c42412e8f8b9838b507b8e97df6'),
+    ('fg_corr_guardia_origen()', 1, 'a0c811c0c66b878fcd55e4b6c17244f9'),
     ('fg_corr_material_guardia()', 1, '6a1e0a448d787e181e9a9a07b3d99dcb'),
     ('fg_corr_movimiento_inmutable()', 1, '5e2b2da0e85539d32565237ca3720a65'),
     ('fg_corr_serie(c text)', 1, 'f9a58f81f1243d3724875f2798a1b6a9'),
@@ -78,7 +82,7 @@ INSERT INTO pg_temp.fg_maestro_esperado VALUES
     ('fg_correlativo_certificado', 27, '30ff017989931ca0f80765866b15058a'),
     ('fg_correlativo_certificado_sede', 52, 'baaaf592e43eb62d73f8dae4fcd5127e'),
     ('fg_correlativo_material_pendiente', 30, '6b3163a03f2d26338f86b5a55596fca4'),
-    ('fg_correlativo_movimiento', 44, '82f0632d7d973da3dd00e4c608325fc4'),
+    ('fg_correlativo_movimiento', 45, '6c0bd0e39ad2b43121ee696849fd07bd'),
     ('fg_correlativo_numero_inutilizado', 13, '6f137cfd2771a120070fad24992b3cec'),
     ('fg_correlativo_reserva', 24, '34933f1660c13d8f7bf23c3c63f888d5'),
     ('fg_correlativo_saldo', 12, '6546078a7926cdbba03c90fff034d41a'),
@@ -565,12 +569,13 @@ BEGIN
     INSERT INTO public.fg_almacen_central_saldo (serie, recurso) VALUES (NEW.serie, NEW.recurso) ON CONFLICT DO NOTHING;
     SELECT saldo INTO NEW.saldo_anterior FROM public.fg_almacen_central_saldo
         WHERE serie = NEW.serie AND recurso = NEW.recurso FOR UPDATE;
-    IF NEW.tipo = 'ANULACION' AND NOT EXISTS (SELECT 1 FROM public.fg_almacen_central_movimiento r
-        WHERE r.solicitud = NEW.anula_solicitud AND r.recurso = NEW.recurso AND r.tipo = 'RECEPCION' AND r.serie = NEW.serie
-          AND r.entrada = NEW.salida AND r.numero_desde IS NOT DISTINCT FROM NEW.numero_desde) THEN
-        RAISE EXCEPTION 'CENTRAL_RECEPCION_NO_ENCONTRADA';
+    IF NEW.anula_solicitud IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.fg_almacen_central_movimiento r
+        WHERE r.solicitud = NEW.anula_solicitud AND r.recurso = NEW.recurso AND r.serie = NEW.serie
+          AND r.tipo = CASE NEW.tipo WHEN 'ANULACION' THEN 'RECEPCION' ELSE 'DISTRIBUCION' END
+          AND r.entrada = NEW.salida AND r.salida = NEW.entrada AND r.numero_desde IS NOT DISTINCT FROM NEW.numero_desde) THEN
+        RAISE EXCEPTION '%', CASE NEW.tipo WHEN 'ANULACION' THEN 'CENTRAL_RECEPCION_NO_ENCONTRADA' ELSE 'CENTRAL_DISTRIBUCION_NO_ENCONTRADA' END;
     END IF;
-    IF NEW.recurso = 'CORRELATIVO' AND NEW.tipo = 'RECEPCION' THEN
+    IF NEW.recurso = 'CORRELATIVO' AND NEW.entrada > 0 THEN
         IF EXISTS (SELECT 1 FROM public.fg_correlativo_certificado_sede r
             WHERE r.rango_inicio <= NEW.numero_hasta AND r.rango_fin >= NEW.numero_desde
               AND ((r.codigo_dg = NEW.serie AND r.estado <> 'ANULADO') OR (r.codigo_dg IS NULL AND r.estado = 'ACTIVO'))) THEN
@@ -600,14 +605,42 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION public.fg_central_contraparte() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+    IF NEW.tipo IN ('DISTRIBUCION', 'DEVOLUCION') AND NOT EXISTS (SELECT 1 FROM public.fg_correlativo_movimiento s
+        WHERE s.clave = 'CEN|' || COALESCE(NEW.anula_solicitud, NEW.solicitud) || '|' || NEW.recurso AND (NEW.tipo = 'DISTRIBUCION' OR EXISTS (
+            SELECT 1 FROM public.fg_correlativo_movimiento c WHERE c.movimiento_origen_id = s.id AND c.tipo = 'COMPENSACION' AND c.salida = NEW.entrada))) THEN
+        RAISE EXCEPTION 'MOVIMIENTO_CENTRAL_INCOMPLETO';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
 CREATE FUNCTION public.fg_central_guardia_sede() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public'
     AS $$
 BEGIN
-    IF NEW.codigo_dg IS NOT NULL AND EXISTS (SELECT 1 FROM public.fg_almacen_central_tramo t
+    IF NEW.codigo_dg IS NULL THEN RETURN NEW; END IF;
+    IF EXISTS (SELECT 1 FROM public.fg_almacen_central_tramo t
         WHERE t.serie = NEW.codigo_dg AND t.numero_desde <= NEW.rango_fin AND t.numero_hasta >= NEW.rango_inicio) THEN
         RAISE EXCEPTION 'RANGO_SE_SOLAPA';
+    END IF;
+    IF NEW.rango_origen_id IS NOT NULL THEN
+        IF NOT EXISTS (SELECT 1 FROM public.fg_correlativo_certificado_sede o WHERE o.id = NEW.rango_origen_id AND o.codigo_dg IS NULL
+                AND o.estado = 'CERRADO' AND o.planta_key = NEW.planta_key AND NEW.rango_inicio > o.numero_actual AND NEW.rango_fin <= o.rango_fin)
+           OR NEW.hojas > 0 OR NEW.stickers > 0
+           OR EXISTS (SELECT 1 FROM public.fg_correlativo_certificado_sede h WHERE h.rango_origen_id = NEW.rango_origen_id AND h.estado <> 'ANULADO'
+                AND h.rango_inicio <= NEW.rango_fin AND h.rango_fin >= NEW.rango_inicio) THEN
+            RAISE EXCEPTION 'RECEPCION_SIN_ORIGEN_CENTRAL';
+        END IF;
+    ELSIF NOT EXISTS (SELECT 1 FROM public.fg_almacen_central_movimiento c WHERE c.tipo = 'DISTRIBUCION' AND c.recurso = 'CORRELATIVO'
+        AND c.serie = NEW.codigo_dg AND c.planta_destino = NEW.planta_key AND c.numero_desde = NEW.rango_inicio AND c.numero_hasta = NEW.rango_fin
+        AND NOT EXISTS (SELECT 1 FROM public.fg_almacen_central_movimiento d WHERE d.anula_solicitud = c.solicitud AND d.recurso = c.recurso)) THEN
+        RAISE EXCEPTION 'RECEPCION_SIN_ORIGEN_CENTRAL';
     END IF;
     RETURN NEW;
 END;
@@ -651,14 +684,74 @@ BEGIN
         VALUES (NEW.producto_inventariable_id) ON CONFLICT DO NOTHING;
     SELECT saldo INTO NEW.saldo_anterior FROM public.fg_chip_almacen_central_saldo
         WHERE producto_inventariable_id = NEW.producto_inventariable_id FOR UPDATE;
-    IF NEW.tipo = 'ANULACION' AND NOT EXISTS (SELECT 1 FROM public.fg_chip_almacen_central r WHERE r.solicitud = NEW.anula_solicitud
-        AND r.tipo = 'RECEPCION' AND r.cantidad = NEW.cantidad AND r.producto_inventariable_id = NEW.producto_inventariable_id) THEN
-        RAISE EXCEPTION 'CENTRAL_RECEPCION_NO_ENCONTRADA';
+    IF NEW.anula_solicitud IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.fg_chip_almacen_central r WHERE r.solicitud = NEW.anula_solicitud
+        AND r.tipo = CASE NEW.tipo WHEN 'ANULACION' THEN 'RECEPCION' ELSE 'DISTRIBUCION' END
+        AND r.cantidad = NEW.cantidad AND r.producto_inventariable_id = NEW.producto_inventariable_id) THEN
+        RAISE EXCEPTION '%', CASE NEW.tipo WHEN 'ANULACION' THEN 'CENTRAL_RECEPCION_NO_ENCONTRADA' ELSE 'CENTRAL_DISTRIBUCION_NO_ENCONTRADA' END;
     END IF;
-    NEW.saldo_posterior := NEW.saldo_anterior + CASE WHEN NEW.tipo = 'RECEPCION' THEN NEW.cantidad ELSE -NEW.cantidad END;
+    NEW.saldo_posterior := NEW.saldo_anterior + CASE WHEN NEW.tipo IN ('RECEPCION', 'DEVOLUCION') THEN NEW.cantidad ELSE -NEW.cantidad END;
     IF NEW.saldo_posterior < 0 THEN RAISE EXCEPTION 'CENTRAL_SALDO_INSUFICIENTE'; END IF;
     UPDATE public.fg_chip_almacen_central_saldo SET saldo = NEW.saldo_posterior
         WHERE producto_inventariable_id = NEW.producto_inventariable_id;
+    RETURN NEW;
+END;
+$$;
+
+CREATE FUNCTION public.fg_chip_central_contraparte() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+    IF NEW.tipo IN ('DISTRIBUCION', 'DEVOLUCION') AND NOT EXISTS (SELECT 1 FROM public.fg_chip_inventario_pendiente p WHERE p.solicitud = NEW.solicitud
+        AND p.cantidad = NEW.cantidad AND p.tipo = CASE NEW.tipo WHEN 'DISTRIBUCION' THEN 'RECEPCION' ELSE 'DEVOLUCION' END) THEN
+        RAISE EXCEPTION 'MOVIMIENTO_CENTRAL_INCOMPLETO';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+CREATE FUNCTION public.fg_chip_pendiente_guardia() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+    original public.fg_chip_inventario_pendiente;
+    saldo bigint;
+BEGIN
+    -- El mismo bloqueo que usa la aplicacion: dos movimientos simultaneos no leen el mismo saldo.
+    PERFORM pg_advisory_xact_lock(742019, 61001);
+    IF NEW.tipo = 'RECEPCION' THEN
+        IF NOT EXISTS (SELECT 1 FROM public.fg_chip_almacen_central c WHERE c.solicitud = NEW.solicitud AND c.tipo = 'DISTRIBUCION'
+            AND c.producto_inventariable_id = NEW.producto_inventariable_id AND c.sede_destino = NEW.sede_origen AND c.cantidad = NEW.cantidad) THEN
+            RAISE EXCEPTION 'RECEPCION_SIN_ORIGEN_CENTRAL';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF NEW.tipo IN ('DEVOLUCION', 'REVERSION') THEN
+        SELECT * INTO original FROM public.fg_chip_inventario_pendiente p WHERE p.solicitud = NEW.revierte_solicitud;
+        IF original.tipo IS DISTINCT FROM 'RECEPCION' OR original.sede_origen <> NEW.sede_origen OR original.cantidad <> NEW.cantidad
+           OR original.producto_inventariable_id <> NEW.producto_inventariable_id THEN
+            RAISE EXCEPTION 'RECEPCION_NO_ENCONTRADA';
+        END IF;
+        IF NEW.tipo = 'DEVOLUCION' THEN
+            IF NOT EXISTS (SELECT 1 FROM public.fg_chip_almacen_central c WHERE c.solicitud = NEW.solicitud AND c.tipo = 'DEVOLUCION'
+                AND c.anula_solicitud = NEW.revierte_solicitud) THEN
+                RAISE EXCEPTION 'DEVOLUCION_SIN_ENTRADA_CENTRAL';
+            END IF;
+        ELSE
+            -- La reversion solo corrige recepciones sin origen central y exige nombrar la solicitud en la sesion que la autoriza.
+            IF EXISTS (SELECT 1 FROM public.fg_chip_almacen_central c WHERE c.solicitud = NEW.revierte_solicitud) THEN
+                RAISE EXCEPTION 'REVERSION_DE_RECEPCION_CENTRAL_NO_PERMITIDA';
+            END IF;
+            IF current_setting('faregas.reversion_autorizada', true) IS DISTINCT FROM NEW.revierte_solicitud::text THEN
+                RAISE EXCEPTION 'REVERSION_NO_AUTORIZADA';
+            END IF;
+        END IF;
+    END IF;
+    SELECT COALESCE(sum(CASE WHEN p.tipo = 'RECEPCION' OR p.sede_destino = NEW.sede_origen THEN p.cantidad ELSE -p.cantidad END), 0) INTO saldo
+        FROM public.fg_chip_inventario_pendiente p WHERE p.producto_inventariable_id = NEW.producto_inventariable_id
+            AND (p.sede_origen = NEW.sede_origen OR p.sede_destino = NEW.sede_origen);
+    IF saldo < NEW.cantidad THEN RAISE EXCEPTION 'CHIP_PENDIENTE_INSUFICIENTE'; END IF;
     RETURN NEW;
 END;
 $$;
@@ -723,6 +816,36 @@ BEGIN
     END IF;
     IF OLD.estado IN ('CERRADO', 'ANULADO') AND NEW.estado <> OLD.estado THEN RAISE EXCEPTION 'RANGO_CERRADO_NO_EDITABLE'; END IF;
     RETURN NEW;
+END;
+$$;
+
+CREATE FUNCTION public.fg_corr_guardia_origen() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+    IF NEW.entrada = 0 THEN RETURN NEW; END IF;
+    IF NEW.tipo = 'RECEPCION' AND (EXISTS (SELECT 1 FROM public.fg_almacen_central_movimiento c WHERE c.tipo = 'DISTRIBUCION'
+            AND NEW.clave = 'CEN|' || c.solicitud || '|' || c.recurso AND c.recurso = NEW.recurso AND c.serie = NEW.serie
+            AND c.planta_destino = NEW.planta_key AND c.salida = NEW.entrada AND c.numero_desde IS NOT DISTINCT FROM NEW.numero_desde)
+        OR (NEW.recurso = 'CORRELATIVO' AND EXISTS (SELECT 1 FROM public.fg_correlativo_certificado_sede r WHERE r.id = NEW.rango_id
+            AND r.rango_origen_id IS NOT NULL AND r.planta_key = NEW.planta_key AND r.codigo_dg = NEW.serie
+            AND r.rango_fin - r.rango_inicio + 1 = NEW.entrada)
+            AND NOT EXISTS (SELECT 1 FROM public.fg_correlativo_movimiento m WHERE m.rango_id = NEW.rango_id AND m.tipo = 'RECEPCION'))) THEN
+        RETURN NEW;
+    END IF;
+    -- Saldo de un rango mixto anterior al Kardex: numeros que la sede ya tenia.
+    IF NEW.tipo = 'SALDO_INICIAL' AND NEW.serie = 'MIXTO' AND NEW.recurso = 'CORRELATIVO' AND EXISTS (
+        SELECT 1 FROM public.fg_correlativo_certificado_sede r WHERE r.id = NEW.rango_id AND r.codigo_dg IS NULL AND r.planta_key = NEW.planta_key
+            AND r.rango_fin - r.numero_actual >= NEW.entrada) THEN
+        RETURN NEW;
+    END IF;
+    IF NEW.tipo = 'COMPENSACION' AND EXISTS (SELECT 1 FROM public.fg_correlativo_movimiento o WHERE o.id = NEW.movimiento_origen_id
+        AND o.tipo IN ('AJUSTE', 'PERDIDA', 'DETERIORO', 'INUTILIZACION') AND o.salida = NEW.entrada AND o.planta_key = NEW.planta_key
+        AND o.serie = NEW.serie AND o.recurso = NEW.recurso) THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION '%', CASE WHEN NEW.tipo = 'AJUSTE' THEN 'AJUSTE_NO_SUMA_STOCK' ELSE 'RECEPCION_SIN_ORIGEN_CENTRAL' END;
 END;
 $$;
 
@@ -2573,17 +2696,16 @@ CREATE TABLE public.fg_chip_almacen_central (
     observacion character varying(500),
     usuario character varying(255) NOT NULL,
     fecha timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
-    CONSTRAINT fg_chip_almacen_central_cantidad_check CHECK ((cantidad > 0)),
-    CONSTRAINT fg_chip_almacen_central_check CHECK ((((tipo)::text = 'DISTRIBUCION'::text) = (sede_destino IS NOT NULL))),
-    CONSTRAINT fg_chip_almacen_central_check1 CHECK ((((tipo)::text = 'ANULACION'::text) = (anula_solicitud IS NOT NULL))),
-    CONSTRAINT fg_chip_almacen_central_check2 CHECK ((((tipo)::text <> 'ANULACION'::text) OR (btrim((observacion)::text) <> ''::text))),
-    CONSTRAINT fg_chip_almacen_central_check3 CHECK ((saldo_posterior = (saldo_anterior +
+    CONSTRAINT chk_fg_chip_central_destino CHECK ((((tipo)::text = 'DISTRIBUCION'::text) = (sede_destino IS NOT NULL))),
+    CONSTRAINT chk_fg_chip_central_reversa CHECK (((((tipo)::text = ANY ((ARRAY['ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[])) = (anula_solicitud IS NOT NULL)) AND ((anula_solicitud IS NULL) OR ((observacion IS NOT NULL) AND (btrim((observacion)::text) <> ''::text))))),
+    CONSTRAINT chk_fg_chip_central_saldo CHECK ((saldo_posterior = (saldo_anterior +
 CASE
-    WHEN ((tipo)::text = 'RECEPCION'::text) THEN cantidad
+    WHEN ((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DEVOLUCION'::character varying])::text[])) THEN cantidad
     ELSE (- cantidad)
 END))),
-    CONSTRAINT fg_chip_almacen_central_saldo_posterior_check CHECK ((saldo_posterior >= 0)),
-    CONSTRAINT fg_chip_almacen_central_tipo_check CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying])::text[])))
+    CONSTRAINT chk_fg_chip_central_tipo CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[]))),
+    CONSTRAINT fg_chip_almacen_central_cantidad_check CHECK ((cantidad > 0)),
+    CONSTRAINT fg_chip_almacen_central_saldo_posterior_check CHECK ((saldo_posterior >= 0))
 );
 
 -- Saldo del almacén central de chips.
@@ -2617,15 +2739,18 @@ CREATE TABLE public.fg_chip_inventario_pendiente (
     codigos text[] DEFAULT '{}'::text[] NOT NULL,
     usuario character varying(255) NOT NULL,
     fecha timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
-    CONSTRAINT fg_chip_inventario_pendiente_cantidad_check CHECK ((cantidad > 0)),
-    CONSTRAINT fg_chip_inventario_pendiente_check CHECK ((((tipo)::text = 'TRANSFERENCIA'::text) = (sede_destino IS NOT NULL))),
-    CONSTRAINT fg_chip_inventario_pendiente_check1 CHECK (((sede_destino IS NULL) OR ((sede_origen)::text <> (sede_destino)::text))),
-    CONSTRAINT fg_chip_inventario_pendiente_check2 CHECK ((cardinality(codigos) =
+    revierte_solicitud uuid,
+    motivo character varying(500),
+    CONSTRAINT chk_fg_chip_pendiente_codigos CHECK ((cardinality(codigos) =
 CASE
     WHEN ((tipo)::text = 'CONSOLIDACION'::text) THEN cantidad
     ELSE 0
 END)),
-    CONSTRAINT fg_chip_inventario_pendiente_tipo_check CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'CONSOLIDACION'::character varying, 'TRANSFERENCIA'::character varying])::text[])))
+    CONSTRAINT chk_fg_chip_pendiente_destino CHECK ((((tipo)::text = 'TRANSFERENCIA'::text) = (sede_destino IS NOT NULL))),
+    CONSTRAINT chk_fg_chip_pendiente_reversa CHECK (((((tipo)::text = ANY ((ARRAY['DEVOLUCION'::character varying, 'REVERSION'::character varying])::text[])) = (revierte_solicitud IS NOT NULL)) AND ((revierte_solicitud IS NULL) OR ((motivo IS NOT NULL) AND (btrim((motivo)::text) <> ''::text))))),
+    CONSTRAINT chk_fg_chip_pendiente_tipo CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'CONSOLIDACION'::character varying, 'TRANSFERENCIA'::character varying, 'DEVOLUCION'::character varying, 'REVERSION'::character varying])::text[]))),
+    CONSTRAINT fg_chip_inventario_pendiente_cantidad_check CHECK ((cantidad > 0)),
+    CONSTRAINT fg_chip_inventario_pendiente_check1 CHECK (((sede_destino IS NULL) OR ((sede_origen)::text <> (sede_destino)::text)))
 );
 
 -- Historial de cada chip.
@@ -2720,15 +2845,15 @@ CREATE TABLE public.fg_almacen_central_movimiento (
     observacion character varying(500),
     usuario character varying(80) NOT NULL,
     registrado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
-    CONSTRAINT fg_almacen_central_movimiento_check CHECK (
+    CONSTRAINT chk_fg_central_destino CHECK ((((tipo)::text = 'DISTRIBUCION'::text) = (planta_destino IS NOT NULL))),
+    CONSTRAINT chk_fg_central_reversa CHECK (((((tipo)::text = ANY ((ARRAY['ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[])) = (anula_solicitud IS NOT NULL)) AND ((anula_solicitud IS NULL) OR ((observacion IS NOT NULL) AND (btrim((observacion)::text) <> ''::text))))),
+    CONSTRAINT chk_fg_central_sentido CHECK (
 CASE
-    WHEN ((tipo)::text = 'RECEPCION'::text) THEN ((entrada > 0) AND (salida = 0))
+    WHEN ((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DEVOLUCION'::character varying])::text[])) THEN ((entrada > 0) AND (salida = 0))
     ELSE ((salida > 0) AND (entrada = 0))
 END),
+    CONSTRAINT chk_fg_central_tipo CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[]))),
     CONSTRAINT fg_almacen_central_movimiento_check1 CHECK ((saldo_posterior = ((saldo_anterior + entrada) - salida))),
-    CONSTRAINT fg_almacen_central_movimiento_check2 CHECK ((((tipo)::text = 'DISTRIBUCION'::text) = (planta_destino IS NOT NULL))),
-    CONSTRAINT fg_almacen_central_movimiento_check3 CHECK ((((tipo)::text = 'ANULACION'::text) = (anula_solicitud IS NOT NULL))),
-    CONSTRAINT fg_almacen_central_movimiento_check4 CHECK ((((tipo)::text <> 'ANULACION'::text) OR (btrim((observacion)::text) <> ''::text))),
     CONSTRAINT fg_almacen_central_movimiento_check5 CHECK (
 CASE
     WHEN ((recurso)::text = 'CORRELATIVO'::text) THEN ((numero_desde IS NOT NULL) AND (numero_hasta IS NOT NULL) AND (numero_desde >= 1) AND (((numero_hasta - numero_desde) + 1) = (entrada + salida)))
@@ -2737,8 +2862,7 @@ END),
     CONSTRAINT fg_almacen_central_movimiento_entrada_check CHECK ((entrada >= 0)),
     CONSTRAINT fg_almacen_central_movimiento_recurso_check CHECK (((recurso)::text = ANY ((ARRAY['CORRELATIVO'::character varying, 'HOJA'::character varying, 'STICKER'::character varying])::text[]))),
     CONSTRAINT fg_almacen_central_movimiento_saldo_posterior_check CHECK ((saldo_posterior >= 0)),
-    CONSTRAINT fg_almacen_central_movimiento_salida_check CHECK ((salida >= 0)),
-    CONSTRAINT fg_almacen_central_movimiento_tipo_check CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying])::text[])))
+    CONSTRAINT fg_almacen_central_movimiento_salida_check CHECK ((salida >= 0))
 );
 
 -- Saldos del almacén central.
@@ -4141,6 +4265,8 @@ ALTER TABLE ONLY public.fg_chip ADD CONSTRAINT fg_chip_creado_por_fkey FOREIGN K
 
 ALTER TABLE ONLY public.fg_chip_inventario_pendiente ADD CONSTRAINT fg_chip_inventario_pendiente_producto_inventariable_id_fkey FOREIGN KEY (producto_inventariable_id) REFERENCES public.fg_producto_inventariable(id);
 
+ALTER TABLE ONLY public.fg_chip_inventario_pendiente ADD CONSTRAINT fg_chip_inventario_pendiente_revierte_solicitud_fkey FOREIGN KEY (revierte_solicitud) REFERENCES public.fg_chip_inventario_pendiente(solicitud);
+
 ALTER TABLE ONLY public.fg_chip_inventario_pendiente ADD CONSTRAINT fg_chip_inventario_pendiente_sede_destino_fkey FOREIGN KEY (sede_destino) REFERENCES public.fg_planta(key);
 
 ALTER TABLE ONLY public.fg_chip_inventario_pendiente ADD CONSTRAINT fg_chip_inventario_pendiente_sede_origen_fkey FOREIGN KEY (sede_origen) REFERENCES public.fg_planta(key);
@@ -4563,6 +4689,8 @@ CREATE INDEX ix_fg_chip_stock ON public.fg_chip USING btree (planta_actual_key, 
 
 CREATE INDEX ix_fg_producto_inventariable_sede_producto_fiscal ON public.fg_producto_inventariable_sede USING btree (producto_facturacion_id);
 
+CREATE UNIQUE INDEX uk_fg_chip_pendiente_revierte ON public.fg_chip_inventario_pendiente USING btree (revierte_solicitud);
+
 END $faregas$;
 
 -- ---- Correlativos, hojas y stickers ----
@@ -4750,7 +4878,13 @@ IF current_setting('faregas.instalar') <> 'si' THEN RETURN; END IF;
 
 CREATE TRIGGER fg_chip_central_aplicar BEFORE INSERT ON public.fg_chip_almacen_central FOR EACH ROW EXECUTE FUNCTION public.fg_chip_central_aplicar();
 
+CREATE CONSTRAINT TRIGGER fg_chip_central_contraparte AFTER INSERT ON public.fg_chip_almacen_central DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.fg_chip_central_contraparte();
+
 CREATE TRIGGER fg_chip_central_inmutable BEFORE DELETE OR UPDATE OR TRUNCATE ON public.fg_chip_almacen_central FOR EACH STATEMENT EXECUTE FUNCTION public.fg_corr_movimiento_inmutable();
+
+CREATE TRIGGER fg_chip_pendiente_guardia BEFORE INSERT ON public.fg_chip_inventario_pendiente FOR EACH ROW EXECUTE FUNCTION public.fg_chip_pendiente_guardia();
+
+CREATE TRIGGER fg_chip_pendiente_inmutable BEFORE DELETE OR UPDATE OR TRUNCATE ON public.fg_chip_inventario_pendiente FOR EACH STATEMENT EXECUTE FUNCTION public.fg_corr_movimiento_inmutable();
 
 CREATE TRIGGER fg_inventario_cantidad_movimiento_inmutable BEFORE DELETE OR UPDATE ON public.fg_inventario_cantidad_movimiento FOR EACH ROW EXECUTE FUNCTION public.fg_bloquear_mutacion_movimiento_inventario_cantidad();
 
@@ -4762,6 +4896,8 @@ IF current_setting('faregas.instalar') <> 'si' THEN RETURN; END IF;
 
 CREATE TRIGGER fg_central_aplicar BEFORE INSERT ON public.fg_almacen_central_movimiento FOR EACH ROW EXECUTE FUNCTION public.fg_central_aplicar();
 
+CREATE CONSTRAINT TRIGGER fg_central_contraparte AFTER INSERT ON public.fg_almacen_central_movimiento DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.fg_central_contraparte();
+
 CREATE TRIGGER fg_central_guardia_sede BEFORE INSERT ON public.fg_correlativo_certificado_sede FOR EACH ROW EXECUTE FUNCTION public.fg_central_guardia_sede();
 
 CREATE TRIGGER fg_central_inmutable BEFORE DELETE OR UPDATE OR TRUNCATE ON public.fg_almacen_central_movimiento FOR EACH STATEMENT EXECUTE FUNCTION public.fg_corr_movimiento_inmutable();
@@ -4769,6 +4905,8 @@ CREATE TRIGGER fg_central_inmutable BEFORE DELETE OR UPDATE OR TRUNCATE ON publi
 CREATE TRIGGER fg_corr_aplicar_movimiento BEFORE INSERT ON public.fg_correlativo_movimiento FOR EACH ROW EXECUTE FUNCTION public.fg_corr_aplicar_movimiento();
 
 CREATE TRIGGER fg_corr_guardia BEFORE INSERT OR DELETE OR UPDATE ON public.fg_correlativo_certificado_sede FOR EACH ROW EXECUTE FUNCTION public.fg_corr_guardia();
+
+CREATE TRIGGER fg_corr_guardia_origen BEFORE INSERT ON public.fg_correlativo_movimiento FOR EACH ROW EXECUTE FUNCTION public.fg_corr_guardia_origen();
 
 CREATE TRIGGER fg_corr_material_guardia BEFORE INSERT OR DELETE OR UPDATE ON public.fg_correlativo_material_pendiente FOR EACH ROW EXECUTE FUNCTION public.fg_corr_material_guardia();
 
@@ -4782,6 +4920,8 @@ END $faregas$;
 
 DO $faregas$ BEGIN
 IF current_setting('faregas.instalar') <> 'si' THEN RETURN; END IF;
+
+COMMENT ON FUNCTION public.fg_chip_pendiente_guardia() IS 'FAREGAS_CENTRAL021';
 
 COMMENT ON TABLE public.fg_almacen_central_movimiento IS 'FAREGAS_ALMACEN020';
 
@@ -5232,11 +5372,15 @@ REVOKE CREATE ON SCHEMA public FROM faregas_app_user;
 GRANT USAGE ON SCHEMA public TO faregas_app_user;
 
 REVOKE ALL ON FUNCTION public.fg_central_aplicar() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_central_contraparte() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_central_guardia_sede() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_cert_numero_no_reutilizable() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_cert_reemplazo_guardia() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_chip_central_aplicar() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_chip_central_contraparte() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_chip_pendiente_guardia() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_corr_aplicar_movimiento() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_corr_guardia_origen() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_corr_material_guardia() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_gestionar_cuenta_bancaria(p_cuenta_esperada text, p_cuenta_nueva text, p_motivo text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_preservar_cuenta_bancaria() FROM PUBLIC;

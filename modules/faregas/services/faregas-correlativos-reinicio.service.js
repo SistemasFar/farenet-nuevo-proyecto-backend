@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const kardex = require('./faregas-correlativos-kardex.service');
 const sedeRangos = require('./faregas-correlativos-sede.service');
 
@@ -13,7 +14,7 @@ const sedeRangos = require('./faregas-correlativos-sede.service');
  */
 
 const { MIXTO } = kardex;
-const { insertarMovimiento, cerrarBloqueado, contarInutilizados, estaAnulado } = kardex._interno;
+const { insertarMovimiento, cerrarBloqueado, contarInutilizados, estaAnulado, devolverAlCentral } = kardex._interno;
 const USUARIO = 'REINICIO_CONTROLADO';
 
 // Registros que el reinicio jamás modifica. Se comparan antes y después.
@@ -115,6 +116,8 @@ const ejecutarPlan = async (client, diagnostico, motivo) => {
             }
             await client.query(`UPDATE fg_correlativo_certificado_sede SET estado = 'ANULADO', fecha_cierre = CURRENT_TIMESTAMP,
                 fecha_modificacion = CURRENT_TIMESTAMP WHERE id = $1`, [rango.id]);
+            // Sin esto, los números sin usar no podrían volver a distribuirse a ninguna sede.
+            if (m) await devolverAlCentral(client, m, randomUUID(), motivo, USUARIO);
         } else if (paso.accion === 'CERRAR_Y_ARCHIVAR' && ['VIGENTE', 'ACTIVO'].includes(rango.estado)) {
             if (!rango.codigo_dg && await kardex.modoSede(client, rango.planta_key) !== 'POR_TIPO' && paso.restantes > 0) {
                 // Sin activar, el mixto no figura en el kardex: se asienta lo que le queda para que su cierre quede registrado.

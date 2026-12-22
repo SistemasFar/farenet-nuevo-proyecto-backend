@@ -7,8 +7,9 @@ repositorio no dependa de esos paquetes. Cada carpeta lleva el nombre de la entr
 
 | Carpeta | Contenido |
 |---|---|
-| `EJECUTORES_SQL` | `sql017.cjs`, `sql018.cjs` y `sql020.cjs`: aplican las migraciones 017, 018 y 020 desde PowerShell, sin pgAdmin |
-| `FAREGAS_CONTACTOS_ALMACEN_CENTRAL_CONFORMIDAD_FINAL` | Instalador y herramienta de la última versión instalada. Sirve de plantilla para el próximo paquete |
+| `EJECUTORES_SQL` | `sql017.cjs`, `sql018.cjs`, `sql020.cjs` y `sql021.cjs`: aplican las migraciones 017, 018, 020 y 021 desde PowerShell, sin pgAdmin |
+| `FAREGAS_CONTACTOS_ALMACEN_CENTRAL_CONFORMIDAD_FINAL` | Instalador y herramienta de esa entrega |
+| `FAREGAS_STOCK_CENTRAL_FINAL` | Última entrega: stock solo desde el almacén central, con la migración 021. Sirve de plantilla para el próximo paquete |
 | `ESQUELA_PERFILES_FINAL` | Notas técnicas de esquela y perfiles |
 | `FAREGAS_IMPORTADOR_DEFINITIVO_AWS`, `FAREGAS_MIGRACION_AUTORIZACION_UNICA`, `FAREGAS_CORRECCION_*` | Importador inicial de la base de AWS |
 | `HOTFIX_*`, `NUBEFACT_DEMO_*`, `CORRECCIONES_INTEGRALES`, resto | Un instalador por entrega, con sus instrucciones y pruebas |

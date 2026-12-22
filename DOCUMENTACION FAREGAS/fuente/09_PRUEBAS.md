@@ -38,33 +38,44 @@ node "DOCUMENTACION FAREGAS/SQL/herramientas/probar-arranque.cjs" "C:\ruta\Postg
 
 ## Resultado del 22/12/2026
 
-Sobre los commits `c42aa2e` (backend) y `63a45a7` (frontend).
+Con la migración 021, que hace del almacén central el único origen de stock.
 
 | Grupo | Aprobadas | Fallidas | Omitidas |
 |---|---|---|---|
-| Backend general | 466 | 1 | 28 |
-| Frontend | 884 | 4 | 0 |
+| Backend general | 459 | 1 | 29 |
+| Frontend | 897 | 4 | 0 |
 
 | Suite con PostgreSQL 17 | Resultado |
 |---|---|
-| Certificación por esquela | 17 de 17 |
+| **Stock solo desde el almacén central** | 17 de 17 |
 | Almacén central, API / asignación | 15 de 15 / 5 de 5 |
-| Contacto por sede | 12 de 12 |
 | Inventario de chips por sedes / físico | 11 de 11 / 1 de 1 |
-| Correlativos, flujo completo / reinicio | 10 de 10 / 6 de 6 |
-| Correcciones de laboratorio | 7 de 7 |
+| Correlativos: Kardex / flujo completo / permisos / reinicio | 32 de 32 / 10 de 10 / 11 de 11 / 6 de 6 |
+| Certificación por esquela | 17 de 17 |
 | Anulación de ventas | 6 de 6 |
+| Correcciones integrales / de laboratorio | 14 de 14 / 7 de 7 |
+| Contacto por sede | 12 de 12 |
 | Alta de usuarios | 6 de 6 |
 | Propietario sin documento | 1 de 1 |
 | Contingencia, integración | 9 de 9 con migraciones |
 
-### Prueba de detracción corregida
+Se ejecutaron con las migraciones una por una y con el SQL maestro.
 
-La prueba de una factura de S/ 1,260 al contado esperaba cobrar solo S/ 1,109. El procedimiento vigente cobra los S/ 1,260 en caja y la empresa deposita los S/ 151. Se corrigió la prueba en `96c552b`, sin tocar el cálculo. Se repitieron las 5 pruebas de ese archivo y todas aprueban; el total de la tabla ya lo incluye.
+### Qué comprueba la suite de stock
+
+`faregas-stock-solo-central-pg17.test.js`, por HTTP y con SQL directo:
+
+- Con 100 chips en el central, rechaza 101 y 999. Al recibir 30, quedan 70 en el central y 30 pendientes en la sede.
+- Consolidar no aumenta el stock físico. Transferir descuenta la sede de origen. Vender sigue funcionando.
+- Con el central en cero no hay recepciones.
+- DG-22, DG-39 y DG-41, y correlativos, hojas y stickers, no comparten saldo. Rechaza números fuera del central.
+- Diez personas a la vez no gastan el mismo saldo. Repetir una solicitud no registra otro movimiento. Un fallo a la mitad no deja rastro.
+- Ni la cuenta de la aplicación ni el dueño de las tablas pueden insertar stock sin su salida del central.
+- Encuentra una recepción de 999 chips sin origen, la revierte con autorización y conserva la auditoría.
 
 ### Las que fallan
 
-Fallaban igual antes de las últimas correcciones. No se modificaron para que pasen.
+Fallaban igual antes de estos cambios y no dependen del inventario. No se modificaron para que pasen.
 
 | Prueba | Causa |
 |---|---|
@@ -72,16 +83,14 @@ Fallaban igual antes de las últimas correcciones. No se modificaron para que pa
 | Frontend: cortesía (2) | Esperan el número 0 y el reporte muestra "S/ 0.00" |
 | Frontend: líneas de productos (1) | Espera 13 columnas y hay 15 |
 | Frontend: sesión rechazada (1) | Espera otro texto en el mensaje |
-| `correlativos-permisos` (8) y `perfiles-dashboard` (1) | El usuario de prueba reparte permisos que no tiene, y desde diciembre eso se rechaza |
-| `correlativos-kardex` (3) | Esperan un aviso repetido al reponer hojas sin cambiar de color |
-| `correcciones-integrales` (1) | Usa el ingreso directo de chips, que ya no existe |
+| `perfiles-dashboard` (1) | El usuario de prueba reparte permisos que no tiene, y desde diciembre eso se rechaza |
 | `cortesia-transaccion`, `spot-cierre`, `usuarios-integridad` | Sus tablas de ensayo no tienen todas las columnas actuales |
-| `contingencia.pg` (1) | Usa un perfil que la regla vigente no admite |
+| `contingencia.pg` | Usa un perfil que la regla vigente no admite |
 | Las dos de contingencia con `--maestro` | Sus datos usan una columna de moneda que no existe en la tabla real |
 
-### Sin ejecutar en esta consolidación
+### Sin ejecutar
 
-Emisión real con NubeFact, generación de PDF con Chrome, conexión TLS de la custodia y las pruebas de `rectificaciones-hotfix`, `reversion-pago-borrador` y `banco-demo` con PostgreSQL. El instalador para AWS se simuló, pero no se ejecutó en Windows.
+Emisión real con NubeFact, conexión TLS de la custodia y las pruebas de `rectificaciones-hotfix`, `reversion-pago-borrador` y `banco-demo` con PostgreSQL. El instalador para AWS se simuló con PowerShell 7, pero no se ejecutó en Windows.
 
 ## Prueba funcional antes de publicar
 
@@ -92,7 +101,7 @@ En DEMO, con un usuario de cada perfil:
 3. Dejar un borrador, volver y continuarlo.
 4. Emitir por esquela y comprobar que el original queda reemplazado, sin anulación ni nota de crédito.
 5. Vender chips, revisar el Kardex y exportar.
-6. Recibir en el almacén central, distribuir y consolidar en la sede.
+6. Recibir en el almacén central y distribuir a una sede. En la sede, comprobar que aparece sumado, intentar recibir más de lo disponible (no debe dejar) y consolidar.
 7. Solicitar, aprobar y ejecutar una anulación y una nota de crédito.
 8. Rectificar y duplicar un certificado.
 9. Revisar la caja del día y el reporte en Excel.

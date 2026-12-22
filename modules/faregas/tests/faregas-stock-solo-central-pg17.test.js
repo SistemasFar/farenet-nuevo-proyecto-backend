@@ -21,6 +21,7 @@ const { randomUUID } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { Pool, Client } = require('pg');
+const { INVENTARIO } = require('../../../DOCUMENTACION FAREGAS/SQL/herramientas/inventario.cjs');
 
 const migracion = (sufijo = '') => readFileSync(path.join(__dirname, `../database/migrations/021_fg_stock_solo_central${sufijo}.sql`), 'utf8');
 
@@ -102,11 +103,8 @@ test('stock solo desde el almacén central', { skip: !activo }, async (t) => {
     // ---- Datos anteriores: una recepción de 999 chips que la versión anterior aceptó sin mirar el central ----
     const ERROR = randomUUID();
     await t.test('una base con recepciones antiguas sin origen recibe la 021 sin cambiar ningún dato', async () => {
-        const catalogo = () => uno(`SELECT md5(string_agg(d, E'\\n' ORDER BY d)) AS h FROM (
-            SELECT conrelid::regclass || conname || pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE connamespace = 'public'::regnamespace
-            UNION ALL SELECT pg_get_functiondef(oid) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname ~ '^fg_' AND prokind = 'f'
-            UNION ALL SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal
-            UNION ALL SELECT indexdef FROM pg_indexes WHERE schemaname = 'public') x`);
+        // La misma huella que usan el maestro y la verificación: no distingue las dos formas en que PostgreSQL escribe un CHECK.
+        const catalogo = async () => (await admin.query(`SELECT * FROM (${INVENTARIO}) x ORDER BY tipo, tabla, nombre`)).rows;
         const con021 = await catalogo();
         await consultas(migracion('_reversion'));
         assert.notDeepEqual(await catalogo(), con021);

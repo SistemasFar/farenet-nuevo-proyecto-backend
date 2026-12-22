@@ -1,5 +1,5 @@
 -- FAREGAS_DATABASE_DIAGNOSTIC.sql
--- Estado general de una base con FAREGAS instalado hasta la migración 020. Solo lectura: no muestra datos de clientes.
+-- Estado general de una base con FAREGAS instalado hasta la migración 021. Solo lectura: no muestra datos de clientes.
 -- Devuelve una sola tabla. "REVISAR" pide atención y "INFORMATIVO" solo describe.
 -- Los conteos de fg_* exigen un usuario con SELECT en esas tablas.
 
@@ -58,6 +58,15 @@ WITH propias AS (
     UNION ALL
     SELECT 30, 'Chips', 'Reservados hace más de 2 días', count(*), NULL
       FROM fg_chip WHERE estado = 'RESERVADO' AND reservado_en < clock_timestamp() - interval '2 days'
+    UNION ALL
+    SELECT 31, 'Chips', 'Recepciones de sede sin salida del Almacén central', count(*), string_agg(concat_ws(' ', p.sede_origen || ':', p.cantidad), ', ')
+      FROM fg_chip_inventario_pendiente p WHERE p.tipo = 'RECEPCION'
+       AND NOT EXISTS (SELECT 1 FROM fg_chip_almacen_central c WHERE c.solicitud = p.solicitud AND c.tipo = 'DISTRIBUCION' AND c.cantidad = p.cantidad AND c.sede_destino = p.sede_origen)
+       AND NOT EXISTS (SELECT 1 FROM fg_chip_inventario_pendiente r WHERE r.revierte_solicitud = p.solicitud)
+    UNION ALL
+    SELECT 32, 'Chips', 'Saldo central distinto al Kardex', count(*), NULL
+      FROM fg_chip_almacen_central_saldo s WHERE s.saldo <> (SELECT COALESCE(sum(CASE WHEN m.tipo IN ('RECEPCION', 'DEVOLUCION') THEN m.cantidad ELSE -m.cantidad END), 0)
+        FROM fg_chip_almacen_central m WHERE m.producto_inventariable_id = s.producto_inventariable_id)
     UNION ALL
     SELECT 40, 'Facturación', 'Comprobantes con error', count(*), NULL FROM fg_facturacion WHERE estado = 'ERROR'
     UNION ALL

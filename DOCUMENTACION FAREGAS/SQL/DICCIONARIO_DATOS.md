@@ -5,11 +5,11 @@ Generado desde el esquema real con `herramientas/generar-sql.cjs`. No lo edite a
 | Objeto | Cantidad |
 |---|---|
 | Tablas | 99 |
-| Columnas | 1320 |
-| Índices | 321 |
-| Restricciones | 658 (99 primarias, 256 foráneas, 63 únicas, 237 de validación, 3 de exclusión) |
-| Funciones | 16 |
-| Triggers | 16 |
+| Columnas | 1322 |
+| Índices | 322 |
+| Restricciones | 660 (99 primarias, 257 foráneas, 63 únicas, 236 de validación, 3 de exclusión) |
+| Funciones | 20 |
+| Triggers | 21 |
 | Vistas | 3 |
 | Secuencias | 68 |
 | Permisos del sistema | 68 |
@@ -2497,19 +2497,25 @@ Chips recibidos o transferidos por cantidad, pendientes de consolidar.
 | `codigos` | text[] | Sí | `'{}'::text[]` |  |  |
 | `usuario` | varchar(255) | Sí |  |  |  |
 | `fecha` | timestamptz | Sí | `clock_timestamp()` |  |  |
+| `revierte_solicitud` | uuid | No |  | FK a `fg_chip_inventario_pendiente.solicitud` |  |
+| `motivo` | varchar(500) | No |  |  |  |
 
 Reglas:
 
+- `chk_fg_chip_pendiente_codigos`: `CHECK ((cardinality(codigos) = CASE WHEN ((tipo)::text = 'CONSOLIDACION'::text) THEN cantidad ELSE 0 END))`
+- `chk_fg_chip_pendiente_destino`: `CHECK ((((tipo)::text = 'TRANSFERENCIA'::text) = (sede_destino IS NOT NULL)))`
+- `chk_fg_chip_pendiente_reversa`: `CHECK (((((tipo)::text = ANY ((ARRAY['DEVOLUCION'::character varying, 'REVERSION'::character varying])::text[])) = (revierte_solicitud IS NOT NULL)) AND ((revierte_solicitud IS NULL) OR ((motivo IS NOT NULL) AND (btrim((motivo)::text) <> ''::text)))))`
+- `chk_fg_chip_pendiente_tipo`: `CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'CONSOLIDACION'::character varying, 'TRANSFERENCIA'::character varying, 'DEVOLUCION'::character varying, 'REVERSION'::character varying])::text[])))`
 - `fg_chip_inventario_pendiente_cantidad_check`: `CHECK ((cantidad > 0))`
-- `fg_chip_inventario_pendiente_check`: `CHECK ((((tipo)::text = 'TRANSFERENCIA'::text) = (sede_destino IS NOT NULL)))`
 - `fg_chip_inventario_pendiente_check1`: `CHECK (((sede_destino IS NULL) OR ((sede_origen)::text <> (sede_destino)::text)))`
-- `fg_chip_inventario_pendiente_check2`: `CHECK ((cardinality(codigos) = CASE WHEN ((tipo)::text = 'CONSOLIDACION'::text) THEN cantidad ELSE 0 END))`
-- `fg_chip_inventario_pendiente_tipo_check`: `CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'CONSOLIDACION'::character varying, 'TRANSFERENCIA'::character varying])::text[])))`
 
 Índices:
 
 - `ix_fg_chip_pendiente_destino`: `btree (sede_destino, producto_inventariable_id, fecha DESC) WHERE (sede_destino IS NOT NULL)`
 - `ix_fg_chip_pendiente_origen`: `btree (sede_origen, producto_inventariable_id, fecha DESC)`
+- `uk_fg_chip_pendiente_revierte`: `UNIQUE btree (revierte_solicitud)`
+
+Triggers: `fg_chip_pendiente_guardia` ejecuta `fg_chip_pendiente_guardia`; `fg_chip_pendiente_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
 
 ### fg_chip_almacen_central
 
@@ -2533,17 +2539,16 @@ Movimientos del almacén central de chips.
 
 Reglas:
 
+- `chk_fg_chip_central_destino`: `CHECK ((((tipo)::text = 'DISTRIBUCION'::text) = (sede_destino IS NOT NULL)))`
+- `chk_fg_chip_central_reversa`: `CHECK (((((tipo)::text = ANY ((ARRAY['ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[])) = (anula_solicitud IS NOT NULL)) AND ((anula_solicitud IS NULL) OR ((observacion IS NOT NULL) AND (btrim((observacion)::text) <> ''::text)))))`
+- `chk_fg_chip_central_saldo`: `CHECK ((saldo_posterior = (saldo_anterior + CASE WHEN ((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DEVOLUCION'::character varying])::text[])) THEN cantidad ELSE (- cantidad) END)))`
+- `chk_fg_chip_central_tipo`: `CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[])))`
 - `fg_chip_almacen_central_cantidad_check`: `CHECK ((cantidad > 0))`
-- `fg_chip_almacen_central_check`: `CHECK ((((tipo)::text = 'DISTRIBUCION'::text) = (sede_destino IS NOT NULL)))`
-- `fg_chip_almacen_central_check1`: `CHECK ((((tipo)::text = 'ANULACION'::text) = (anula_solicitud IS NOT NULL)))`
-- `fg_chip_almacen_central_check2`: `CHECK ((((tipo)::text <> 'ANULACION'::text) OR (btrim((observacion)::text) <> ''::text)))`
-- `fg_chip_almacen_central_check3`: `CHECK ((saldo_posterior = (saldo_anterior + CASE WHEN ((tipo)::text = 'RECEPCION'::text) THEN cantidad ELSE (- cantidad) END)))`
 - `fg_chip_almacen_central_saldo_posterior_check`: `CHECK ((saldo_posterior >= 0))`
-- `fg_chip_almacen_central_tipo_check`: `CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying])::text[])))`
 - `fg_chip_almacen_central_anula_solicitud_key`: `UNIQUE (anula_solicitud)`
 - `fg_chip_almacen_central_solicitud_key`: `UNIQUE (solicitud)`
 
-Triggers: `fg_chip_central_aplicar` ejecuta `fg_chip_central_aplicar`; `fg_chip_central_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
+Triggers: `fg_chip_central_aplicar` ejecuta `fg_chip_central_aplicar`; `fg_chip_central_contraparte` ejecuta `fg_chip_central_contraparte`; `fg_chip_central_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
 
 ### fg_chip_almacen_central_saldo
 
@@ -2759,7 +2764,7 @@ Reglas:
 - `ix_fg_corr_mov_serie`: `btree (planta_key, serie, recurso, id DESC)`
 - `uk_fg_corr_mov_compensado`: `UNIQUE btree (movimiento_origen_id) WHERE ((tipo)::text = 'COMPENSACION'::text)`
 
-Triggers: `fg_corr_aplicar_movimiento` ejecuta `fg_corr_aplicar_movimiento`; `fg_corr_movimiento_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
+Triggers: `fg_corr_aplicar_movimiento` ejecuta `fg_corr_aplicar_movimiento`; `fg_corr_guardia_origen` ejecuta `fg_corr_guardia_origen`; `fg_corr_movimiento_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
 
 La usan: `fg_correlativo_material_pendiente`, `fg_correlativo_numero_inutilizado`.
 
@@ -2909,17 +2914,16 @@ Movimientos del almacén central de correlativos.
 
 Reglas:
 
-- `fg_almacen_central_movimiento_check`: `CHECK ( CASE WHEN ((tipo)::text = 'RECEPCION'::text) THEN ((entrada > 0) AND (salida = 0)) ELSE ((salida > 0) AND (entrada = 0)) END)`
+- `chk_fg_central_destino`: `CHECK ((((tipo)::text = 'DISTRIBUCION'::text) = (planta_destino IS NOT NULL)))`
+- `chk_fg_central_reversa`: `CHECK (((((tipo)::text = ANY ((ARRAY['ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[])) = (anula_solicitud IS NOT NULL)) AND ((anula_solicitud IS NULL) OR ((observacion IS NOT NULL) AND (btrim((observacion)::text) <> ''::text)))))`
+- `chk_fg_central_sentido`: `CHECK ( CASE WHEN ((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DEVOLUCION'::character varying])::text[])) THEN ((entrada > 0) AND (salida = 0)) ELSE ((salida > 0) AND (entrada = 0)) END)`
+- `chk_fg_central_tipo`: `CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[])))`
 - `fg_almacen_central_movimiento_check1`: `CHECK ((saldo_posterior = ((saldo_anterior + entrada) - salida)))`
-- `fg_almacen_central_movimiento_check2`: `CHECK ((((tipo)::text = 'DISTRIBUCION'::text) = (planta_destino IS NOT NULL)))`
-- `fg_almacen_central_movimiento_check3`: `CHECK ((((tipo)::text = 'ANULACION'::text) = (anula_solicitud IS NOT NULL)))`
-- `fg_almacen_central_movimiento_check4`: `CHECK ((((tipo)::text <> 'ANULACION'::text) OR (btrim((observacion)::text) <> ''::text)))`
 - `fg_almacen_central_movimiento_check5`: `CHECK ( CASE WHEN ((recurso)::text = 'CORRELATIVO'::text) THEN ((numero_desde IS NOT NULL) AND (numero_hasta IS NOT NULL) AND (numero_desde >= 1) AND (((numero_hasta - numero_desde) + 1) = (entrada + salida))) ELSE ((numero_desde IS NULL) AND (numero_hasta IS NULL)) END)`
 - `fg_almacen_central_movimiento_entrada_check`: `CHECK ((entrada >= 0))`
 - `fg_almacen_central_movimiento_recurso_check`: `CHECK (((recurso)::text = ANY ((ARRAY['CORRELATIVO'::character varying, 'HOJA'::character varying, 'STICKER'::character varying])::text[])))`
 - `fg_almacen_central_movimiento_saldo_posterior_check`: `CHECK ((saldo_posterior >= 0))`
 - `fg_almacen_central_movimiento_salida_check`: `CHECK ((salida >= 0))`
-- `fg_almacen_central_movimiento_tipo_check`: `CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying])::text[])))`
 - `fg_almacen_central_movimiento_anula_solicitud_recurso_key`: `UNIQUE (anula_solicitud, recurso)`
 - `fg_almacen_central_movimiento_solicitud_recurso_key`: `UNIQUE (solicitud, recurso)`
 
@@ -2927,7 +2931,7 @@ Reglas:
 
 - `ix_fg_central_mov_serie`: `btree (serie, recurso, id DESC)`
 
-Triggers: `fg_central_aplicar` ejecuta `fg_central_aplicar`; `fg_central_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
+Triggers: `fg_central_aplicar` ejecuta `fg_central_aplicar`; `fg_central_contraparte` ejecuta `fg_central_contraparte`; `fg_central_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
 
 ### fg_almacen_central_saldo
 
@@ -3154,14 +3158,18 @@ SELECT p.id AS pago_id,
 | `fg_bloquear_mutacion_movimiento_inventario_cantidad()` | `fg_inventario_cantidad_movimiento` | No |
 | `fg_bloquear_mutacion_solicitud_evento()` | `fg_solicitud_operacion_evento` | No |
 | `fg_central_aplicar()` | `fg_almacen_central_movimiento` | Sí |
+| `fg_central_contraparte()` | `fg_almacen_central_movimiento` | Sí |
 | `fg_central_guardia_sede()` | `fg_correlativo_certificado_sede` | Sí |
 | `fg_cert_numero_no_reutilizable()` | `fg_certificado` | Sí |
 | `fg_cert_reemplazo_guardia()` | `fg_certificado_reemplazo` | Sí |
 | `fg_chip_central_aplicar()` | `fg_chip_almacen_central` | Sí |
+| `fg_chip_central_contraparte()` | `fg_chip_almacen_central` | Sí |
+| `fg_chip_pendiente_guardia()` | `fg_chip_inventario_pendiente` | Sí |
 | `fg_corr_aplicar_movimiento()` | `fg_correlativo_movimiento` | Sí |
 | `fg_corr_guardia()` | `fg_correlativo_certificado_sede` | No |
+| `fg_corr_guardia_origen()` | `fg_correlativo_movimiento` | Sí |
 | `fg_corr_material_guardia()` | `fg_correlativo_material_pendiente` | No |
-| `fg_corr_movimiento_inmutable()` | `fg_almacen_central_movimiento`, `fg_chip_almacen_central`, `fg_correlativo_movimiento` | No |
+| `fg_corr_movimiento_inmutable()` | `fg_almacen_central_movimiento`, `fg_chip_almacen_central`, `fg_chip_inventario_pendiente`, `fg_correlativo_movimiento` | No |
 | `fg_corr_serie(c text)` | Uso directo | No |
 | `fg_gestionar_cuenta_bancaria(p_cuenta_esperada text, p_cuenta_nueva text, p_motivo text)` | Uso directo | No |
 | `fg_preservar_cuenta_bancaria()` | `fg_cuenta_bancaria` | No |

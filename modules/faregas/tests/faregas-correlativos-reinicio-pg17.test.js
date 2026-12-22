@@ -131,6 +131,8 @@ test('reinicio controlado del inventario de correlativos en PostgreSQL 17 aislad
         assert.equal(despues.rangos.length, antes.rangos.length, 'ningún rango se borró');
         assert.ok(despues.rangos.every((x) => x.archivado && !['VIGENTE', 'ACTIVO'].includes(x.estado)), JSON.stringify(despues.rangos));
         assert.equal(despues.rangos.find((x) => Number(x.id) === conf.id).estado, 'ANULADO', 'lo no usado se anula');
+        assert.equal((await uno(`SELECT COUNT(*)::int n FROM fg_almacen_central_movimiento WHERE tipo = 'DEVOLUCION' AND recurso = 'CORRELATIVO'
+            AND usuario = 'REINICIO_CONTROLADO'`)).n, 1, 'lo no usado vuelve al Almacén central');
         assert.ok(despues.saldos.every((x) => x.saldo === '0'), JSON.stringify(despues.saldos));
         assert.ok(despues.movimientos > antes.movimientos);
         assert.deepEqual([despues.certificados, despues.series], [antes.certificados, antes.series], 'certificados y series sin cambios');

@@ -167,7 +167,9 @@ const movimientos = async (plantas, filtros = {}) => {
                ${ORIGEN_SQL} AS origen, rem.numero_anterior AS "numeroAnterior", rem.numero_nuevo AS "numeroNuevo",
                CASE WHEN m.tipo = 'CONSUMO' THEN (SELECT s.numero_nuevo FROM fg_certificado_reemplazo s WHERE s.numero_anterior = num.numero) END AS "reemplazadoPor",
                m.movimiento_origen_id::float8 AS "movimientoOrigenId", m.documento, m.motivo, m.usuario, r.responsable, r.fecha_recepcion::text AS "fechaRecepcion",
-               EXISTS (SELECT 1 FROM fg_correlativo_movimiento x WHERE x.movimiento_origen_id = m.id AND x.tipo = 'COMPENSACION') AS compensado
+               EXISTS (SELECT 1 FROM fg_correlativo_movimiento x WHERE x.movimiento_origen_id = m.id AND x.tipo = 'COMPENSACION') AS compensado,
+               -- Hojas o stickers que llegaron sueltos del Almacén central: se corrigen devolviéndolos.
+               (m.tipo = 'RECEPCION' AND m.rango_id IS NULL AND m.clave LIKE 'CEN|%') AS "devolvible"
         FROM fg_correlativo_movimiento m
         JOIN fg_planta p ON p.key = m.planta_key
         LEFT JOIN fg_tipo_certificado t ON t.codigo = m.serie

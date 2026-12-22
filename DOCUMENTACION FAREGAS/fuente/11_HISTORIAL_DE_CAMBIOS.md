@@ -11,6 +11,7 @@ El detalle está en Git: `git log test_final`. Las migraciones se explican en [S
 | 11 de diciembre | Ventas, usuarios, emisión, cuentas bancarias propias (013) y caja confirmada (015) | `6d1f0a2`, `106f40a`. Frontend: `07200d0` a `f36e583` |
 | Diciembre, hasta el 22 | Lo que se instaló en AWS con paquetes y no estaba en Git. Ver abajo | `b060048`. Frontend: `7e2658c` |
 | 22 de diciembre | Cinco correcciones finales, SQL maestro y esta documentación | `c42aa2e` y posteriores. Frontend: `63a45a7` |
+| 22 de diciembre | Stock solo desde el almacén central (021) | Commits "almacén central" de `test_final` en ambos repositorios |
 
 ## Recuperado el 22/12/2026
 
@@ -38,7 +39,25 @@ Estos desarrollos estaban solo en la carpeta de trabajo o dentro de los ZIP. Aho
 4. Sin error 409 al pulsar **Ir a Inicio** después de emitir.
 5. Perfiles con los nombres nuevos, casillas azules para módulos y doradas para funcionalidades. Las recepciones centrales ya no piden documento.
 
-No cambian la base de datos ni los permisos asignados. Están en el paquete `FAREGAS_CORRECCIONES_ESQUELA_KARDEX_PERFILES_FINAL`, que todavía no se instaló en AWS.
+No cambian la base de datos ni los permisos asignados. Están en el paquete `FAREGAS_CORRECCIONES_ESQUELA_KARDEX_PERFILES_FINAL`.
+
+## Stock solo desde el almacén central, 22/12/2026
+
+Auditoría completa de chips y correlativos, a partir de una recepción de 999 chips en SURCO sin origen. Migración `021_fg_stock_solo_central`.
+
+| Se encontró | Ahora |
+|---|---|
+| La recepción de chips en una sede no miraba el central ni lo descontaba | Es la misma operación que la distribución: descuenta y suma juntas |
+| La recepción de correlativos en una sede creaba números, hojas y stickers | Igual: solo recibe lo que hay en el central de ese DG y recurso |
+| Editar una recepción podía ampliar el rango o los stickers | Solo se editan fecha, documento y observación |
+| Un ajuste podía sumar hojas o stickers | Un ajuste solo descuenta |
+| Anular una recepción perdía el material | Vuelve al central |
+| Una distribución equivocada no se podía deshacer | Se anula y vuelve al central, también en DEMO |
+| Regularizar un mixto aceptaba hojas, stickers y tramos repetidos entre tipos | Solo reparte los números que la sede ya tenía, una vez |
+| Quedaban rutas antiguas que creaban chips, cantidades y rangos | Responden 410 |
+| La base no impedía insertar stock directo | Lo impiden dos triggers |
+
+Los permisos no cambian. Los saldos existentes tampoco: las recepciones antiguas sin origen se listan con el diagnóstico y se revierten una por una, con autorización. Ver [Chips](06_CHIPS.md#recepciones-antiguas-sin-origen).
 
 ## Cómo registrar el próximo cambio
 

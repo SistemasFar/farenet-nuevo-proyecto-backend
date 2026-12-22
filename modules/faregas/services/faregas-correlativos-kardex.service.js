@@ -1400,5 +1400,5 @@ Object.assign(exports, {
     // Solo para el procedimiento de reinicio controlado, que trabaja dentro de su propia transacción.
     // Lo último lo usa el Almacén central, que distribuye dentro de su propia transacción.
     _interno: { insertarMovimiento, cerrarBloqueado, contarInutilizados, estaAnulado, exigirIdempotencia, normalizarRecepcion,
-        cantidadFisica, texto, exigirMotivo, bloquearSerie, validarNumerosLibres, insertarRecepcion, rebalancear }
+        cantidadFisica, texto, exigirMotivo, bloquearSerie, validarNumerosLibres, insertarRecepcion, rebalancear, devolverAlCentral }
 });
