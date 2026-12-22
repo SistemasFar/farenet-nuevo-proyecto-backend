@@ -379,6 +379,22 @@
   "modulo": "Correlativos, hojas y stickers",
   "descripcion": "Rangos de números disponibles en el almacén central"
  },
+ "fg_correlativo_rectificacion": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Rectificaciones de rangos mal registrados: original, corregido, motivo y estado"
+ },
+ "fg_correlativo_rectificacion_tramo": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Parte de cada rango rectificado que estaba en el central o en una sede"
+ },
+ "fg_correlativo_rectificacion_documento": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Certificados y comprobantes de cada rectificación y lo que falta resolver"
+ },
+ "fg_correlativo_rectificacion_evento": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Historial de cada rectificación. No se edita"
+ },
  "fg_auditoria_acceso": {
   "modulo": "Auditoría y notificaciones",
   "descripcion": "Registro de accesos y acciones de los usuarios"

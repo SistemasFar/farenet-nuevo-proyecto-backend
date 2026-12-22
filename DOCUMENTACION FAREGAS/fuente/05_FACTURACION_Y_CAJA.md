@@ -67,11 +67,13 @@ Son tres cosas distintas. Una no produce las otras.
 | **Devolución** | Sale dinero de caja | `FAREGAS_CONFIRMAR_DEVOLUCION`, que nadie recibe por defecto |
 
 - Se piden en **Solicitudes administrativas**. Pasan por pendiente, aprobada, en ejecución y completada. Quien solicita no aprueba, salvo con el permiso de autoaprobación, y en ese caso debe ejecutarla otra persona.
-- Hay un plazo de 24 horas desde la emisión para la anulación operativa, y de 7 días para la baja ante SUNAT.
+- **Plazo.** Una boleta o factura se anula solo el mismo día de su emisión, en hora de Lima. Desde el día siguiente corresponde nota de crédito. Es la regla que en la operación se llama "de 24 horas", pero el sistema cuenta el día fiscal y no las horas. Las notas sí usan 24 horas exactas.
 - Un certificado de S/ 0.00 no admite anulación.
 - Una baja y una nota de crédito no pueden estar en curso a la vez sobre el mismo comprobante.
 - Las notas aprobadas entran en la cola `fg_nota_credito_trabajo`, que las emite una sola vez aunque el servidor se reinicie.
 - El historial de solicitudes es inmutable.
+- [Rectificar correlativos](07_CORRELATIVOS.md#rectificar-correlativos) usa estas mismas solicitudes. No tiene una facturación propia.
+- Si una baja falló, el reintento consulta primero la que ya existe. Solo si el proveedor dice que no la tiene se envía otra vez **la misma**, nunca una segunda.
 
 ## Descuentos y cortesías
 

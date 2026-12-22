@@ -8,13 +8,14 @@ Cada certificado consume tres recursos, y los tres se controlan por separado den
 | Hoja | El papel. Una por certificado, salvo otra configuración |
 | Sticker | La etiqueta, si el tipo la usa |
 
-La pantalla está en **Configuración > Correlativos** y tiene tres submódulos:
+La pantalla está en **Configuración > Correlativos** y tiene cuatro submódulos:
 
 | Submódulo | Contenido |
 |---|---|
 | Kardex por sede | Disponibilidad con semáforo, movimientos, exportación y ajustes |
 | Almacén / Recepción por sede | Recepción desde el almacén central y gestión de los rangos de la sede |
 | Almacén central | Saldos, recepción general, distribución y su Kardex. Solo con su permiso |
+| Rectificar correlativos | Corrige un rango registrado con números equivocados, incluso si ya se usó. Solo con su permiso |
 
 ## Almacén central y sede
 
@@ -67,6 +68,78 @@ Disponible = saldo menos reservas. Por eso puede faltar cupo aunque el rango mue
 
 El aviso llega a la campana de quienes tengan `FAREGAS_NOTIFICACION_CORRELATIVOS_RECIBIR` y la sede. Se envía una vez por cada cruce de nivel, y se rearma después de una reposición.
 
+## Rectificar correlativos
+
+Corrige un rango que se registró con números equivocados, por ejemplo DG-22 800001-800100 en lugar de 900001-900100. Sirve para cualquier cantidad, todo el rango o una parte, esté en el central, en una o varias sedes, sin usar, usado en parte o agotado. Usa la migración 022.
+
+### Cómo se usa
+
+1. Entre a **Configuración > Correlativos > Rectificar correlativos**. Elija el tipo y escriba el rango original y el corregido.
+2. Pulse **Ver qué cambia**. Nada se guarda todavía. Muestra las sedes, los números disponibles y consumidos, los certificados y comprobantes afectados, los que ya estaban anulados, los que requieren anulación o nota de crédito, y el impacto en el inventario y el Kardex.
+3. Elija dónde quedan los números corregidos: repartidos igual que antes o todos en el central. Repartirlos igual exige que los dos rangos tengan la misma cantidad.
+4. Escriba el motivo, marque la confirmación y pulse **Rectificar correlativos**. No se puede deshacer.
+5. Si hay documentos, la pantalla muestra el avance de cada uno. Se puede cerrar y volver más tarde.
+6. En los que fallen, corrija la causa y pulse **Reintentar**.
+
+### Qué hace el sistema
+
+| Momento | Qué ocurre |
+|---|---|
+| Al confirmar | En una sola operación salen del central y de las sedes los números sin usar. Desde ese instante nadie emite con ellos |
+| Si no hay documentos por resolver | En esa misma operación entran los números corregidos |
+| Si hay documentos | Se procesan en lotes de 5. Los números corregidos quedan apartados y nadie puede registrarlos |
+| Cuando todos están resueltos | Entran los corregidos y la rectificación pasa a **Completada**. La base rechaza completarla antes |
+
+### Qué corresponde a cada documento
+
+Se aplican las reglas de siempre, con las solicitudes administrativas que ya existían:
+
+| Situación | Qué se hace |
+|---|---|
+| Ya anulado, o el certificado ya tiene otro número | Nada. Cuenta como resuelto |
+| Sin comprobante, o comprobante emitido hoy | Anulación total |
+| Comprobante de un día anterior | Nota de crédito por anulación de la operación |
+| Importe S/ 0.00, relacionado con una esquela, o sin fecha o importe claros | **Se resuelve aparte.** Las reglas vigentes no permiten anularlo |
+
+Un documento cuenta como resuelto solo cuando su certificado está anulado, o ya no usa ese número. La respuesta de NubeFact no basta por sí sola. Un documento que se resuelve aparte impide completar: la pantalla lo avisa antes de confirmar y pide aceptarlo.
+
+### Lo que nunca hace
+
+- Cambiar el número de un certificado o comprobante emitido, ni borrarlo. Los originales quedan anulados, con su número.
+- Volver a emitir certificados o comprobantes. Eso lo decide una persona.
+- Devolver al inventario hojas, stickers o chips. Los usados siguen usados.
+- Deshacer lo que SUNAT ya aceptó. Si algo falla después, el documento conserva su estado real y se continúa desde ahí.
+
+### En el Kardex
+
+Los movimientos originales no se tocan. Los números mal registrados salen con un movimiento `RECTIFICACION`, en el central o en la sede, y los corregidos entran al central como `RECEPCION` y pasan a cada sede como `DISTRIBUCION`. Todos llevan el número de la rectificación, así que aparecen en el Kardex, el historial, la disponibilidad y las exportaciones.
+
+Los cobros que aún no emitieron conservan su cupo. Si la sede queda sin números, esperan hasta que entren los corregidos u otra recepción.
+
+### Protecciones
+
+| Riesgo | Cómo se evita |
+|---|---|
+| Doble clic o corte de red | Una misma confirmación crea una sola rectificación |
+| Los datos cambiaron después de la vista previa | Se rechaza y pide revisar otra vez |
+| Dos personas procesando lo mismo | Solo un proceso a la vez. Si se corta, otro puede continuar a los 3 minutos |
+| Dos notas de crédito o dos bajas | Una solicitud por documento e intento. Una nota o solicitud ajena en trámite se respeta y se informa |
+| Números corregidos repetidos, usados o de largo incorrecto | Se rechazan antes de cambiar nada |
+| Alguien emite a la vez | Se usa el mismo orden de bloqueos que al emitir |
+
+### Permisos y auditoría
+
+Hacen falta el submenú Correlativos y `FAREGAS_CORRELATIVOS_RECTIFICAR`, que **ningún perfil recibe solo**. Además, el usuario debe tener todas las sedes del rango. Si hay documentos, también los permisos habituales para anular, aprobar y emitir notas de crédito: la vista previa dice cuáles faltan.
+
+Queda registrado quién, cuándo y por qué, los dos rangos, las sedes, los movimientos, cada documento con su solicitud y la respuesta del proveedor, cada reintento y cada error. El detalle se descarga en Excel.
+
+| Tabla | Contenido |
+|---|---|
+| `fg_correlativo_rectificacion` | La operación, su vista previa y su estado |
+| `fg_correlativo_rectificacion_tramo` | Qué parte estaba en cada lugar y qué rango la reemplaza |
+| `fg_correlativo_rectificacion_documento` | Cada certificado, su comprobante y su estado |
+| `fg_correlativo_rectificacion_evento` | Historial. No se edita ni se borra |
+
 ## Operaciones delicadas
 
 | Permiso | Permite |
@@ -77,6 +150,7 @@ El aviso llega a la campana de quienes tengan `FAREGAS_NOTIFICACION_CORRELATIVOS
 | `FAREGAS_CORRELATIVOS_CERRAR` | Cerrar, anular o archivar rangos |
 | `FAREGAS_CORRELATIVOS_ACTIVAR` | Cambiar el modo de una sede |
 | `FAREGAS_CORRELATIVOS_CONFIGURAR` | Hojas y stickers por tipo |
+| `FAREGAS_CORRELATIVOS_RECTIFICAR` | Rectificar un rango mal registrado |
 
 Una recepción sin uso se elimina: queda anulada y su material **vuelve al almacén central**, desde donde se recibe de nuevo con los datos correctos. Una usada solo se cierra. Las hojas o los stickers que llegaron sin rango se devuelven desde el Kardex de la sede, con el permiso de compensar.
 
@@ -86,4 +160,4 @@ Para dejar todo el inventario en cero antes de una carga real existe un procedim
 
 ## Dónde está el código
 
-`faregas-correlativos-kardex` (reglas), `-consultas`, `-alertas`, `-sede`, `-rangos`, `-reinicio` y `faregas-almacen-central`. En el frontend, `views/Configuracion/components/`.
+`faregas-correlativos-kardex` (reglas), `-consultas`, `-alertas`, `-sede`, `-rangos`, `-reinicio`, `-rectificacion` y `faregas-almacen-central`. En el frontend, `views/Configuracion/components/`; la rectificación está en `correlativos/PanelRectificar.tsx` y `DetalleRectificacion.tsx`.

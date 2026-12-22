@@ -12,6 +12,7 @@ El detalle está en Git: `git log test_final`. Las migraciones se explican en [S
 | Diciembre, hasta el 22 | Lo que se instaló en AWS con paquetes y no estaba en Git. Ver abajo | `b060048`. Frontend: `7e2658c` |
 | 22 de diciembre | Cinco correcciones finales, SQL maestro y esta documentación | `c42aa2e` y posteriores. Frontend: `63a45a7` |
 | 22 de diciembre | Stock solo desde el almacén central (021) | Commits "almacén central" de `test_final` en ambos repositorios |
+| 22 de diciembre | Rectificar correlativos (022), nombres de los archivos descargados y retiro del botón de llave | Commits "rectificación" de `test_final` y `test` en ambos repositorios |
 
 ## Recuperado el 22/12/2026
 
@@ -58,6 +59,20 @@ Auditoría completa de chips y correlativos, a partir de una recepción de 999 c
 | La base no impedía insertar stock directo | Lo impiden dos triggers |
 
 Los permisos no cambian. Los saldos existentes tampoco: las recepciones antiguas sin origen se listan con el diagnóstico y se revierten una por una, con autorización. Ver [Chips](06_CHIPS.md#recepciones-antiguas-sin-origen).
+
+## Rectificación de correlativos y nombres de archivos, 22/12/2026
+
+| Se pidió | Qué quedó |
+|---|---|
+| Corregir rangos mal registrados | Submódulo **Rectificar correlativos**, con la migración `022_fg_rectificacion_correlativos`. Ver [Correlativos](07_CORRELATIVOS.md#rectificar-correlativos) |
+| Descargas con el número real | Un solo lugar arma los nombres en el backend y otro en el frontend. Ver [Certificados](04_CERTIFICADOS.md#nombres-de-los-archivos-descargados) |
+| Quitar el botón de llave | Retirado de la lista de usuarios. La consulta autorizada quedó en Editar > Seguridad |
+
+Al probarlo se corrigieron dos errores anteriores de las anulaciones, que están en [Errores conocidos](10_ERRORES_CONOCIDOS.md#problemas-ya-resueltos).
+
+Permiso nuevo: `FAREGAS_CORRELATIVOS_RECTIFICAR`, sin perfil. Rutas nuevas: cinco de `/correlativos-sede/rectificaciones` y la descarga de comprobantes `/facturacion/documentos/…`. Ningún saldo, certificado ni comprobante existente cambia al instalarlo.
+
+`test` y `test_final` quedan en el mismo commit en cada repositorio.
 
 ## Cómo registrar el próximo cambio
 

@@ -38,8 +38,9 @@ Al final, ese archivo guarda comentadas otras propuestas: notificación de corte
 | 7 | `019_fg_certificacion_esquela` | Certificación por esquela | Instalada |
 | 8 | `020_fg_almacen_central` | Almacén central de chips y de correlativos | Instalada |
 | 9 | `021_fg_stock_solo_central` | El almacén central pasa a ser el único origen de stock. Devoluciones y reversiones autorizadas | Pendiente |
+| 10 | `022_fg_rectificacion_correlativos` | Rectificación de rangos de correlativos: operación, documentos, historial y movimiento `RECTIFICACION` | Pendiente |
 
-Las 016, 017, 019, 020 y 021 tienen tres archivos de apoyo: `_previa` y `_verificacion`, de solo lectura, y `_reversion`, que se niega a actuar si el módulo ya se usó. `020_fg_almacen_central_primera_asignacion.sql` da los permisos del almacén central a los perfiles que ya manejaban inventario o correlativos. Se aplica una sola vez.
+Las 016, 017, 019, 020, 021 y 022 tienen tres archivos de apoyo: `_previa` y `_verificacion`, de solo lectura, y `_reversion`, que se niega a actuar si el módulo ya se usó. `020_fg_almacen_central_primera_asignacion.sql` da los permisos del almacén central a los perfiles que ya manejaban inventario o correlativos. Se aplica una sola vez.
 
 La 021 no cambia ningún saldo ni registro. Trae además dos archivos:
 
@@ -47,6 +48,8 @@ La 021 no cambia ningún saldo ni registro. Trae además dos archivos:
 - `021_fg_stock_solo_central_reversion_recepcion.sql`, que revierte una sola recepción antigua sin origen, con la solicitud, el motivo y el nombre de quien autoriza. No se ejecuta como parte de la instalación.
 
 La `_reversion` de la 021 vuelve a la estructura de la 020 y se niega si ya hay devoluciones o reversiones registradas.
+
+La 022 requiere la 021 y tampoco cambia ningún saldo ni registro. `022_fg_rectificacion_correlativos_primera_asignacion.sql` entrega su permiso a un solo perfil, el que se indique. **No repita la 021 después de la 022**: restauraría la lista anterior de tipos de movimiento. Su `_reversion` vuelve a la estructura de la 021 y se niega si ya hay una rectificación registrada.
 
 ### Archivos que no forman parte de la secuencia
 

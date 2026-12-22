@@ -24,9 +24,9 @@ Con estos documentos, los dos repositorios y los scripts de esta carpeta se pued
 | Emisión, esquela, rectificación, duplicado, reemplazo y formatos | [04 Certificados](04_CERTIFICADOS.md) |
 | Empresas, contactos, NubeFact, DEMO, detracciones, caja, pagos, anulaciones y devoluciones | [05 Facturación y caja](05_FACTURACION_Y_CAJA.md) |
 | Almacén central, recepción por sede, inventario, consolidación, transferencias, Kardex y venta de chips | [06 Chips](06_CHIPS.md) |
-| Correlativos, hojas, stickers, almacén central y Kardex | [07 Correlativos](07_CORRELATIVOS.md) |
+| Correlativos, hojas, stickers, almacén central, Kardex y rectificación de rangos | [07 Correlativos](07_CORRELATIVOS.md) |
 | Pruebas automáticas y funcionales | [09 Pruebas](09_PRUEBAS.md) |
-| Las 367 rutas de la API, con sus permisos | [12 Catálogo de endpoints](ENDPOINTS.md) |
+| Las 373 rutas de la API, con sus permisos | [12 Catálogo de endpoints](ENDPOINTS.md) |
 
 ## Base de datos
 

@@ -38,16 +38,17 @@ node "DOCUMENTACION FAREGAS/SQL/herramientas/probar-arranque.cjs" "C:\ruta\Postg
 
 ## Resultado del 22/12/2026
 
-Con la migración 021, que hace del almacén central el único origen de stock.
+Con la migración 022, que agrega la rectificación de correlativos.
 
 | Grupo | Aprobadas | Fallidas | Omitidas |
 |---|---|---|---|
-| Backend general | 459 | 1 | 29 |
-| Frontend | 897 | 4 | 0 |
+| Backend general | 462 | 1 | 30 |
+| Frontend | 910 | 4 | 0 |
 
 | Suite con PostgreSQL 17 | Resultado |
 |---|---|
-| **Stock solo desde el almacén central** | 17 de 17 |
+| **Rectificación de correlativos** | 21 de 21 |
+| Stock solo desde el almacén central | 17 de 17 |
 | Almacén central, API / asignación | 15 de 15 / 5 de 5 |
 | Inventario de chips por sedes / físico | 11 de 11 / 1 de 1 |
 | Correlativos: Kardex / flujo completo / permisos / reinicio | 32 de 32 / 10 de 10 / 11 de 11 / 6 de 6 |
@@ -59,7 +60,26 @@ Con la migración 021, que hace del almacén central el único origen de stock.
 | Propietario sin documento | 1 de 1 |
 | Contingencia, integración | 9 de 9 con migraciones |
 
-Se ejecutaron con las migraciones una por una y con el SQL maestro.
+Se ejecutaron con las migraciones una por una y con el SQL maestro. NubeFact se simuló: ninguna prueba emite, anula ni acredita documentos reales. Las omitidas del backend general son las que necesitan PostgreSQL y se ejecutan en el laboratorio.
+
+### Qué comprueba la suite de rectificación
+
+`faregas-rectificacion-correlativos-pg17.test.js`, por HTTP, con la cuenta de la aplicación y revisando después las tablas:
+
+| Caso | Resultado comprobado |
+|---|---|
+| Rango sin distribuir, en una sede y en varias | Los números cambian de lugar con movimientos nuevos. Hojas y stickers no se mueven |
+| 1000 números, una parte del rango y distinta cantidad | Solo cambia lo pedido |
+| Certificados con comprobante del día | Anulación total. El rango corregido entra solo al final |
+| Comprobantes de días anteriores | Una sola nota de crédito por comprobante, aunque se repita, se corte o se procese a la vez |
+| 60 certificados con comprobante | Lotes completos, sin repetir ninguno |
+| Documentos ya anulados | Se reconocen y no se vuelven a tramitar |
+| Error de NubeFact y respuesta perdida | Queda anotado, no completa, y el reintento continúa con la misma solicitud |
+| Rangos superpuestos, números usados o de largo incorrecto | Rechazados sin dejar rastro |
+| Sin permiso, sin una sede o sin permisos fiscales | Rechazado por el backend |
+| Emisiones simultáneas | Ningún certificado sale con un número retirado |
+| Corte a la mitad | Se retoma la misma solicitud |
+| Después de cada caso | Kardex central y de sede cuadran con sus saldos, nada es negativo y ningún número se repite |
 
 ### Qué comprueba la suite de stock
 
@@ -90,7 +110,7 @@ Fallaban igual antes de estos cambios y no dependen del inventario. No se modifi
 
 ### Sin ejecutar
 
-Emisión real con NubeFact, conexión TLS de la custodia y las pruebas de `rectificaciones-hotfix`, `reversion-pago-borrador` y `banco-demo` con PostgreSQL. El instalador para AWS se simuló con PowerShell 7, pero no se ejecutó en Windows.
+Emisión real con NubeFact, conexión TLS de la custodia y las pruebas de `rectificaciones-hotfix`, `reversion-pago-borrador` y `banco-demo` con PostgreSQL. El instalador para AWS se simuló con PowerShell 7.4 (25 comprobaciones), pero no se ejecutó en Windows Server.
 
 ## Prueba funcional antes de publicar
 
@@ -105,3 +125,5 @@ En DEMO, con un usuario de cada perfil:
 7. Solicitar, aprobar y ejecutar una anulación y una nota de crédito.
 8. Rectificar y duplicar un certificado.
 9. Revisar la caja del día y el reporte en Excel.
+10. Con un rango de prueba sin usar, abrir **Rectificar correlativos**, revisar la vista previa y confirmar. Comprobar el Kardex del central y de la sede.
+11. Descargar un certificado, una boleta en PDF y XML, y un reporte. El nombre debe llevar el número o los filtros.

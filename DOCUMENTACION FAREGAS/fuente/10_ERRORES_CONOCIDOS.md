@@ -15,12 +15,21 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 | `INGRESO_DIRECTO_RETIRADO` | Se llamó a un ingreso directo, ya retirado | Recibir del almacén central |
 | `RECEPCION_NO_MODIFICABLE` | Se quiso cambiar la cantidad o los números de una recepción | Eliminarla y recibirla de nuevo |
 | `AJUSTE_NO_SUMA_STOCK` | Se quiso sumar con un ajuste | Recibir del almacén central |
+| `RECTIFICACION_NO_INSTALADA` | Falta la migración 022 | Instalarla |
+| `RECTIFICACION_RANGO_NO_REGISTRADO` | Algún número del rango original no está en el central ni en una sede | Revisar el tipo y los números en el Kardex |
+| `RECTIFICACION_SEDE_NO_AUTORIZADA` | El rango incluye una sede que el usuario no tiene | Que lo haga alguien con todas las sedes del rango |
+| `RECTIFICACION_FALTAN_PERMISOS` | El perfil no puede anular o emitir notas de crédito | Asignar los permisos que muestra la vista previa |
+| `RECTIFICACION_VISTA_DESACTUALIZADA` | Algo cambió desde la vista previa | Pulsar otra vez **Ver qué cambia** |
+| `RECTIFICACION_CON_DOCUMENTOS_PENDIENTES` | Quedan documentos sin resolver | Resolverlos y reintentar |
+| `RECTIFICACION_EN_CURSO` | Otra persona la está procesando, o el proceso anterior se cortó | Esperar hasta 3 minutos |
+| `RECTIFICACION_SEDE_OCUPADA` | Una sede está emitiendo en ese momento | Repetir en unos segundos |
+| `RANGO_RESERVADO_RECTIFICACION` | Los números son los corregidos de una rectificación en proceso | Terminar esa rectificación |
 | `ALMACEN_CENTRAL_NO_INSTALADO` | Falta la migración 020 | Instalarla |
 | `ESQUELA_NO_INSTALADA` | Falta la migración 019 | Instalarla |
 | `SEDE_ALMACEN_CHIP_NO_HABILITADA` | La sede no maneja chips | Usar COLINA, SURCO o SURQUILLO |
 | `IDEMPOTENCIA_CONFLICTO` | La misma solicitud llegó con datos distintos | Recargar y registrar de nuevo |
 | `CERTIFICADO_REEMPLAZADO_POR_ESQUELA` | Se intentó anular o acreditar un certificado reemplazado | No corresponde. El comprobante sostiene al certificado nuevo |
-| `PLAZO_ANULACION_VENCIDO` | Pasaron 24 horas desde la emisión | Evaluar nota de crédito |
+| `PLAZO_ANULACION_VENCIDO` | Terminó el plazo para anular el documento | Evaluar nota de crédito |
 | `CERTIFICADO_IMPORTE_CERO_NO_ANULABLE` | El certificado fue de cortesía | No admite anulación |
 | `NUBEFACT_DEMO_*` | El perfil DEMO no está completo o la sede no está autorizada | Revisar las variables DEMO |
 | `MOTOR_PDF_NO_DISPONIBLE` | No encuentra Chrome ni Edge | Instalarlo o definir `CHROME_BIN` |
@@ -32,6 +41,9 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 |---|---|---|
 | Un pago guardado contaba como cobrado | El autoguardado registraba ingresos | Migración 015: preparar y confirmar son pasos distintos |
 | Una sede sumó 999 chips que nadie le entregó | La recepción de sede no miraba ni descontaba el almacén central | Migración 021: todo ingreso sale del central |
+| Una solicitud de anulación quedaba en error aunque todo estaba anulado | SUNAT aceptaba al instante y el certificado se anulaba antes de cerrar la solicitud | La ejecución reconoce esa anulación, la enlaza y la registra en el Kardex |
+| Una baja que falló no se podía reintentar | Se intentaba registrar otra con el mismo código | Se consulta y, si no llegó, se reenvía la misma |
+| Los archivos se descargaban como `documento.pdf` o `certificado.pdf` | Cada pantalla ponía su nombre | Un solo lugar arma el nombre con el número real |
 | Una recepción anulada desaparecía del inventario | El material no volvía al central | La anulación lo devuelve |
 | Error 409 al emitir en DEMO | La sede no tenía rango activo para ese tipo | Activación automática al registrar la recepción |
 | Error 409 al pulsar Ir a Inicio después de emitir | El guardado automático trataba de editar un certificado ya emitido | El asistente cierra el borrador al emitir |

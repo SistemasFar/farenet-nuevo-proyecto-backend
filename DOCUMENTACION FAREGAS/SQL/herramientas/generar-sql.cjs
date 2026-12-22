@@ -94,7 +94,7 @@ function maestro(lista, esperado, catalogos) {
     const propios = Object.keys(TABLAS).length;
     return `-- FAREGAS_DATABASE_MASTER.sql
 -- Construye desde cero la base de datos de FAREGAS: ${propios} tablas propias, con sus relaciones, funciones, permisos y catálogos.
--- Archivo generado por herramientas/generar-sql.cjs a partir de database/MIGRACION_SCRIPT.sql y las migraciones 013 a 021.
+-- Archivo generado por herramientas/generar-sql.cjs a partir de database/MIGRACION_SCRIPT.sql y las migraciones 013 a 022.
 -- No lo edite a mano: agregue una migración y vuelva a generarlo.
 --
 -- Uso: psql -X -v ON_ERROR_STOP=1 -d <base> -f FAREGAS_DATABASE_MASTER.sql, o abrir y ejecutar el archivo completo en pgAdmin.

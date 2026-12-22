@@ -1,6 +1,6 @@
 -- FAREGAS_DATABASE_MASTER.sql
--- Construye desde cero la base de datos de FAREGAS: 99 tablas propias, con sus relaciones, funciones, permisos y catálogos.
--- Archivo generado por herramientas/generar-sql.cjs a partir de database/MIGRACION_SCRIPT.sql y las migraciones 013 a 021.
+-- Construye desde cero la base de datos de FAREGAS: 103 tablas propias, con sus relaciones, funciones, permisos y catálogos.
+-- Archivo generado por herramientas/generar-sql.cjs a partir de database/MIGRACION_SCRIPT.sql y las migraciones 013 a 022.
 -- No lo edite a mano: agregue una migración y vuelva a generarlo.
 --
 -- Uso: psql -X -v ON_ERROR_STOP=1 -d <base> -f FAREGAS_DATABASE_MASTER.sql, o abrir y ejecutar el archivo completo en pgAdmin.
@@ -30,7 +30,7 @@ SET LOCAL search_path = pg_catalog;
 
 CREATE TEMP TABLE fg_maestro_esperado (objeto text PRIMARY KEY, piezas int, huella text) ON COMMIT DROP;
 INSERT INTO pg_temp.fg_maestro_esperado VALUES
-    ('fg_almacen_central_movimiento', 42, 'ddb22840d7a71e77266dfb83e5af4ee0'),
+    ('fg_almacen_central_movimiento', 47, 'ef30673be9cc70bb589fc3f1ff121c83'),
     ('fg_almacen_central_saldo', 7, '458e1a186f2f84cf2c78d690bd99fc7e'),
     ('fg_almacen_central_tramo', 9, '553b4609127547937f053ba56ce4e5d1'),
     ('fg_auditoria_acceso', 39, '15838e1ca33f8b52aed842ad0694188f'),
@@ -40,6 +40,7 @@ INSERT INTO pg_temp.fg_maestro_esperado VALUES
     ('fg_categoria_servicio', 12, '6de63cdfdb8550f8801bd7aa564e5a48'),
     ('fg_central_aplicar()', 1, '4f9275a3881b1a51eb75e48fc1d058b3'),
     ('fg_central_contraparte()', 1, '90c678f3d3b57e53153a1b87ed01c7e8'),
+    ('fg_central_guardia_rectificacion()', 1, '86497d474f33248d3e8ea6ebf7054c86'),
     ('fg_central_guardia_sede()', 1, 'e4c8c815ff5400c5dfe02abc5a76a9d6'),
     ('fg_cert_numero_no_reutilizable()', 1, 'a037d220bacb4165c9f85943b0419c4e'),
     ('fg_cert_reemplazo_guardia()', 1, '44a6f4713e7a238dea147ef123578da5'),
@@ -77,13 +78,19 @@ INSERT INTO pg_temp.fg_maestro_esperado VALUES
     ('fg_corr_guardia_origen()', 1, 'a0c811c0c66b878fcd55e4b6c17244f9'),
     ('fg_corr_material_guardia()', 1, '6a1e0a448d787e181e9a9a07b3d99dcb'),
     ('fg_corr_movimiento_inmutable()', 1, '5e2b2da0e85539d32565237ca3720a65'),
+    ('fg_corr_rect_documento_guardia()', 1, 'a9bf091fcbc9b7de1bed07239e7dd863'),
+    ('fg_corr_rect_guardia()', 1, '82e324f87b09b07a215226156000c30d'),
     ('fg_corr_serie(c text)', 1, 'f9a58f81f1243d3724875f2798a1b6a9'),
     ('fg_correlativo_alerta', 24, '87a32bfc223338ade73da09d2358c76d'),
     ('fg_correlativo_certificado', 27, '30ff017989931ca0f80765866b15058a'),
     ('fg_correlativo_certificado_sede', 52, 'baaaf592e43eb62d73f8dae4fcd5127e'),
     ('fg_correlativo_material_pendiente', 30, '6b3163a03f2d26338f86b5a55596fca4'),
-    ('fg_correlativo_movimiento', 45, '6c0bd0e39ad2b43121ee696849fd07bd'),
+    ('fg_correlativo_movimiento', 49, 'dbee1bb80bf965a61279b527e054a7a8'),
     ('fg_correlativo_numero_inutilizado', 13, '6f137cfd2771a120070fad24992b3cec'),
+    ('fg_correlativo_rectificacion', 37, '29ff6051707f83e7bc484dd3f0fd8473'),
+    ('fg_correlativo_rectificacion_documento', 32, '39be57fb6c2b72f2c771dc61ac72157b'),
+    ('fg_correlativo_rectificacion_evento', 14, 'ea3a4364374c8b70a0f024226aee3688'),
+    ('fg_correlativo_rectificacion_tramo', 21, '34031422858bf0787bf2ac54c0cfe313'),
     ('fg_correlativo_reserva', 24, '34933f1660c13d8f7bf23c3c63f888d5'),
     ('fg_correlativo_saldo', 12, '6546078a7926cdbba03c90fff034d41a'),
     ('fg_correlativo_sede_config', 10, 'f68780aa2399460b43db3de57ededf72'),
@@ -619,6 +626,20 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION public.fg_central_guardia_rectificacion() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+    IF NEW.recurso = 'CORRELATIVO' AND NEW.entrada > 0 AND EXISTS (SELECT 1 FROM public.fg_correlativo_rectificacion r
+        WHERE r.serie = NEW.serie AND r.estado = 'EN_PROCESO' AND r.id IS DISTINCT FROM NEW.rectificacion_id
+          AND r.nuevo_desde <= NEW.numero_hasta AND r.nuevo_hasta >= NEW.numero_desde) THEN
+        RAISE EXCEPTION 'RANGO_RESERVADO_RECTIFICACION';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
 CREATE FUNCTION public.fg_central_guardia_sede() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public'
@@ -875,6 +896,57 @@ CREATE FUNCTION public.fg_corr_movimiento_inmutable() RETURNS trigger
     AS $$
 BEGIN
     RAISE EXCEPTION 'MOVIMIENTO_INMUTABLE';
+END;
+$$;
+
+CREATE FUNCTION public.fg_corr_rect_documento_guardia() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'RECTIFICACION_INMUTABLE'; END IF;
+    IF TG_OP = 'UPDATE' AND (OLD.estado = 'RESUELTO' OR (NEW.rectificacion_id, NEW.certificado_id, NEW.numero_certificado, NEW.planta_key)
+        IS DISTINCT FROM (OLD.rectificacion_id, OLD.certificado_id, OLD.numero_certificado, OLD.planta_key)) THEN
+        RAISE EXCEPTION 'RECTIFICACION_INMUTABLE';
+    END IF;
+    -- Resuelto = el certificado esta anulado de verdad, o el numero mal registrado ya no es el suyo.
+    IF NEW.estado = 'RESUELTO' AND EXISTS (SELECT 1 FROM public.fg_certificado c WHERE c.id = NEW.certificado_id
+        AND c.numero_certificado = NEW.numero_certificado AND c.estado <> 'ANULADO') THEN
+        RAISE EXCEPTION 'RECTIFICACION_DOCUMENTO_VIGENTE';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE FUNCTION public.fg_corr_rect_guardia() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'RECTIFICACION_INMUTABLE'; END IF;
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.estado <> 'EN_PROCESO' THEN RAISE EXCEPTION 'RECTIFICACION_INMUTABLE'; END IF;
+        IF NOT EXISTS (SELECT 1 FROM public.fg_tipo_certificado t WHERE t.clave = NEW.tipo_certificado_clave AND t.codigo = NEW.serie) THEN
+            RAISE EXCEPTION 'TIPO_INVALIDO';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF OLD.estado = 'COMPLETADA' OR (NEW.idempotencia, NEW.serie, NEW.tipo_certificado_clave, NEW.original_desde, NEW.original_hasta, NEW.nuevo_desde,
+            NEW.nuevo_hasta, NEW.destino, NEW.motivo, NEW.vista_previa, NEW.usuario, NEW.creada_en)
+        IS DISTINCT FROM (OLD.idempotencia, OLD.serie, OLD.tipo_certificado_clave, OLD.original_desde, OLD.original_hasta, OLD.nuevo_desde,
+            OLD.nuevo_hasta, OLD.destino, OLD.motivo, OLD.vista_previa, OLD.usuario, OLD.creada_en) THEN
+        RAISE EXCEPTION 'RECTIFICACION_INMUTABLE';
+    END IF;
+    IF NEW.estado = 'COMPLETADA' THEN
+        IF EXISTS (SELECT 1 FROM public.fg_correlativo_rectificacion_documento d WHERE d.rectificacion_id = NEW.id AND d.estado <> 'RESUELTO') THEN
+            RAISE EXCEPTION 'RECTIFICACION_CON_DOCUMENTOS_PENDIENTES';
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM public.fg_almacen_central_movimiento m WHERE m.rectificacion_id = NEW.id AND m.tipo = 'RECEPCION'
+            AND m.numero_desde = NEW.nuevo_desde AND m.numero_hasta = NEW.nuevo_hasta) THEN
+            RAISE EXCEPTION 'RECTIFICACION_SIN_RANGO_CORREGIDO';
+        END IF;
+    END IF;
+    RETURN NEW;
 END;
 $$;
 
@@ -2845,6 +2917,7 @@ CREATE TABLE public.fg_almacen_central_movimiento (
     observacion character varying(500),
     usuario character varying(80) NOT NULL,
     registrado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    rectificacion_id bigint,
     CONSTRAINT chk_fg_central_destino CHECK ((((tipo)::text = 'DISTRIBUCION'::text) = (planta_destino IS NOT NULL))),
     CONSTRAINT chk_fg_central_reversa CHECK (((((tipo)::text = ANY ((ARRAY['ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[])) = (anula_solicitud IS NOT NULL)) AND ((anula_solicitud IS NULL) OR ((observacion IS NOT NULL) AND (btrim((observacion)::text) <> ''::text))))),
     CONSTRAINT chk_fg_central_sentido CHECK (
@@ -2852,7 +2925,8 @@ CASE
     WHEN ((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DEVOLUCION'::character varying])::text[])) THEN ((entrada > 0) AND (salida = 0))
     ELSE ((salida > 0) AND (entrada = 0))
 END),
-    CONSTRAINT chk_fg_central_tipo CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[]))),
+    CONSTRAINT chk_fg_central_tipo CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying, 'DEVOLUCION'::character varying, 'RECTIFICACION'::character varying])::text[]))),
+    CONSTRAINT chk_fg_rect_central CHECK ((((tipo)::text <> 'RECTIFICACION'::text) OR ((rectificacion_id IS NOT NULL) AND ((recurso)::text = 'CORRELATIVO'::text) AND (observacion IS NOT NULL) AND (btrim((observacion)::text) <> ''::text)))),
     CONSTRAINT fg_almacen_central_movimiento_check1 CHECK ((saldo_posterior = ((saldo_anterior + entrada) - salida))),
     CONSTRAINT fg_almacen_central_movimiento_check5 CHECK (
 CASE
@@ -3012,6 +3086,9 @@ CREATE TABLE public.fg_correlativo_movimiento (
     usuario character varying(80) NOT NULL,
     registrado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     reemplazo_id bigint,
+    rectificacion_id bigint,
+    CONSTRAINT chk_fg_corr_mov_rectificacion CHECK ((((tipo)::text <> 'RECTIFICACION'::text) OR ((rectificacion_id IS NOT NULL) AND ((recurso)::text = 'CORRELATIVO'::text) AND (salida > 0) AND (rango_id IS NOT NULL) AND (motivo IS NOT NULL) AND (btrim((motivo)::text) <> ''::text)))),
+    CONSTRAINT chk_fg_corr_mov_tipo CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'SALDO_INICIAL'::character varying, 'CONSUMO'::character varying, 'ANULACION'::character varying, 'AJUSTE'::character varying, 'PERDIDA'::character varying, 'DETERIORO'::character varying, 'INUTILIZACION'::character varying, 'CIERRE'::character varying, 'COMPENSACION'::character varying, 'RECTIFICACION'::character varying])::text[]))),
     CONSTRAINT fg_correlativo_movimiento_check CHECK (((saldo_posterior = ((saldo_anterior + entrada) - salida)) AND (saldo_posterior >= 0))),
     CONSTRAINT fg_correlativo_movimiento_check1 CHECK (((entrada = 0) OR (salida = 0))),
     CONSTRAINT fg_correlativo_movimiento_check2 CHECK ((((entrada + salida) > 0) OR ((tipo)::text = 'ANULACION'::text))),
@@ -3019,8 +3096,7 @@ CREATE TABLE public.fg_correlativo_movimiento (
     CONSTRAINT fg_correlativo_movimiento_check4 CHECK ((((tipo)::text <> 'COMPENSACION'::text) OR (movimiento_origen_id IS NOT NULL))),
     CONSTRAINT fg_correlativo_movimiento_entrada_check CHECK ((entrada >= 0)),
     CONSTRAINT fg_correlativo_movimiento_recurso_check CHECK (((recurso)::text = ANY ((ARRAY['CORRELATIVO'::character varying, 'HOJA'::character varying, 'STICKER'::character varying])::text[]))),
-    CONSTRAINT fg_correlativo_movimiento_salida_check CHECK ((salida >= 0)),
-    CONSTRAINT fg_correlativo_movimiento_tipo_check CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'SALDO_INICIAL'::character varying, 'CONSUMO'::character varying, 'ANULACION'::character varying, 'AJUSTE'::character varying, 'PERDIDA'::character varying, 'DETERIORO'::character varying, 'INUTILIZACION'::character varying, 'CIERRE'::character varying, 'COMPENSACION'::character varying])::text[])))
+    CONSTRAINT fg_correlativo_movimiento_salida_check CHECK ((salida >= 0))
 );
 
 -- Números perdidos o anulados.
@@ -3031,6 +3107,90 @@ CREATE TABLE public.fg_correlativo_numero_inutilizado (
     numero bigint NOT NULL,
     movimiento_id bigint NOT NULL,
     compensado_por_id bigint
+);
+
+-- Rectificaciones de rangos mal registrados: original, corregido, motivo y estado.
+CREATE TABLE public.fg_correlativo_rectificacion (
+    id bigint NOT NULL,
+    idempotencia uuid NOT NULL,
+    serie character varying(5) NOT NULL,
+    tipo_certificado_clave character varying(30) NOT NULL,
+    original_desde bigint NOT NULL,
+    original_hasta bigint NOT NULL,
+    nuevo_desde bigint NOT NULL,
+    nuevo_hasta bigint NOT NULL,
+    destino character varying(12) NOT NULL,
+    motivo character varying(500) NOT NULL,
+    estado character varying(12) DEFAULT 'EN_PROCESO'::character varying NOT NULL,
+    vista_previa jsonb NOT NULL,
+    error_codigo character varying(80),
+    error_mensaje character varying(1000),
+    proceso_token uuid,
+    proceso_hasta timestamp with time zone,
+    usuario character varying(80) NOT NULL,
+    creada_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    actualizada_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    completada_por character varying(80),
+    completada_en timestamp with time zone,
+    CONSTRAINT chk_fg_corr_rect_cierre CHECK ((((estado)::text = 'COMPLETADA'::text) = ((completada_en IS NOT NULL) AND (completada_por IS NOT NULL)))),
+    CONSTRAINT chk_fg_corr_rect_destino CHECK ((((destino)::text = 'CENTRAL'::text) OR (((destino)::text = 'MISMAS_SEDES'::text) AND ((nuevo_hasta - nuevo_desde) = (original_hasta - original_desde))))),
+    CONSTRAINT chk_fg_corr_rect_distinto CHECK (((nuevo_desde <> original_desde) OR (nuevo_hasta <> original_hasta))),
+    CONSTRAINT chk_fg_corr_rect_estado CHECK (((estado)::text = ANY ((ARRAY['EN_PROCESO'::character varying, 'COMPLETADA'::character varying])::text[]))),
+    CONSTRAINT chk_fg_corr_rect_motivo CHECK ((btrim((motivo)::text) <> ''::text)),
+    CONSTRAINT chk_fg_corr_rect_nuevo CHECK (((nuevo_desde >= 1) AND (nuevo_hasta >= nuevo_desde))),
+    CONSTRAINT chk_fg_corr_rect_original CHECK (((original_desde >= 1) AND (original_hasta >= original_desde)))
+);
+
+-- Certificados y comprobantes de cada rectificación y lo que falta resolver.
+CREATE TABLE public.fg_correlativo_rectificacion_documento (
+    id bigint NOT NULL,
+    rectificacion_id bigint NOT NULL,
+    certificado_id bigint NOT NULL,
+    numero_certificado character varying(100) NOT NULL,
+    planta_key character varying(20) NOT NULL,
+    facturacion_id bigint,
+    nro_comprobante character varying(100),
+    via character varying(15) NOT NULL,
+    estado character varying(22) DEFAULT 'PENDIENTE'::character varying NOT NULL,
+    solicitud_id bigint,
+    ciclo integer DEFAULT 1 NOT NULL,
+    intentos integer DEFAULT 0 NOT NULL,
+    codigo character varying(80),
+    mensaje character varying(1000),
+    respuesta jsonb,
+    actualizado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    resuelto_en timestamp with time zone,
+    CONSTRAINT chk_fg_corr_rect_doc_estado CHECK (((estado)::text = ANY ((ARRAY['PENDIENTE'::character varying, 'EN_PROCESO'::character varying, 'RESUELTO'::character varying, 'ERROR'::character varying, 'REQUIERE_INTERVENCION'::character varying])::text[]))),
+    CONSTRAINT chk_fg_corr_rect_doc_resuelto CHECK ((((estado)::text = 'RESUELTO'::text) = (resuelto_en IS NOT NULL))),
+    CONSTRAINT chk_fg_corr_rect_doc_via CHECK (((via)::text = ANY ((ARRAY['NINGUNA'::character varying, 'ANULACION'::character varying, 'NOTA_CREDITO'::character varying, 'MANUAL'::character varying])::text[])))
+);
+
+-- Historial de cada rectificación. No se edita.
+CREATE TABLE public.fg_correlativo_rectificacion_evento (
+    id bigint NOT NULL,
+    rectificacion_id bigint NOT NULL,
+    documento_id bigint,
+    evento character varying(40) NOT NULL,
+    detalle character varying(1000),
+    datos jsonb,
+    usuario character varying(80) NOT NULL,
+    registrado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL
+);
+
+-- Parte de cada rango rectificado que estaba en el central o en una sede.
+CREATE TABLE public.fg_correlativo_rectificacion_tramo (
+    id bigint NOT NULL,
+    rectificacion_id bigint NOT NULL,
+    planta_key character varying(20),
+    rango_id bigint,
+    numero_desde bigint NOT NULL,
+    numero_hasta bigint NOT NULL,
+    consumidos bigint NOT NULL,
+    retirados bigint NOT NULL,
+    nuevo_rango_id bigint,
+    CONSTRAINT chk_fg_corr_rect_tramo_cantidades CHECK (((consumidos >= 0) AND (retirados >= 0) AND ((consumidos + retirados) <= ((numero_hasta - numero_desde) + 1)))),
+    CONSTRAINT chk_fg_corr_rect_tramo_lugar CHECK (((planta_key IS NULL) = (rango_id IS NULL))),
+    CONSTRAINT chk_fg_corr_rect_tramo_numeros CHECK (((numero_desde >= 1) AND (numero_hasta >= numero_desde)))
 );
 
 -- Números y materiales reservados durante la emisión.
@@ -3206,6 +3366,14 @@ ALTER TABLE public.fg_correlativo_material_pendiente ALTER COLUMN id ADD GENERAT
 ALTER TABLE public.fg_correlativo_movimiento ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_correlativo_movimiento_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
 
 ALTER TABLE public.fg_correlativo_numero_inutilizado ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_correlativo_numero_inutilizado_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
+
+ALTER TABLE public.fg_correlativo_rectificacion_documento ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_correlativo_rectificacion_documento_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
+
+ALTER TABLE public.fg_correlativo_rectificacion_evento ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_correlativo_rectificacion_evento_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
+
+ALTER TABLE public.fg_correlativo_rectificacion ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_correlativo_rectificacion_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
+
+ALTER TABLE public.fg_correlativo_rectificacion_tramo ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_correlativo_rectificacion_tramo_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
 
 ALTER TABLE public.fg_correlativo_reserva ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_correlativo_reserva_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
 
@@ -3725,6 +3893,8 @@ IF current_setting('faregas.instalar') <> 'si' THEN RETURN; END IF;
 
 ALTER TABLE ONLY public.fg_almacen_central_tramo ADD CONSTRAINT excl_fg_central_tramo EXCLUDE USING gist (serie WITH =, int8range(numero_desde, numero_hasta, '[]'::text) WITH &&);
 
+ALTER TABLE ONLY public.fg_correlativo_rectificacion ADD CONSTRAINT excl_fg_corr_rect_nuevo EXCLUDE USING gist (serie WITH =, int8range(nuevo_desde, nuevo_hasta, '[]'::text) WITH &&) WHERE (((estado)::text = 'EN_PROCESO'::text));
+
 ALTER TABLE ONLY public.fg_correlativo_certificado_sede ADD CONSTRAINT excl_fg_corr_serie_numero EXCLUDE USING gist (public.fg_corr_serie((codigo_dg)::text) WITH &&, int8range(rango_inicio, rango_fin, '[]'::text) WITH &&) WHERE ((((estado)::text <> 'ANULADO'::text) AND ((codigo_dg IS NOT NULL) OR ((estado)::text = 'ACTIVO'::text))));
 
 ALTER TABLE ONLY public.fg_correlativo_certificado ADD CONSTRAINT excl_fg_correlativo_rango EXCLUDE USING gist (tipo_certificado_clave WITH =, int8range(nro_inicio, nro_maximo, '[]'::text) WITH &&);
@@ -3759,6 +3929,16 @@ ALTER TABLE ONLY public.fg_correlativo_movimiento ADD CONSTRAINT fg_correlativo_
 
 ALTER TABLE ONLY public.fg_correlativo_numero_inutilizado ADD CONSTRAINT fg_correlativo_numero_inutilizado_pkey PRIMARY KEY (id);
 
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_documento ADD CONSTRAINT fg_correlativo_rectificacion_documento_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_evento ADD CONSTRAINT fg_correlativo_rectificacion_evento_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion ADD CONSTRAINT fg_correlativo_rectificacion_idempotencia_key UNIQUE (idempotencia);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion ADD CONSTRAINT fg_correlativo_rectificacion_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_tramo ADD CONSTRAINT fg_correlativo_rectificacion_tramo_pkey PRIMARY KEY (id);
+
 ALTER TABLE ONLY public.fg_correlativo_reserva ADD CONSTRAINT fg_correlativo_reserva_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.fg_correlativo_saldo ADD CONSTRAINT fg_correlativo_saldo_pkey PRIMARY KEY (planta_key, serie, recurso);
@@ -3768,6 +3948,10 @@ ALTER TABLE ONLY public.fg_correlativo_sede_config ADD CONSTRAINT fg_correlativo
 ALTER TABLE ONLY public.fg_correlativo_tipo_config ADD CONSTRAINT fg_correlativo_tipo_config_pkey PRIMARY KEY (tipo_certificado_clave);
 
 ALTER TABLE ONLY public.fg_correlativo_material_pendiente ADD CONSTRAINT uk_fg_corr_material_reemplazo UNIQUE (reemplazo_id, recurso);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_documento ADD CONSTRAINT uk_fg_corr_rect_doc UNIQUE (rectificacion_id, numero_certificado);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_tramo ADD CONSTRAINT uk_fg_corr_rect_tramo UNIQUE (rectificacion_id, numero_desde);
 
 END $faregas$;
 
@@ -4319,6 +4503,8 @@ ALTER TABLE ONLY public.fg_almacen_central_movimiento ADD CONSTRAINT fg_almacen_
 
 ALTER TABLE ONLY public.fg_almacen_central_movimiento ADD CONSTRAINT fg_almacen_central_movimiento_planta_destino_fkey FOREIGN KEY (planta_destino) REFERENCES public.fg_planta(key);
 
+ALTER TABLE ONLY public.fg_almacen_central_movimiento ADD CONSTRAINT fg_almacen_central_movimiento_rectificacion_id_fkey FOREIGN KEY (rectificacion_id) REFERENCES public.fg_correlativo_rectificacion(id);
+
 ALTER TABLE ONLY public.fg_almacen_central_movimiento ADD CONSTRAINT fg_almacen_central_movimiento_tipo_certificado_clave_fkey FOREIGN KEY (tipo_certificado_clave) REFERENCES public.fg_tipo_certificado(clave);
 
 ALTER TABLE ONLY public.fg_correlativo_alerta ADD CONSTRAINT fg_correlativo_alerta_notificacion_id_fkey FOREIGN KEY (notificacion_id) REFERENCES public.fg_notificacion(id) ON DELETE SET NULL;
@@ -4345,6 +4531,8 @@ ALTER TABLE ONLY public.fg_correlativo_movimiento ADD CONSTRAINT fg_correlativo_
 
 ALTER TABLE ONLY public.fg_correlativo_movimiento ADD CONSTRAINT fg_correlativo_movimiento_rango_id_fkey FOREIGN KEY (rango_id) REFERENCES public.fg_correlativo_certificado_sede(id);
 
+ALTER TABLE ONLY public.fg_correlativo_movimiento ADD CONSTRAINT fg_correlativo_movimiento_rectificacion_id_fkey FOREIGN KEY (rectificacion_id) REFERENCES public.fg_correlativo_rectificacion(id);
+
 ALTER TABLE ONLY public.fg_correlativo_movimiento ADD CONSTRAINT fg_correlativo_movimiento_reemplazo_id_fkey FOREIGN KEY (reemplazo_id) REFERENCES public.fg_certificado_reemplazo(id);
 
 ALTER TABLE ONLY public.fg_correlativo_numero_inutilizado ADD CONSTRAINT fg_correlativo_numero_inutilizado_compensado_por_id_fkey FOREIGN KEY (compensado_por_id) REFERENCES public.fg_correlativo_movimiento(id);
@@ -4352,6 +4540,30 @@ ALTER TABLE ONLY public.fg_correlativo_numero_inutilizado ADD CONSTRAINT fg_corr
 ALTER TABLE ONLY public.fg_correlativo_numero_inutilizado ADD CONSTRAINT fg_correlativo_numero_inutilizado_movimiento_id_fkey FOREIGN KEY (movimiento_id) REFERENCES public.fg_correlativo_movimiento(id);
 
 ALTER TABLE ONLY public.fg_correlativo_numero_inutilizado ADD CONSTRAINT fg_correlativo_numero_inutilizado_rango_id_fkey FOREIGN KEY (rango_id) REFERENCES public.fg_correlativo_certificado_sede(id);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_documento ADD CONSTRAINT fg_correlativo_rectificacion_documento_certificado_id_fkey FOREIGN KEY (certificado_id) REFERENCES public.fg_certificado(id);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_documento ADD CONSTRAINT fg_correlativo_rectificacion_documento_facturacion_id_fkey FOREIGN KEY (facturacion_id) REFERENCES public.fg_facturacion(id);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_documento ADD CONSTRAINT fg_correlativo_rectificacion_documento_planta_key_fkey FOREIGN KEY (planta_key) REFERENCES public.fg_planta(key);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_documento ADD CONSTRAINT fg_correlativo_rectificacion_documento_rectificacion_id_fkey FOREIGN KEY (rectificacion_id) REFERENCES public.fg_correlativo_rectificacion(id);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_documento ADD CONSTRAINT fg_correlativo_rectificacion_documento_solicitud_id_fkey FOREIGN KEY (solicitud_id) REFERENCES public.fg_solicitud_operacion(id);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_evento ADD CONSTRAINT fg_correlativo_rectificacion_evento_documento_id_fkey FOREIGN KEY (documento_id) REFERENCES public.fg_correlativo_rectificacion_documento(id);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_evento ADD CONSTRAINT fg_correlativo_rectificacion_evento_rectificacion_id_fkey FOREIGN KEY (rectificacion_id) REFERENCES public.fg_correlativo_rectificacion(id);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion ADD CONSTRAINT fg_correlativo_rectificacion_tipo_certificado_clave_fkey FOREIGN KEY (tipo_certificado_clave) REFERENCES public.fg_tipo_certificado(clave);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_tramo ADD CONSTRAINT fg_correlativo_rectificacion_tramo_nuevo_rango_id_fkey FOREIGN KEY (nuevo_rango_id) REFERENCES public.fg_correlativo_certificado_sede(id);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_tramo ADD CONSTRAINT fg_correlativo_rectificacion_tramo_planta_key_fkey FOREIGN KEY (planta_key) REFERENCES public.fg_planta(key);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_tramo ADD CONSTRAINT fg_correlativo_rectificacion_tramo_rango_id_fkey FOREIGN KEY (rango_id) REFERENCES public.fg_correlativo_certificado_sede(id);
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion_tramo ADD CONSTRAINT fg_correlativo_rectificacion_tramo_rectificacion_id_fkey FOREIGN KEY (rectificacion_id) REFERENCES public.fg_correlativo_rectificacion(id);
 
 ALTER TABLE ONLY public.fg_correlativo_reserva ADD CONSTRAINT fg_correlativo_reserva_certificado_id_fkey FOREIGN KEY (certificado_id) REFERENCES public.fg_certificado(id);
 
@@ -4707,6 +4919,8 @@ CREATE INDEX idx_fg_corr_sede_planta ON public.fg_correlativo_certificado_sede U
 
 CREATE INDEX idx_fg_correlativo_certificado_listado ON public.fg_correlativo_certificado USING btree (planta_key, tipo_certificado_clave, modalidad, activo);
 
+CREATE INDEX ix_fg_central_mov_rectificacion ON public.fg_almacen_central_movimiento USING btree (rectificacion_id) WHERE (rectificacion_id IS NOT NULL);
+
 CREATE INDEX ix_fg_central_mov_serie ON public.fg_almacen_central_movimiento USING btree (serie, recurso, id DESC);
 
 CREATE INDEX ix_fg_corr_alerta_pendiente ON public.fg_correlativo_alerta USING btree (proximo_intento) WHERE ((estado)::text = 'PENDIENTE'::text);
@@ -4719,7 +4933,19 @@ CREATE INDEX ix_fg_corr_mov_certificado ON public.fg_correlativo_movimiento USIN
 
 CREATE INDEX ix_fg_corr_mov_fecha ON public.fg_correlativo_movimiento USING btree (registrado_en DESC, id DESC);
 
+CREATE INDEX ix_fg_corr_mov_rectificacion ON public.fg_correlativo_movimiento USING btree (rectificacion_id) WHERE (rectificacion_id IS NOT NULL);
+
 CREATE INDEX ix_fg_corr_mov_serie ON public.fg_correlativo_movimiento USING btree (planta_key, serie, recurso, id DESC);
+
+CREATE INDEX ix_fg_corr_rect_doc_certificado ON public.fg_correlativo_rectificacion_documento USING btree (certificado_id);
+
+CREATE INDEX ix_fg_corr_rect_doc_estado ON public.fg_correlativo_rectificacion_documento USING btree (rectificacion_id, estado, id);
+
+CREATE INDEX ix_fg_corr_rect_evento ON public.fg_correlativo_rectificacion_evento USING btree (rectificacion_id, id);
+
+CREATE INDEX ix_fg_corr_rect_fecha ON public.fg_correlativo_rectificacion USING btree (id DESC, estado);
+
+CREATE INDEX ix_fg_corr_rect_tramo_rango ON public.fg_correlativo_rectificacion_tramo USING btree (rango_id);
 
 CREATE INDEX ix_fg_corr_reserva_serie ON public.fg_correlativo_reserva USING btree (planta_key, serie, estado, id) WHERE ((estado)::text = ANY ((ARRAY['ACTIVA'::character varying, 'PENDIENTE'::character varying])::text[]));
 
@@ -4898,6 +5124,8 @@ CREATE TRIGGER fg_central_aplicar BEFORE INSERT ON public.fg_almacen_central_mov
 
 CREATE CONSTRAINT TRIGGER fg_central_contraparte AFTER INSERT ON public.fg_almacen_central_movimiento DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.fg_central_contraparte();
 
+CREATE TRIGGER fg_central_guardia_rectificacion BEFORE INSERT ON public.fg_almacen_central_movimiento FOR EACH ROW EXECUTE FUNCTION public.fg_central_guardia_rectificacion();
+
 CREATE TRIGGER fg_central_guardia_sede BEFORE INSERT ON public.fg_correlativo_certificado_sede FOR EACH ROW EXECUTE FUNCTION public.fg_central_guardia_sede();
 
 CREATE TRIGGER fg_central_inmutable BEFORE DELETE OR UPDATE OR TRUNCATE ON public.fg_almacen_central_movimiento FOR EACH STATEMENT EXECUTE FUNCTION public.fg_corr_movimiento_inmutable();
@@ -4911,6 +5139,12 @@ CREATE TRIGGER fg_corr_guardia_origen BEFORE INSERT ON public.fg_correlativo_mov
 CREATE TRIGGER fg_corr_material_guardia BEFORE INSERT OR DELETE OR UPDATE ON public.fg_correlativo_material_pendiente FOR EACH ROW EXECUTE FUNCTION public.fg_corr_material_guardia();
 
 CREATE TRIGGER fg_corr_movimiento_inmutable BEFORE DELETE OR UPDATE OR TRUNCATE ON public.fg_correlativo_movimiento FOR EACH STATEMENT EXECUTE FUNCTION public.fg_corr_movimiento_inmutable();
+
+CREATE TRIGGER fg_corr_rect_documento_guardia BEFORE INSERT OR DELETE OR UPDATE ON public.fg_correlativo_rectificacion_documento FOR EACH ROW EXECUTE FUNCTION public.fg_corr_rect_documento_guardia();
+
+CREATE TRIGGER fg_corr_rect_evento_inmutable BEFORE DELETE OR UPDATE OR TRUNCATE ON public.fg_correlativo_rectificacion_evento FOR EACH STATEMENT EXECUTE FUNCTION public.fg_corr_movimiento_inmutable();
+
+CREATE TRIGGER fg_corr_rect_guardia BEFORE INSERT OR DELETE OR UPDATE ON public.fg_correlativo_rectificacion FOR EACH ROW EXECUTE FUNCTION public.fg_corr_rect_guardia();
 
 END $faregas$;
 
@@ -4970,6 +5204,8 @@ COMMENT ON TABLE public.fg_correlativo_material_pendiente IS 'FAREGAS_MATERIAL01
 COMMENT ON COLUMN public.fg_correlativo_material_pendiente.cantidad_prevista IS 'NULL = el tipo no tiene configurada la cantidad; no se supone ninguna';
 
 COMMENT ON TABLE public.fg_correlativo_movimiento IS 'FAREGAS_KARDEX016';
+
+COMMENT ON TABLE public.fg_correlativo_rectificacion IS 'FAREGAS_RECTIFICACION022';
 
 COMMENT ON COLUMN public.fg_descuento.tipo IS 'Tipo de campaña FAREGAS: CAMPANA, ALIANZA, CONVENIO o PROMOCION';
 
@@ -5067,6 +5303,7 @@ INSERT INTO public.fg_permiso (clave, nombre, modulo, descripcion, activo) VALUE
     ('FAREGAS_CORRELATIVOS_CERRAR', 'Correlativos: cerrar, anular y archivar rangos', 'FAREGAS', 'Cierra rangos, anula los que no tienen uso y archiva los terminados. Requiere el submodulo Correlativos', TRUE),
     ('FAREGAS_CORRELATIVOS_COMPENSAR', 'Correlativos: compensar movimientos', 'FAREGAS', 'Corrige un movimiento del kardex con su compensacion. Requiere el submodulo Correlativos', TRUE),
     ('FAREGAS_CORRELATIVOS_CONFIGURAR', 'Correlativos: configurar hojas y stickers (todas las sedes)', 'FAREGAS', 'Define cuantas hojas y stickers consume cada tipo, para todas las sedes. Requiere el submodulo Correlativos', TRUE),
+    ('FAREGAS_CORRELATIVOS_RECTIFICAR', 'Rectificar correlativos', 'FAREGAS', 'Corrige un rango de correlativos mal registrado, con la anulacion de sus certificados y comprobantes. Requiere el submodulo Correlativos', TRUE),
     ('FAREGAS_ESQUELA_DOCUMENTOS', 'Certificación por esquela: consultar documentos', 'FAREGAS', 'Descarga los documentos de esquela de sus sedes', TRUE),
     ('FAREGAS_ESQUELA_EMITIR', 'Certificación por esquela: emitir', 'FAREGAS', 'Emite el certificado por esquela o registra que la reinspección resultó desaprobada', TRUE),
     ('FAREGAS_ESQUELA_HISTORIAL', 'Certificación por esquela: consultar historial de reemplazos', 'FAREGAS', 'Consulta la cadena de reemplazos por esquela y su detalle', TRUE),
@@ -5373,6 +5610,7 @@ GRANT USAGE ON SCHEMA public TO faregas_app_user;
 
 REVOKE ALL ON FUNCTION public.fg_central_aplicar() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_central_contraparte() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_central_guardia_rectificacion() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_central_guardia_sede() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_cert_numero_no_reutilizable() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_cert_reemplazo_guardia() FROM PUBLIC;
@@ -5382,6 +5620,8 @@ REVOKE ALL ON FUNCTION public.fg_chip_pendiente_guardia() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_corr_aplicar_movimiento() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_corr_guardia_origen() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_corr_material_guardia() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_corr_rect_documento_guardia() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_corr_rect_guardia() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_gestionar_cuenta_bancaria(p_cuenta_esperada text, p_cuenta_nueva text, p_motivo text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_preservar_cuenta_bancaria() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_preservar_rotacion_cuenta() FROM PUBLIC;
@@ -5446,6 +5686,11 @@ GRANT UPDATE(conciliado_motivo) ON TABLE public.fg_correlativo_material_pendient
 GRANT SELECT,INSERT ON TABLE public.fg_correlativo_movimiento TO faregas_app_user;
 GRANT SELECT,INSERT ON TABLE public.fg_correlativo_numero_inutilizado TO faregas_app_user;
 GRANT UPDATE(compensado_por_id) ON TABLE public.fg_correlativo_numero_inutilizado TO faregas_app_user;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.fg_correlativo_rectificacion TO faregas_app_user;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.fg_correlativo_rectificacion_documento TO faregas_app_user;
+GRANT SELECT,INSERT ON TABLE public.fg_correlativo_rectificacion_evento TO faregas_app_user;
+GRANT SELECT,INSERT ON TABLE public.fg_correlativo_rectificacion_tramo TO faregas_app_user;
+GRANT UPDATE(nuevo_rango_id) ON TABLE public.fg_correlativo_rectificacion_tramo TO faregas_app_user;
 GRANT SELECT,INSERT,UPDATE ON TABLE public.fg_correlativo_reserva TO faregas_app_user;
 GRANT SELECT ON TABLE public.fg_correlativo_saldo TO faregas_app_user;
 GRANT UPDATE(ciclo) ON TABLE public.fg_correlativo_saldo TO faregas_app_user;
@@ -5553,7 +5798,7 @@ BEGIN
     IF diferencias IS NOT NULL THEN
         RAISE EXCEPTION 'La instalación no coincide con lo esperado. Se revierte todo.' USING DETAIL = diferencias;
     END IF;
-    IF current_setting('faregas.instalar') = 'si' THEN RAISE NOTICE 'FAREGAS instalado: 99 tablas comprobadas.'; END IF;
+    IF current_setting('faregas.instalar') = 'si' THEN RAISE NOTICE 'FAREGAS instalado: 103 tablas comprobadas.'; END IF;
 END $faregas$;
 
 COMMIT;

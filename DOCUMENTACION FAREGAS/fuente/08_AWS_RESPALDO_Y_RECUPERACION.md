@@ -17,12 +17,20 @@ Se entrega un ZIP hecho desde estos repositorios, con solo los archivos que camb
 
 1. Compare la huella del ZIP con la entregada: `(Get-FileHash .\paquete.zip -Algorithm SHA256).Hash`.
 2. Respalde la base si hay migración.
-3. Ejecute el SQL en este orden: `_previa` (ninguna fila debe decir BLOQUEA), migración, `_verificacion` (todo OK). El paquete de la 021 lo hace solo, con respaldo de las tablas que toca: `-Accion PrevalidarBase`, `-Accion MigrarBase` y `-Accion VerificarBase`.
+3. Ejecute el SQL en este orden: `_previa` (ninguna fila debe decir BLOQUEA), migración, `_verificacion` (todo OK). Los paquetes de la 021 y la 022 lo hacen solos, con respaldo de las tablas que tocan: `-Accion PrevalidarBase`, `-Accion MigrarBase` y `-Accion VerificarBase`.
 4. `-Accion Prevalidar`. Comprueba que el servidor tiene la versión esperada. No cambia nada.
 5. `-Accion Instalar`. Respalda, copia, reinicia solo el Node de FAREGAS y comprueba. Si falla, restaura.
 6. `-Accion Verificar` y prueba en el navegador con Ctrl+F5.
 
 Los pasos 2 y 3 solo se hacen si el paquete trae SQL. Primero va la base y después el código. Cada instalador exige la versión exacta anterior, así que no se saltan entregas ni se repiten las antiguas. Los que ya se usaron están en `modules/faregas/instalacion/entregas/`, como registro.
+
+### Próxima entrega: rectificación de correlativos
+
+Paquete `FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL`, con la migración 022. **Requiere instalado antes `FAREGAS_STOCK_CENTRAL_FINAL`**, con su migración 021. Si no lo está, se detiene sin cambiar nada.
+
+- Después de instalar, entregue el permiso a un perfil: `-Accion AsignarPermiso -Perfil <clave>`. Sin ese paso nadie ve el submódulo.
+- No repita la migración 021 después de la 022: volvería a la lista anterior de tipos de movimiento.
+- Las notas de crédito salen solo si el servidor tiene activa la cola (`NUBEFACT_NOTAS_AUTO_EMISSION_ENABLED` y, en DEMO, `FAREGAS_NOTAS_CREDITO_CRON_DEMO_ENABLED`). Si no, la rectificación queda esperando.
 
 ### Compilar el frontend para AWS
 

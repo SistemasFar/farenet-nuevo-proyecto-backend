@@ -1,6 +1,6 @@
 # Catálogo de endpoints
 
-Generado desde las rutas reales con `herramientas/generar-endpoints.cjs`. Son **367 rutas** en 20 archivos, más tres que define `app.js`: `GET /api/health` (el servicio responde), `GET /api/ready` (la base responde) y `/api-docs` (Swagger).
+Generado desde las rutas reales con `herramientas/generar-endpoints.cjs`. Son **373 rutas** en 20 archivos, más tres que define `app.js`: `GET /api/health` (el servicio responde), `GET /api/ready` (la base responde) y `/api-docs` (Swagger).
 
 Cómo leer la columna **Acceso**:
 
@@ -138,6 +138,11 @@ Archivo: `modules/faregas/routes/faregas-certificados.routes.js`
 | POST | `/api/faregas/certificados/correlativos-sede/almacen-central/recepciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_CENTRAL_RECIBIR` | `faregas-almacen-central.controller → recibir` |
 | POST | `/api/faregas/certificados/correlativos-sede/almacen-central/recepciones/:solicitud/anular` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_CENTRAL_RECIBIR` | `faregas-almacen-central.controller → anularRecepcion` |
 | POST | `/api/faregas/certificados/correlativos-sede/almacen-central/distribuciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_CENTRAL_DISTRIBUIR` | `faregas-almacen-central.controller → distribuir` |
+| GET | `/api/faregas/certificados/correlativos-sede/rectificaciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_RECTIFICAR` | `faregas-correlativos-rectificacion.controller → listar` |
+| POST | `/api/faregas/certificados/correlativos-sede/rectificaciones/vista-previa` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_RECTIFICAR` | `faregas-correlativos-rectificacion.controller → vistaPrevia` |
+| POST | `/api/faregas/certificados/correlativos-sede/rectificaciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_RECTIFICAR` | `faregas-correlativos-rectificacion.controller → iniciar` |
+| GET | `/api/faregas/certificados/correlativos-sede/rectificaciones/:id` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_RECTIFICAR` | `faregas-correlativos-rectificacion.controller → detalle` |
+| POST | `/api/faregas/certificados/correlativos-sede/rectificaciones/:id/procesar` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_RECTIFICAR` | `faregas-correlativos-rectificacion.controller → procesar` |
 | GET | `/api/faregas/certificados/correlativos-sede/central-disponible` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-almacen-central.controller → disponible` |
 | GET | `/api/faregas/certificados/correlativos-sede/catalogo` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → catalogo` |
 | GET | `/api/faregas/certificados/correlativos-sede/disponibilidad` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → disponibilidad` |
@@ -223,6 +228,7 @@ Archivo: `modules/faregas/routes/faregas-certificados.routes.js`
 | GET | `/api/faregas/certificados/borradores/:id/facturacion/pdf-nubefact` | Sesión; `MENU_INICIO` | `faregas-facturacion.controller → descargarPdfNubefact` |
 | GET | `/api/faregas/certificados/borradores/:id/facturacion/html` | Sesión; `MENU_INICIO` | `faregas-facturacion.controller → obtenerHtmlFaregas` |
 | POST | `/api/faregas/certificados/borradores/:id/facturacion/regenerar-pdf` | Sesión; `MENU_INICIO` | `faregas-facturacion.controller → regenerarPdfFaregas` |
+| GET | `/api/faregas/certificados/facturacion/documentos/:origen/:documentoId/:formato` | Sesión; `MENU_INICIO` o `MENU_FACTURACION_COMPROBANTES` o `MENU_CHIPS_VENTAS` o `FAREGAS_SOLICITUD_VER` | `faregas-documentos-electronicos.controller → descargarDocumentoElectronico` |
 | GET | `/api/faregas/certificados/facturacion/:facturacionId/pdf` | Sesión; `MENU_FACTURACION_COMPROBANTES` | `faregas-facturacion.controller → descargarPdfFaregasPorFacturacionId` |
 | POST | `/api/faregas/certificados/facturacion/:facturacionId/regenerar-pdf` | Sesión; `MENU_FACTURACION_COMPROBANTES` | `faregas-facturacion.controller → regenerarPdfFaregasPorFacturacionId` |
 | GET | `/api/faregas/certificados/borradores/:id/previsualizacion` | Sesión; `MENU_INICIO` | `faregas-certificados.controller → obtenerPrevisualizacion` |

@@ -1,5 +1,5 @@
 -- FAREGAS_DATABASE_DIAGNOSTIC.sql
--- Estado general de una base con FAREGAS instalado hasta la migración 021. Solo lectura: no muestra datos de clientes.
+-- Estado general de una base con FAREGAS instalado hasta la migración 022. Solo lectura: no muestra datos de clientes.
 -- Devuelve una sola tabla. "REVISAR" pide atención y "INFORMATIVO" solo describe.
 -- Los conteos de fg_* exigen un usuario con SELECT en esas tablas.
 

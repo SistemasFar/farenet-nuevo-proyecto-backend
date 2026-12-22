@@ -61,6 +61,20 @@ El certificado reemplazado **no admite anulación ni nota de crédito**, porque 
 
 Los diseños están en `templates/` y se ajustan en **Configuración > Formatos**. Cada formato tiene versiones y el certificado recuerda con cuál se emitió, de modo que cambiar un diseño no altera los anteriores. El PDF se genera con Chrome o Edge instalado en el servidor.
 
+## Nombres de los archivos descargados
+
+Todo documento se descarga con su número real. El nombre lo arma el backend en un solo lugar, `faregas-nombre-archivo.service.js`, y la pantalla lo respeta:
+
+| Documento | Ejemplo |
+|---|---|
+| Certificado | `Certificado_DG-22-0800001.pdf` |
+| Duplicado | `Certificado_Duplicado_DG-39-000001.pdf` |
+| Sustento de esquela | `Esquela_DG-22-0800001.pdf`, con la extensión del archivo que se adjuntó |
+| Comprobantes, en PDF, XML y CDR | `Factura_F001-00001234.pdf`, `Boleta_B001-00001234.xml`, `Nota_Credito_FC01-00000125.pdf` |
+| Reportes y listados | Nombre del reporte, sede y periodo o filtros |
+
+Los archivos guardados en el servidor conservan sus rutas: solo cambia el nombre con que se descargan.
+
 ## Dónde está el código
 
 | Tema | Archivo en `modules/faregas/services/` |
@@ -69,6 +83,7 @@ Los diseños están en `templates/` y se ajustan en **Configuración > Formatos*
 | Esquela | `faregas-certificado-esquela.service.js` |
 | Cambio de número | `faregas-certificado-reemplazo.service.js` |
 | Rectificación y duplicado | `faregas-rectificaciones.service.js`, `faregas-duplicados.service.js` |
+| Nombre de los archivos | `faregas-nombre-archivo.service.js` |
 | Formatos y PDF | `faregas-formatos*.js`, `faregas-certificado-pdf.service.js`, `faregas-pdf-generator.service.js` |
 
 En el frontend: `views/NuevoCertificado` y `views/Inicio`.

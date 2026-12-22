@@ -58,6 +58,7 @@ Los permisos **sin perfil** no se entregan solos: hay que asignarlos a propósit
 | `FAREGAS_CORRELATIVOS_CERRAR` | Correlativos: cerrar, anular y archivar rangos | **Sin perfil** |
 | `FAREGAS_CORRELATIVOS_COMPENSAR` | Correlativos: compensar movimientos | **Sin perfil** |
 | `FAREGAS_CORRELATIVOS_CONFIGURAR` | Correlativos: configurar hojas y stickers (todas las sedes) | **Sin perfil** |
+| `FAREGAS_CORRELATIVOS_RECTIFICAR` | Rectificar correlativos | **Sin perfil** |
 | `FAREGAS_ESQUELA_DOCUMENTOS` | Certificación por esquela: consultar documentos | **Sin perfil** |
 | `FAREGAS_ESQUELA_EMITIR` | Certificación por esquela: emitir | **Sin perfil** |
 | `FAREGAS_ESQUELA_HISTORIAL` | Certificación por esquela: consultar historial de reemplazos | **Sin perfil** |

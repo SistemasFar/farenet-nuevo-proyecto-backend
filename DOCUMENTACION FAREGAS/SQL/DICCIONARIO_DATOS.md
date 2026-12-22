@@ -4,17 +4,17 @@ Generado desde el esquema real con `herramientas/generar-sql.cjs`. No lo edite a
 
 | Objeto | Cantidad |
 |---|---|
-| Tablas | 99 |
-| Columnas | 1322 |
-| Índices | 322 |
-| Restricciones | 660 (99 primarias, 257 foráneas, 63 únicas, 236 de validación, 3 de exclusión) |
-| Funciones | 20 |
-| Triggers | 21 |
+| Tablas | 103 |
+| Columnas | 1379 |
+| Índices | 337 |
+| Restricciones | 697 (103 primarias, 271 foráneas, 66 únicas, 251 de validación, 4 de exclusión) |
+| Funciones | 23 |
+| Triggers | 25 |
 | Vistas | 3 |
-| Secuencias | 68 |
-| Permisos del sistema | 68 |
+| Secuencias | 72 |
+| Permisos del sistema | 69 |
 | Perfiles iniciales | 11 |
-| Privilegios de la cuenta de la aplicación | 428 |
+| Privilegios de la cuenta de la aplicación | 439 |
 
 **PK** es la clave primaria y **FK** la tabla y columna a la que apunta. "Obligatoria" significa que no admite valores vacíos.
 
@@ -30,7 +30,7 @@ Generado desde el esquema real con `herramientas/generar-sql.cjs`. No lo edite a
 - [Ventas, caja y pagos](#ventas-caja-y-pagos): [`fg_operacion_comercial`](#fg_operacion_comercial), [`fg_operacion_detalle`](#fg_operacion_detalle), [`fg_operacion_detalle_chip`](#fg_operacion_detalle_chip), [`fg_venta`](#fg_venta), [`fg_venta_detalle`](#fg_venta_detalle), [`fg_orden_pago`](#fg_orden_pago), [`fg_pago`](#fg_pago), [`fg_pago_preparacion`](#fg_pago_preparacion), [`fg_pago_confirmacion`](#fg_pago_confirmacion), [`fg_pago_confirmacion_solicitud`](#fg_pago_confirmacion_solicitud), [`fg_pago_devolucion`](#fg_pago_devolucion), [`fg_pago_devolucion_detalle`](#fg_pago_devolucion_detalle), [`fg_pago_caja_corte`](#fg_pago_caja_corte), [`fg_cuenta_bancaria`](#fg_cuenta_bancaria), [`fg_cuenta_bancaria_rotacion`](#fg_cuenta_bancaria_rotacion)
 - [Facturación electrónica](#facturación-electrónica): [`fg_serie_comprobante`](#fg_serie_comprobante), [`fg_facturacion`](#fg_facturacion), [`fg_facturacion_cuota`](#fg_facturacion_cuota), [`fg_facturacion_intento`](#fg_facturacion_intento), [`fg_facturacion_contingencia`](#fg_facturacion_contingencia), [`fg_credito`](#fg_credito), [`fg_debito`](#fg_debito), [`fg_nota_credito_trabajo`](#fg_nota_credito_trabajo), [`fg_documento_anulacion`](#fg_documento_anulacion), [`fg_documento_electronico_operacion`](#fg_documento_electronico_operacion)
 - [Chips e inventario](#chips-e-inventario): [`fg_producto_inventariable`](#fg_producto_inventariable), [`fg_producto_inventariable_sede`](#fg_producto_inventariable_sede), [`fg_inventario_cantidad_movimiento`](#fg_inventario_cantidad_movimiento), [`fg_chip`](#fg_chip), [`fg_chip_movimiento`](#fg_chip_movimiento), [`fg_certificado_chip`](#fg_certificado_chip), [`fg_chip_codigo_reserva`](#fg_chip_codigo_reserva), [`fg_chip_inventario_pendiente`](#fg_chip_inventario_pendiente), [`fg_chip_almacen_central`](#fg_chip_almacen_central), [`fg_chip_almacen_central_saldo`](#fg_chip_almacen_central_saldo)
-- [Correlativos, hojas y stickers](#correlativos-hojas-y-stickers): [`fg_correlativo_certificado`](#fg_correlativo_certificado), [`fg_correlativo_certificado_sede`](#fg_correlativo_certificado_sede), [`fg_correlativo_tipo_config`](#fg_correlativo_tipo_config), [`fg_correlativo_sede_config`](#fg_correlativo_sede_config), [`fg_correlativo_saldo`](#fg_correlativo_saldo), [`fg_correlativo_movimiento`](#fg_correlativo_movimiento), [`fg_correlativo_reserva`](#fg_correlativo_reserva), [`fg_correlativo_numero_inutilizado`](#fg_correlativo_numero_inutilizado), [`fg_correlativo_material_pendiente`](#fg_correlativo_material_pendiente), [`fg_correlativo_alerta`](#fg_correlativo_alerta), [`fg_almacen_central_movimiento`](#fg_almacen_central_movimiento), [`fg_almacen_central_saldo`](#fg_almacen_central_saldo), [`fg_almacen_central_tramo`](#fg_almacen_central_tramo)
+- [Correlativos, hojas y stickers](#correlativos-hojas-y-stickers): [`fg_correlativo_certificado`](#fg_correlativo_certificado), [`fg_correlativo_certificado_sede`](#fg_correlativo_certificado_sede), [`fg_correlativo_tipo_config`](#fg_correlativo_tipo_config), [`fg_correlativo_sede_config`](#fg_correlativo_sede_config), [`fg_correlativo_saldo`](#fg_correlativo_saldo), [`fg_correlativo_movimiento`](#fg_correlativo_movimiento), [`fg_correlativo_reserva`](#fg_correlativo_reserva), [`fg_correlativo_numero_inutilizado`](#fg_correlativo_numero_inutilizado), [`fg_correlativo_material_pendiente`](#fg_correlativo_material_pendiente), [`fg_correlativo_alerta`](#fg_correlativo_alerta), [`fg_almacen_central_movimiento`](#fg_almacen_central_movimiento), [`fg_almacen_central_saldo`](#fg_almacen_central_saldo), [`fg_almacen_central_tramo`](#fg_almacen_central_tramo), [`fg_correlativo_rectificacion`](#fg_correlativo_rectificacion), [`fg_correlativo_rectificacion_tramo`](#fg_correlativo_rectificacion_tramo), [`fg_correlativo_rectificacion_documento`](#fg_correlativo_rectificacion_documento), [`fg_correlativo_rectificacion_evento`](#fg_correlativo_rectificacion_evento)
 - [Auditoría y notificaciones](#auditoría-y-notificaciones): [`fg_auditoria_acceso`](#fg_auditoria_acceso), [`fg_auditoria_config`](#fg_auditoria_config), [`fg_notificacion`](#fg_notificacion), [`fg_notificacion_destinatario`](#fg_notificacion_destinatario)
 
 ## Usuarios, perfiles y permisos
@@ -294,7 +294,7 @@ Sedes, con su dirección, teléfono y correo corporativo.
 
 - `idx_fg_planta_empresa`: `btree (empresa_key, activo, nombre)`
 
-La usan: `fg_almacen_central_movimiento`, `fg_certificado`, `fg_certificado_duplicado`, `fg_certificado_esquela`, `fg_certificado_gnv`, `fg_certificado_reemplazo`, `fg_chip`, `fg_chip_almacen_central`, `fg_chip_codigo_reserva`, `fg_chip_inventario_pendiente`, `fg_chip_movimiento`, `fg_correlativo_alerta`, `fg_correlativo_certificado`, `fg_correlativo_certificado_sede`, `fg_correlativo_material_pendiente`, `fg_correlativo_movimiento`, `fg_correlativo_reserva`, `fg_correlativo_saldo`, `fg_correlativo_sede_config`, `fg_credito`, `fg_debito`, `fg_descuento`, `fg_descuentocliente`, `fg_descuentodetalle`, `fg_facturacion`, `fg_facturacion_contingencia`, `fg_inventario_cantidad_movimiento`, `fg_nota_credito_trabajo`, `fg_operacion_comercial`, `fg_pago_confirmacion`, `fg_pago_devolucion`, `fg_perfil_planta`, `fg_producto_inventariable_sede`, `fg_producto_sede`, `fg_serie_comprobante`, `fg_solicitud_operacion`, `fg_taller_autorizado`, `fg_tarifa`, `fg_usuario_planta`, `fg_usuario_sesion`.
+La usan: `fg_almacen_central_movimiento`, `fg_certificado`, `fg_certificado_duplicado`, `fg_certificado_esquela`, `fg_certificado_gnv`, `fg_certificado_reemplazo`, `fg_chip`, `fg_chip_almacen_central`, `fg_chip_codigo_reserva`, `fg_chip_inventario_pendiente`, `fg_chip_movimiento`, `fg_correlativo_alerta`, `fg_correlativo_certificado`, `fg_correlativo_certificado_sede`, `fg_correlativo_material_pendiente`, `fg_correlativo_movimiento`, `fg_correlativo_rectificacion_documento`, `fg_correlativo_rectificacion_tramo`, `fg_correlativo_reserva`, `fg_correlativo_saldo`, `fg_correlativo_sede_config`, `fg_credito`, `fg_debito`, `fg_descuento`, `fg_descuentocliente`, `fg_descuentodetalle`, `fg_facturacion`, `fg_facturacion_contingencia`, `fg_inventario_cantidad_movimiento`, `fg_nota_credito_trabajo`, `fg_operacion_comercial`, `fg_pago_confirmacion`, `fg_pago_devolucion`, `fg_perfil_planta`, `fg_producto_inventariable_sede`, `fg_producto_sede`, `fg_serie_comprobante`, `fg_solicitud_operacion`, `fg_taller_autorizado`, `fg_tarifa`, `fg_usuario_planta`, `fg_usuario_sesion`.
 
 ### fg_empresa_facturador
 
@@ -807,7 +807,7 @@ Reglas:
 - `ck_fg_tipo_certificado_ancho_correlativo`: `CHECK (((ancho_correlativo IS NULL) OR ((ancho_correlativo >= 1) AND (ancho_correlativo <= 12))))`
 - `fg_tipo_certificado_codigo_key`: `UNIQUE (codigo)`
 
-La usan: `fg_almacen_central_movimiento`, `fg_certificado`, `fg_correlativo_certificado`, `fg_correlativo_certificado_sede`, `fg_correlativo_tipo_config`, `fg_servicio`.
+La usan: `fg_almacen_central_movimiento`, `fg_certificado`, `fg_correlativo_certificado`, `fg_correlativo_certificado_sede`, `fg_correlativo_rectificacion`, `fg_correlativo_tipo_config`, `fg_servicio`.
 
 ### fg_certificado
 
@@ -867,7 +867,7 @@ Reglas:
 
 Triggers: `fg_cert_numero_no_reutilizable` ejecuta `fg_cert_numero_no_reutilizable`.
 
-La usan: `fg_certificado_chip`, `fg_certificado_conformidad`, `fg_certificado_duplicado`, `fg_certificado_esquela`, `fg_certificado_glp`, `fg_certificado_gnv`, `fg_certificado_reemplazo`, `fg_certificado_titular`, `fg_certificado_vehiculo`, `fg_certificado_version`, `fg_chip_movimiento`, `fg_correlativo_movimiento`, `fg_correlativo_reserva`, `fg_descuentocomprobante`, `fg_facturacion`, `fg_facturacion_contingencia`, `fg_nota_credito_trabajo`, `fg_operacion_detalle`, `fg_orden_pago`, `fg_pago_confirmacion_solicitud`, `fg_pago_preparacion`, `fg_solicitud_operacion`, `fg_vehiculo`.
+La usan: `fg_certificado_chip`, `fg_certificado_conformidad`, `fg_certificado_duplicado`, `fg_certificado_esquela`, `fg_certificado_glp`, `fg_certificado_gnv`, `fg_certificado_reemplazo`, `fg_certificado_titular`, `fg_certificado_vehiculo`, `fg_certificado_version`, `fg_chip_movimiento`, `fg_correlativo_movimiento`, `fg_correlativo_rectificacion_documento`, `fg_correlativo_reserva`, `fg_descuentocomprobante`, `fg_facturacion`, `fg_facturacion_contingencia`, `fg_nota_credito_trabajo`, `fg_operacion_detalle`, `fg_orden_pago`, `fg_pago_confirmacion_solicitud`, `fg_pago_preparacion`, `fg_solicitud_operacion`, `fg_vehiculo`.
 
 ### fg_certificado_vehiculo
 
@@ -1374,7 +1374,7 @@ Reglas:
 - `uq_fg_solicitud_activa_certificado`: `UNIQUE btree (certificado_id) WHERE ((certificado_id IS NOT NULL) AND ((estado)::text = ANY (ARRAY[('PENDIENTE_APROBACION'::character varying)::text, ('APROBADA'::character varying)::text, ('EN_EJECUCION'::character varying)::text, ('REQUIERE_INTERVENCION'::character varying)::text])))`
 - `uq_fg_solicitud_activa_facturacion`: `UNIQUE btree (facturacion_id) WHERE ((facturacion_id IS NOT NULL) AND ((estado)::text = ANY (ARRAY[('PENDIENTE_APROBACION'::character varying)::text, ('APROBADA'::character varying)::text, ('EN_EJECUCION'::character varying)::text, ('REQUIERE_INTERVENCION'::character varying)::text])))`
 
-La usan: `fg_certificado`, `fg_certificado_esquela`, `fg_certificado_version`, `fg_nota_credito_trabajo`, `fg_solicitud_operacion_evento`.
+La usan: `fg_certificado`, `fg_certificado_esquela`, `fg_certificado_version`, `fg_correlativo_rectificacion_documento`, `fg_nota_credito_trabajo`, `fg_solicitud_operacion_evento`.
 
 ### fg_solicitud_operacion_evento
 
@@ -1956,7 +1956,7 @@ Reglas:
 - `uq_fg_facturacion_operacion`: `UNIQUE btree (operacion_id) WHERE (operacion_id IS NOT NULL)`
 - `uq_fg_facturacion_proveedor_codigo_unico`: `UNIQUE btree (proveedor, codigo_unico) WHERE (codigo_unico IS NOT NULL)`
 
-La usan: `fg_certificado_duplicado`, `fg_certificado_esquela`, `fg_credito`, `fg_debito`, `fg_descuentocomprobante`, `fg_documento_anulacion`, `fg_documento_electronico_operacion`, `fg_facturacion_contingencia`, `fg_facturacion_cuota`, `fg_facturacion_intento`, `fg_nota_credito_trabajo`, `fg_solicitud_operacion`.
+La usan: `fg_certificado_duplicado`, `fg_certificado_esquela`, `fg_correlativo_rectificacion_documento`, `fg_credito`, `fg_debito`, `fg_descuentocomprobante`, `fg_documento_anulacion`, `fg_documento_electronico_operacion`, `fg_facturacion_contingencia`, `fg_facturacion_cuota`, `fg_facturacion_intento`, `fg_nota_credito_trabajo`, `fg_solicitud_operacion`.
 
 ### fg_facturacion_cuota
 
@@ -2658,7 +2658,7 @@ Reglas:
 
 Triggers: `fg_central_guardia_sede` ejecuta `fg_central_guardia_sede`; `fg_corr_guardia` ejecuta `fg_corr_guardia`.
 
-La usan: `fg_certificado_reemplazo`, `fg_correlativo_movimiento`, `fg_correlativo_numero_inutilizado`.
+La usan: `fg_certificado_reemplazo`, `fg_correlativo_movimiento`, `fg_correlativo_numero_inutilizado`, `fg_correlativo_rectificacion_tramo`.
 
 ### fg_correlativo_tipo_config
 
@@ -2743,9 +2743,12 @@ Kardex por sede. Inmutable.
 | `usuario` | varchar(80) | Sí |  |  |  |
 | `registrado_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
 | `reemplazo_id` | bigint | No |  | FK a `fg_certificado_reemplazo.id` |  |
+| `rectificacion_id` | bigint | No |  | FK a `fg_correlativo_rectificacion.id` |  |
 
 Reglas:
 
+- `chk_fg_corr_mov_rectificacion`: `CHECK ((((tipo)::text <> 'RECTIFICACION'::text) OR ((rectificacion_id IS NOT NULL) AND ((recurso)::text = 'CORRELATIVO'::text) AND (salida > 0) AND (rango_id IS NOT NULL) AND (motivo IS NOT NULL) AND (btrim((motivo)::text) <> ''::text))))`
+- `chk_fg_corr_mov_tipo`: `CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'SALDO_INICIAL'::character varying, 'CONSUMO'::character varying, 'ANULACION'::character varying, 'AJUSTE'::character varying, 'PERDIDA'::character varying, 'DETERIORO'::character varying, 'INUTILIZACION'::character varying, 'CIERRE'::character varying, 'COMPENSACION'::character varying, 'RECTIFICACION'::character varying])::text[])))`
 - `fg_correlativo_movimiento_check`: `CHECK (((saldo_posterior = ((saldo_anterior + entrada) - salida)) AND (saldo_posterior >= 0)))`
 - `fg_correlativo_movimiento_check1`: `CHECK (((entrada = 0) OR (salida = 0)))`
 - `fg_correlativo_movimiento_check2`: `CHECK ((((entrada + salida) > 0) OR ((tipo)::text = 'ANULACION'::text)))`
@@ -2754,13 +2757,13 @@ Reglas:
 - `fg_correlativo_movimiento_entrada_check`: `CHECK ((entrada >= 0))`
 - `fg_correlativo_movimiento_recurso_check`: `CHECK (((recurso)::text = ANY ((ARRAY['CORRELATIVO'::character varying, 'HOJA'::character varying, 'STICKER'::character varying])::text[])))`
 - `fg_correlativo_movimiento_salida_check`: `CHECK ((salida >= 0))`
-- `fg_correlativo_movimiento_tipo_check`: `CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'SALDO_INICIAL'::character varying, 'CONSUMO'::character varying, 'ANULACION'::character varying, 'AJUSTE'::character varying, 'PERDIDA'::character varying, 'DETERIORO'::character varying, 'INUTILIZACION'::character varying, 'CIERRE'::character varying, 'COMPENSACION'::character varying])::text[])))`
 - `fg_correlativo_movimiento_clave_key`: `UNIQUE (clave)`
 
 Índices:
 
 - `ix_fg_corr_mov_certificado`: `btree (certificado_id)`
 - `ix_fg_corr_mov_fecha`: `btree (registrado_en DESC, id DESC)`
+- `ix_fg_corr_mov_rectificacion`: `btree (rectificacion_id) WHERE (rectificacion_id IS NOT NULL)`
 - `ix_fg_corr_mov_serie`: `btree (planta_key, serie, recurso, id DESC)`
 - `uk_fg_corr_mov_compensado`: `UNIQUE btree (movimiento_origen_id) WHERE ((tipo)::text = 'COMPENSACION'::text)`
 
@@ -2911,13 +2914,15 @@ Movimientos del almacén central de correlativos.
 | `observacion` | varchar(500) | No |  |  |  |
 | `usuario` | varchar(80) | Sí |  |  |  |
 | `registrado_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
+| `rectificacion_id` | bigint | No |  | FK a `fg_correlativo_rectificacion.id` |  |
 
 Reglas:
 
 - `chk_fg_central_destino`: `CHECK ((((tipo)::text = 'DISTRIBUCION'::text) = (planta_destino IS NOT NULL)))`
 - `chk_fg_central_reversa`: `CHECK (((((tipo)::text = ANY ((ARRAY['ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[])) = (anula_solicitud IS NOT NULL)) AND ((anula_solicitud IS NULL) OR ((observacion IS NOT NULL) AND (btrim((observacion)::text) <> ''::text)))))`
 - `chk_fg_central_sentido`: `CHECK ( CASE WHEN ((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DEVOLUCION'::character varying])::text[])) THEN ((entrada > 0) AND (salida = 0)) ELSE ((salida > 0) AND (entrada = 0)) END)`
-- `chk_fg_central_tipo`: `CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[])))`
+- `chk_fg_central_tipo`: `CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying, 'DEVOLUCION'::character varying, 'RECTIFICACION'::character varying])::text[])))`
+- `chk_fg_rect_central`: `CHECK ((((tipo)::text <> 'RECTIFICACION'::text) OR ((rectificacion_id IS NOT NULL) AND ((recurso)::text = 'CORRELATIVO'::text) AND (observacion IS NOT NULL) AND (btrim((observacion)::text) <> ''::text))))`
 - `fg_almacen_central_movimiento_check1`: `CHECK ((saldo_posterior = ((saldo_anterior + entrada) - salida)))`
 - `fg_almacen_central_movimiento_check5`: `CHECK ( CASE WHEN ((recurso)::text = 'CORRELATIVO'::text) THEN ((numero_desde IS NOT NULL) AND (numero_hasta IS NOT NULL) AND (numero_desde >= 1) AND (((numero_hasta - numero_desde) + 1) = (entrada + salida))) ELSE ((numero_desde IS NULL) AND (numero_hasta IS NULL)) END)`
 - `fg_almacen_central_movimiento_entrada_check`: `CHECK ((entrada >= 0))`
@@ -2929,9 +2934,10 @@ Reglas:
 
 Índices:
 
+- `ix_fg_central_mov_rectificacion`: `btree (rectificacion_id) WHERE (rectificacion_id IS NOT NULL)`
 - `ix_fg_central_mov_serie`: `btree (serie, recurso, id DESC)`
 
-Triggers: `fg_central_aplicar` ejecuta `fg_central_aplicar`; `fg_central_contraparte` ejecuta `fg_central_contraparte`; `fg_central_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
+Triggers: `fg_central_aplicar` ejecuta `fg_central_aplicar`; `fg_central_contraparte` ejecuta `fg_central_contraparte`; `fg_central_guardia_rectificacion` ejecuta `fg_central_guardia_rectificacion`; `fg_central_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
 
 ### fg_almacen_central_saldo
 
@@ -2963,6 +2969,142 @@ Reglas:
 
 - `fg_almacen_central_tramo_check`: `CHECK (((numero_desde >= 1) AND (numero_hasta >= numero_desde)))`
 - `excl_fg_central_tramo`: `EXCLUDE USING gist (serie WITH =, int8range(numero_desde, numero_hasta, '[]'::text) WITH &&)`
+
+### fg_correlativo_rectificacion
+
+Rectificaciones de rangos mal registrados: original, corregido, motivo y estado.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `id` | bigint | Sí | automático | PK |  |
+| `idempotencia` | uuid | Sí |  |  |  |
+| `serie` | varchar(5) | Sí |  |  |  |
+| `tipo_certificado_clave` | varchar(30) | Sí |  | FK a `fg_tipo_certificado.clave` |  |
+| `original_desde` | bigint | Sí |  |  |  |
+| `original_hasta` | bigint | Sí |  |  |  |
+| `nuevo_desde` | bigint | Sí |  |  |  |
+| `nuevo_hasta` | bigint | Sí |  |  |  |
+| `destino` | varchar(12) | Sí |  |  |  |
+| `motivo` | varchar(500) | Sí |  |  |  |
+| `estado` | varchar(12) | Sí | `'EN_PROCESO'::character varying` |  |  |
+| `vista_previa` | jsonb | Sí |  |  |  |
+| `error_codigo` | varchar(80) | No |  |  |  |
+| `error_mensaje` | varchar(1000) | No |  |  |  |
+| `proceso_token` | uuid | No |  |  |  |
+| `proceso_hasta` | timestamptz | No |  |  |  |
+| `usuario` | varchar(80) | Sí |  |  |  |
+| `creada_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
+| `actualizada_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
+| `completada_por` | varchar(80) | No |  |  |  |
+| `completada_en` | timestamptz | No |  |  |  |
+
+Reglas:
+
+- `chk_fg_corr_rect_cierre`: `CHECK ((((estado)::text = 'COMPLETADA'::text) = ((completada_en IS NOT NULL) AND (completada_por IS NOT NULL))))`
+- `chk_fg_corr_rect_destino`: `CHECK ((((destino)::text = 'CENTRAL'::text) OR (((destino)::text = 'MISMAS_SEDES'::text) AND ((nuevo_hasta - nuevo_desde) = (original_hasta - original_desde)))))`
+- `chk_fg_corr_rect_distinto`: `CHECK (((nuevo_desde <> original_desde) OR (nuevo_hasta <> original_hasta)))`
+- `chk_fg_corr_rect_estado`: `CHECK (((estado)::text = ANY ((ARRAY['EN_PROCESO'::character varying, 'COMPLETADA'::character varying])::text[])))`
+- `chk_fg_corr_rect_motivo`: `CHECK ((btrim((motivo)::text) <> ''::text))`
+- `chk_fg_corr_rect_nuevo`: `CHECK (((nuevo_desde >= 1) AND (nuevo_hasta >= nuevo_desde)))`
+- `chk_fg_corr_rect_original`: `CHECK (((original_desde >= 1) AND (original_hasta >= original_desde)))`
+- `fg_correlativo_rectificacion_idempotencia_key`: `UNIQUE (idempotencia)`
+- `excl_fg_corr_rect_nuevo`: `EXCLUDE USING gist (serie WITH =, int8range(nuevo_desde, nuevo_hasta, '[]'::text) WITH &&) WHERE (((estado)::text = 'EN_PROCESO'::text))`
+
+Índices:
+
+- `ix_fg_corr_rect_fecha`: `btree (id DESC, estado)`
+
+Triggers: `fg_corr_rect_guardia` ejecuta `fg_corr_rect_guardia`.
+
+La usan: `fg_almacen_central_movimiento`, `fg_correlativo_movimiento`, `fg_correlativo_rectificacion_documento`, `fg_correlativo_rectificacion_evento`, `fg_correlativo_rectificacion_tramo`.
+
+### fg_correlativo_rectificacion_tramo
+
+Parte de cada rango rectificado que estaba en el central o en una sede.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `id` | bigint | Sí | automático | PK |  |
+| `rectificacion_id` | bigint | Sí |  | FK a `fg_correlativo_rectificacion.id` |  |
+| `planta_key` | varchar(20) | No |  | FK a `fg_planta.key` |  |
+| `rango_id` | bigint | No |  | FK a `fg_correlativo_certificado_sede.id` |  |
+| `numero_desde` | bigint | Sí |  |  |  |
+| `numero_hasta` | bigint | Sí |  |  |  |
+| `consumidos` | bigint | Sí |  |  |  |
+| `retirados` | bigint | Sí |  |  |  |
+| `nuevo_rango_id` | bigint | No |  | FK a `fg_correlativo_certificado_sede.id` |  |
+
+Reglas:
+
+- `chk_fg_corr_rect_tramo_cantidades`: `CHECK (((consumidos >= 0) AND (retirados >= 0) AND ((consumidos + retirados) <= ((numero_hasta - numero_desde) + 1))))`
+- `chk_fg_corr_rect_tramo_lugar`: `CHECK (((planta_key IS NULL) = (rango_id IS NULL)))`
+- `chk_fg_corr_rect_tramo_numeros`: `CHECK (((numero_desde >= 1) AND (numero_hasta >= numero_desde)))`
+- `uk_fg_corr_rect_tramo`: `UNIQUE (rectificacion_id, numero_desde)`
+
+Índices:
+
+- `ix_fg_corr_rect_tramo_rango`: `btree (rango_id)`
+
+### fg_correlativo_rectificacion_documento
+
+Certificados y comprobantes de cada rectificación y lo que falta resolver.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `id` | bigint | Sí | automático | PK |  |
+| `rectificacion_id` | bigint | Sí |  | FK a `fg_correlativo_rectificacion.id` |  |
+| `certificado_id` | bigint | Sí |  | FK a `fg_certificado.id` |  |
+| `numero_certificado` | varchar(100) | Sí |  |  |  |
+| `planta_key` | varchar(20) | Sí |  | FK a `fg_planta.key` |  |
+| `facturacion_id` | bigint | No |  | FK a `fg_facturacion.id` |  |
+| `nro_comprobante` | varchar(100) | No |  |  |  |
+| `via` | varchar(15) | Sí |  |  |  |
+| `estado` | varchar(22) | Sí | `'PENDIENTE'::character varying` |  |  |
+| `solicitud_id` | bigint | No |  | FK a `fg_solicitud_operacion.id` |  |
+| `ciclo` | integer | Sí | `1` |  |  |
+| `intentos` | integer | Sí | `0` |  |  |
+| `codigo` | varchar(80) | No |  |  |  |
+| `mensaje` | varchar(1000) | No |  |  |  |
+| `respuesta` | jsonb | No |  |  |  |
+| `actualizado_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
+| `resuelto_en` | timestamptz | No |  |  |  |
+
+Reglas:
+
+- `chk_fg_corr_rect_doc_estado`: `CHECK (((estado)::text = ANY ((ARRAY['PENDIENTE'::character varying, 'EN_PROCESO'::character varying, 'RESUELTO'::character varying, 'ERROR'::character varying, 'REQUIERE_INTERVENCION'::character varying])::text[])))`
+- `chk_fg_corr_rect_doc_resuelto`: `CHECK ((((estado)::text = 'RESUELTO'::text) = (resuelto_en IS NOT NULL)))`
+- `chk_fg_corr_rect_doc_via`: `CHECK (((via)::text = ANY ((ARRAY['NINGUNA'::character varying, 'ANULACION'::character varying, 'NOTA_CREDITO'::character varying, 'MANUAL'::character varying])::text[])))`
+- `uk_fg_corr_rect_doc`: `UNIQUE (rectificacion_id, numero_certificado)`
+
+Índices:
+
+- `ix_fg_corr_rect_doc_certificado`: `btree (certificado_id)`
+- `ix_fg_corr_rect_doc_estado`: `btree (rectificacion_id, estado, id)`
+
+Triggers: `fg_corr_rect_documento_guardia` ejecuta `fg_corr_rect_documento_guardia`.
+
+La usan: `fg_correlativo_rectificacion_evento`.
+
+### fg_correlativo_rectificacion_evento
+
+Historial de cada rectificación. No se edita.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `id` | bigint | Sí | automático | PK |  |
+| `rectificacion_id` | bigint | Sí |  | FK a `fg_correlativo_rectificacion.id` |  |
+| `documento_id` | bigint | No |  | FK a `fg_correlativo_rectificacion_documento.id` |  |
+| `evento` | varchar(40) | Sí |  |  |  |
+| `detalle` | varchar(1000) | No |  |  |  |
+| `datos` | jsonb | No |  |  |  |
+| `usuario` | varchar(80) | Sí |  |  |  |
+| `registrado_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
+
+Índices:
+
+- `ix_fg_corr_rect_evento`: `btree (rectificacion_id, id)`
+
+Triggers: `fg_corr_rect_evento_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
 
 ## Auditoría y notificaciones
 
@@ -3159,6 +3301,7 @@ SELECT p.id AS pago_id,
 | `fg_bloquear_mutacion_solicitud_evento()` | `fg_solicitud_operacion_evento` | No |
 | `fg_central_aplicar()` | `fg_almacen_central_movimiento` | Sí |
 | `fg_central_contraparte()` | `fg_almacen_central_movimiento` | Sí |
+| `fg_central_guardia_rectificacion()` | `fg_almacen_central_movimiento` | Sí |
 | `fg_central_guardia_sede()` | `fg_correlativo_certificado_sede` | Sí |
 | `fg_cert_numero_no_reutilizable()` | `fg_certificado` | Sí |
 | `fg_cert_reemplazo_guardia()` | `fg_certificado_reemplazo` | Sí |
@@ -3169,7 +3312,9 @@ SELECT p.id AS pago_id,
 | `fg_corr_guardia()` | `fg_correlativo_certificado_sede` | No |
 | `fg_corr_guardia_origen()` | `fg_correlativo_movimiento` | Sí |
 | `fg_corr_material_guardia()` | `fg_correlativo_material_pendiente` | No |
-| `fg_corr_movimiento_inmutable()` | `fg_almacen_central_movimiento`, `fg_chip_almacen_central`, `fg_chip_inventario_pendiente`, `fg_correlativo_movimiento` | No |
+| `fg_corr_movimiento_inmutable()` | `fg_almacen_central_movimiento`, `fg_chip_almacen_central`, `fg_chip_inventario_pendiente`, `fg_correlativo_movimiento`, `fg_correlativo_rectificacion_evento` | No |
+| `fg_corr_rect_documento_guardia()` | `fg_correlativo_rectificacion_documento` | Sí |
+| `fg_corr_rect_guardia()` | `fg_correlativo_rectificacion` | Sí |
 | `fg_corr_serie(c text)` | Uso directo | No |
 | `fg_gestionar_cuenta_bancaria(p_cuenta_esperada text, p_cuenta_nueva text, p_motivo text)` | Uso directo | No |
 | `fg_preservar_cuenta_bancaria()` | `fg_cuenta_bancaria` | No |

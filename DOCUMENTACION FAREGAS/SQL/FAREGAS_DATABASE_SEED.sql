@@ -59,6 +59,7 @@ INSERT INTO public.fg_permiso (clave, nombre, modulo, descripcion, activo) VALUE
     ('FAREGAS_CORRELATIVOS_CERRAR', 'Correlativos: cerrar, anular y archivar rangos', 'FAREGAS', 'Cierra rangos, anula los que no tienen uso y archiva los terminados. Requiere el submodulo Correlativos', TRUE),
     ('FAREGAS_CORRELATIVOS_COMPENSAR', 'Correlativos: compensar movimientos', 'FAREGAS', 'Corrige un movimiento del kardex con su compensacion. Requiere el submodulo Correlativos', TRUE),
     ('FAREGAS_CORRELATIVOS_CONFIGURAR', 'Correlativos: configurar hojas y stickers (todas las sedes)', 'FAREGAS', 'Define cuantas hojas y stickers consume cada tipo, para todas las sedes. Requiere el submodulo Correlativos', TRUE),
+    ('FAREGAS_CORRELATIVOS_RECTIFICAR', 'Rectificar correlativos', 'FAREGAS', 'Corrige un rango de correlativos mal registrado, con la anulacion de sus certificados y comprobantes. Requiere el submodulo Correlativos', TRUE),
     ('FAREGAS_ESQUELA_DOCUMENTOS', 'Certificación por esquela: consultar documentos', 'FAREGAS', 'Descarga los documentos de esquela de sus sedes', TRUE),
     ('FAREGAS_ESQUELA_EMITIR', 'Certificación por esquela: emitir', 'FAREGAS', 'Emite el certificado por esquela o registra que la reinspección resultó desaprobada', TRUE),
     ('FAREGAS_ESQUELA_HISTORIAL', 'Certificación por esquela: consultar historial de reemplazos', 'FAREGAS', 'Consulta la cadena de reemplazos por esquela y su detalle', TRUE),
