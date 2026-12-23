@@ -1,6 +1,6 @@
 # Catálogo de endpoints
 
-Generado desde las rutas reales con `herramientas/generar-endpoints.cjs`. Son **375 rutas** en 20 archivos, más tres que define `app.js`: `GET /api/health` (el servicio responde), `GET /api/ready` (la base responde) y `/api-docs` (Swagger).
+Generado desde las rutas reales con `herramientas/generar-endpoints.cjs`. Son **376 rutas** en 20 archivos, más tres que define `app.js`: `GET /api/health` (el servicio responde), `GET /api/ready` (la base responde) y `/api-docs` (Swagger).
 
 Cómo leer la columna **Acceso**:
 
@@ -37,6 +37,7 @@ Archivo: `modules/faregas/routes/faregas-usuarios.routes.js`
 
 | Método | Ruta | Acceso | Función |
 |---|---|---|---|
+| GET | `/api/faregas/usuarios/nombres` | Sesión | `faregas-usuarios.controller → obtenerNombres` |
 | GET | `/api/faregas/usuarios/paginado` | Sesión; control `adminMiddleware` | `faregas-usuarios.controller → obtenerUsuariosPaginado` |
 | GET | `/api/faregas/usuarios/politica-password` | Sesión; control `adminMiddleware` | `faregas-usuarios.controller → obtenerPoliticaPassword` |
 | GET | `/api/faregas/usuarios/inventario-credenciales/descargar` | Sesión; control `adminMiddleware` | `faregas-usuarios.controller → descargarInventarioRenovado` |

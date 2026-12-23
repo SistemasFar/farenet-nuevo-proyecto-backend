@@ -36,7 +36,22 @@ node "DOCUMENTACION FAREGAS/SQL/herramientas/generar-sql.cjs" "C:\ruta\PostgreSQ
 node "DOCUMENTACION FAREGAS/SQL/herramientas/probar-arranque.cjs" "C:\ruta\PostgreSQL17\bin"
 ```
 
-## Resultado del 23/12/2026
+## Actualización integral, 23/12/2026
+
+Diseño nuevo, nombres de usuario, notificaciones y descarga del Kardex. Sin migraciones nuevas.
+
+| Grupo | Aprobadas | Fallidas | Omitidas |
+|---|---|---|---|
+| Backend general | 442 | 4 | 30 |
+| Frontend | 941 | 4 | 0 |
+| PostgreSQL 17, 18 suites completas | 205 | 0 | 0 |
+| PostgreSQL 17, 5 suites que ya fallaban | 6 | 22 | 0 |
+
+Son las mismas fallas que con el código anterior a estos cambios, ejecutado en el mismo equipo. Las cinco suites son `cortesia-transaccion`, `spot-cierre`, `perfiles-dashboard`, `usuarios-integridad` y `contingencia.pg`.
+
+En el navegador, contra una base temporal: 16 pantallas en cinco tamaños, sin desbordes; propietario en GLP y Conformidad, con facturación al dueño, a un tercero y con el documento vacío; ingreso al central, recepción en sede y su notificación; Kardex descargado y comparado con los movimientos; pago en efectivo. No se emitió ningún comprobante real.
+
+## Resultado del 23/12/2026, primera parte
 
 Con la corrección del propietario y Correlativos simplificado. Sin migraciones nuevas.
 

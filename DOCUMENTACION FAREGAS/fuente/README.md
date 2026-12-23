@@ -17,16 +17,16 @@ Con estos documentos, los dos repositorios y los scripts de esta carpeta se pued
 
 | Tema | Documento |
 |---|---|
-| Arquitectura general, backend, frontend, carpetas, tecnologías y versiones | [01 Arquitectura](01_ARQUITECTURA.md) |
+| Arquitectura general, backend, frontend, diseño visual, componentes, carpetas, tecnologías y versiones | [01 Arquitectura](01_ARQUITECTURA.md) |
 | Variables de entorno y configuración de PostgreSQL | [02 Instalación local](02_INSTALACION_LOCAL.md) |
-| Autenticación, usuarios, perfiles, permisos, sedes y seguridad | [03 Seguridad y permisos](03_SEGURIDAD_Y_PERMISOS.md) |
+| Autenticación, usuarios, perfiles, permisos, sedes, notificaciones, nombres e historiales | [03 Seguridad y permisos](03_SEGURIDAD_Y_PERMISOS.md) |
 | Los 69 permisos y los perfiles que los reciben | [13 Permisos y perfiles](PERMISOS.md) |
 | Emisión, esquela, rectificación, duplicado, reemplazo y formatos | [04 Certificados](04_CERTIFICADOS.md) |
 | Empresas, contactos, NubeFact, DEMO, detracciones, caja, pagos, anulaciones y devoluciones | [05 Facturación y caja](05_FACTURACION_Y_CAJA.md) |
 | Almacén central, recepción por sede, inventario, consolidación, transferencias, Kardex y venta de chips | [06 Chips](06_CHIPS.md) |
 | Correlativos, hojas, stickers, almacén central, Kardex y rectificación de rangos | [07 Correlativos](07_CORRELATIVOS.md) |
 | Pruebas automáticas y funcionales | [09 Pruebas](09_PRUEBAS.md) |
-| Las 375 rutas de la API, con sus permisos | [12 Catálogo de endpoints](ENDPOINTS.md) |
+| Las 376 rutas de la API, con sus permisos | [12 Catálogo de endpoints](ENDPOINTS.md) |
 
 ## Base de datos
 

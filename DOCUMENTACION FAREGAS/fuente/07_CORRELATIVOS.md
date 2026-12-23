@@ -69,6 +69,10 @@ Disponible = saldo menos reservas. Por eso puede faltar cupo aunque el rango mue
 
 La pantalla muestra una fila por operación, con sus correlativos, hojas y stickers juntos. Se agrupa solo lo que comparte la misma solicitud, recepción o emisión registrada. **Ver detalle** muestra cada movimiento, y el Excel los sigue exportando uno por uno. En el central, ingresos menos distribuidos es siempre igual al stock.
 
+### Descargar el Kardex del almacén central
+
+En **Almacén central**, **Descargar Kardex** genera un Excel con una hoja por tipo de certificado. Tiene las mismas columnas que el Kardex que se llevaba a mano: arriba, ingreso de proveedor, distribución a sedes y stock; debajo, los ingresos y los despachos con sus números. Incluye todos los movimientos, no solo los de la página visible. No importa datos del Excel antiguo.
+
 ## Botones
 
 | Botón | Aspecto |

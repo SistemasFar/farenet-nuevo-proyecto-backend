@@ -44,6 +44,29 @@ La columna de acciones tiene dos botones: editar y eliminar. El botón de llave 
 
 El sistema no decide por el nombre del perfil, sino por sus permisos. `AMINISTRADOR` es un perfil antiguo con el nombre mal escrito. Se conserva porque puede tener usuarios.
 
+## Nombres de usuario
+
+Las pantallas, notificaciones, historiales y reportes muestran el nombre completo, no el usuario de ingreso. El nombre sale de `fg_usuario_perfil` y, si falta, del registro de personas. Si una cuenta antigua no tiene nombre, aparece su usuario con el texto «(sin nombre registrado)». Se completa en **Usuarios > Editar**.
+
+En la base se sigue guardando el usuario de ingreso. No se modificó ningún registro anterior.
+
+`GET /api/faregas/usuarios/nombres` entrega solo usuario y nombre, y pide sesión. Está en `faregas-nombres-usuario.service.js`.
+
+## Notificaciones e historial
+
+Cada notificación dice qué pasó, en qué documento y sede, y quién lo hizo. Quién la recibe no cambió: depende del permiso y de la sede.
+
+| Aviso | Cuándo |
+|---|---|
+| Cortesía emitida | Al emitir un certificado sin costo |
+| Solicitud por autorizar, aprobada, rechazada o con error | Anulaciones, notas de crédito y rectificaciones |
+| Stock bajo, stock crítico o sin existencias | Al cruzar cada nivel de hojas, stickers o correlativos |
+| Recepción registrada | Cuando una sede recibe del almacén central |
+
+**Ver historial**, en la campana, separa **Solicitado por**, **Autorizado por** y **Ejecutado por**, cada uno con su fecha, y muestra el estado de ejecución. Si la misma persona solicitó y autorizó, lo indica. Una nota de crédito aprobada aparece **por ejecutar** hasta que se emite: aprobarla no es emitirla.
+
+**Auditoría** muestra el nombre y la sede. Se puede buscar por nombre o por usuario, y el archivo exportado lleva los mismos datos.
+
 ## Protección de datos
 
 | Medida | Dónde |

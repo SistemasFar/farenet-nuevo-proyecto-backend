@@ -24,11 +24,21 @@ Se entrega un ZIP hecho desde estos repositorios, con solo los archivos que camb
 
 Los pasos 2 y 3 solo se hacen si el paquete trae SQL. Primero va la base y después el código. Cada instalador exige la versión exacta anterior, así que no se saltan entregas ni se repiten las antiguas. Los que ya se usaron están en `modules/faregas/instalacion/entregas/`, como registro.
 
-### Próxima entrega: rectificación de correlativos
+### Próxima entrega: actualización integral
 
-Paquete `FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL`, con la migración 022. **Requiere instalado antes `FAREGAS_STOCK_CENTRAL_FINAL`**, con su migración 021. Si no lo está, se detiene sin cambiar nada.
+Paquete `FAREGAS_ACTUALIZACION_INTEGRAL_FINAL`. Reúne la rectificación de correlativos, el documento del propietario, Correlativos simplificado, el diseño nuevo, los nombres de usuario y las notificaciones. Reemplaza a `FAREGAS_PROPIETARIO_CORRELATIVOS_FINAL`, que ya no hace falta instalar.
 
-- Después de instalar, entregue el permiso a un perfil: `-Accion AsignarPermiso -Perfil <clave>`. Sin ese paso nadie ve el submódulo.
+Reconoce tres versiones instaladas y dice cuál encontró:
+
+| Versión en el servidor | Base de datos |
+|---|---|
+| `FAREGAS_STOCK_CENTRAL_FINAL` | Falta la migración 022, que viene en el paquete |
+| `FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL` | No hay que cambiar nada |
+| `FAREGAS_PROPIETARIO_CORRELATIVOS_FINAL` | No hay que cambiar nada |
+
+Con cualquier otra versión, o con archivos mezclados, se detiene sin cambiar nada. No trae migraciones nuevas: si la 022 ya está, el paquete no la repite.
+
+- Si se aplicó la 022 en este paso, entregue el permiso a un perfil: `-Accion AsignarPermiso -Perfil <clave>`. Sin ese paso nadie ve el submódulo.
 - No repita la migración 021 después de la 022: volvería a la lista anterior de tipos de movimiento.
 - Las notas de crédito salen solo si el servidor tiene activa la cola (`NUBEFACT_NOTAS_AUTO_EMISSION_ENABLED` y, en DEMO, `FAREGAS_NOTAS_CREDITO_CRON_DEMO_ENABLED`). Si no, la rectificación queda esperando.
 

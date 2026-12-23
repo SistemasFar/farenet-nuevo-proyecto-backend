@@ -86,10 +86,52 @@ Se guardan en `uploads/`, fuera de la base. Hay que respaldarlos junto con ella.
 | `modules/faregas/views/` | Una carpeta por pantalla: Inicio, NuevoCertificado, Chips, Facturacion, Configuracion, Usuarios, Dashboard, Auditoria, Descuentos, SolicitudesOperacion |
 | `modules/faregas/services/` | Una función por llamada a la API. `faregas-http-client.ts` agrega el token |
 | `modules/faregas/utils/` | Permisos de navegación, fechas y exportaciones a Excel |
+| `modules/faregas/components/ui/` | Botones, etiquetas, tablas, filtros y avisos comunes |
 | `modules/faregas/faregas-*.css` | Diseño común: colores, tipografía y ventanas |
-| `components/` | Piezas compartidas, como la campana de notificaciones |
+| `components/` | Menú, barra superior, campana e historial de notificaciones |
 
 Las pantallas de FARENET siguen en el repositorio. En FAREGAS se desactivan con `VITE_FARENET_LEGACY_ROUTES_ENABLED=false` al compilar.
+
+### Diseño visual
+
+El tema está en `faregas-tema.css`. Se aplica solo dentro de FAREGAS, así que las pantallas heredadas de FARENET no cambian.
+
+| Uso | Color | Fondo |
+|---|---|---|
+| Azul principal / oscuro / medio | `#07358F` / `#09265D` / `#2374CE` | |
+| Amarillo dorado / claro | `#F5B719` / `#FFE7A0` | |
+| Pantalla / superficies / bordes | | `#E6EDF6` / `#F1F6FC` / `#C4D5E9` |
+| Texto / texto secundario | `#10254A` / `#465B73` | |
+| Éxito | `#18764C` | `#E7F6EF` |
+| Advertencia | `#A57308`, más oscuro en textos pequeños | `#FFF3D6` |
+| Error | `#C8303E` | `#FDEBEC` |
+| Información | `#1755A1` | `#E8F1FD` |
+| Nota de crédito | `#7942B3` | `#F0E7FC` |
+| Consulta de nota de crédito | `#C57819` | `#FFF0DE` |
+
+- **Tipografía:** Inter, guardada en `src/assets/fonts` con su licencia. No se descarga de internet. Títulos de 26 a 30 px, secciones de 18 a 20, texto y tablas de 13 a 14, y datos secundarios de 12.
+- **Menú:** azul oscuro, con la opción activa en dorado. Se contrae y muestra la llama recortada del logotipo original. El archivo del logotipo no cambió.
+- **Textos:** se escriben como una frase normal. Las mayúsculas quedan para siglas, estados que vienen de la base y campos numerados como en el certificado oficial.
+
+| Componente | Para qué |
+|---|---|
+| `Button` | Botón con texto: primario, destacado, secundario, neutro, peligro y Excel |
+| `IconButton` y `acciones.ts` | Botón de una acción. Cada acción tiene un solo icono y un solo color en todo FAREGAS |
+| `StatusBadge` | Etiqueta de estado |
+| `PageHeader`, `MetricCard`, `Tabs`, `FilterBar`, `FormField`, `DataTable` | Encabezado, indicador, pestañas, filtros, campo y tabla |
+| `Alert`, `confirmar` | Aviso dentro de la pantalla y ventana de confirmación |
+| `UserDisplayName` | Nombre real de un usuario |
+| `NotificationItem`, `NotificationHistory` | Notificación y su historial |
+
+Para un botón nuevo, agregue la acción en `acciones.ts` y use `IconButton`. No elija un icono suelto. Los iconos son de Lucide.
+
+| Acción | Icono | Acción | Icono |
+|---|---|---|---|
+| Ver | Ojo | Anular | Hoja con X |
+| Editar | Lápiz en cuadro | Eliminar | Papelera |
+| Actualizar | Flechas en círculo | Documento | Hoja |
+
+Las pantallas se comprobaron en 1920×1080, 1366×768, 1280×720, tableta y celular. Las tablas anchas se desplazan dentro de su recuadro, y en Inicio la columna de acciones queda siempre a la vista.
 
 ## Estructura de carpetas
 

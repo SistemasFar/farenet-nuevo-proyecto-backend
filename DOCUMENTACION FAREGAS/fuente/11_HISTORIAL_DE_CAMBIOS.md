@@ -13,6 +13,7 @@ El detalle está en Git: `git log test_final`. Las migraciones se explican en [S
 | 22 de diciembre | Cinco correcciones finales, SQL maestro y esta documentación | `c42aa2e` y posteriores. Frontend: `63a45a7` |
 | 22 de diciembre | Stock solo desde el almacén central (021) | Commits "almacén central" de `test_final` en ambos repositorios |
 | 23 de diciembre | Documento del propietario, Correlativos simplificado y botones unificados | Commits del 23/12 de `test_final` en ambos repositorios |
+| 23 de diciembre | Diseño nuevo, nombres completos de usuarios, notificaciones e historial, y descarga del Kardex central | Commits "actualización integral" de `test_final` y `test` en ambos repositorios |
 | 22 de diciembre | Rectificar correlativos (022), nombres de los archivos descargados y retiro del botón de llave | Commits "rectificación" de `test_final` y `test` en ambos repositorios |
 
 ## Recuperado el 22/12/2026
