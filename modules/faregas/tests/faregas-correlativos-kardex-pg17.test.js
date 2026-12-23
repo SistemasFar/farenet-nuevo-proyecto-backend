@@ -642,7 +642,7 @@ test('kardex de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async
         await Promise.all([alertas.entregarPendientes(), alertas.entregarPendientes(), alertas.entregarPendientes()]);
         const avisos = await filas("SELECT id, titulo, mensaje FROM fg_notificacion WHERE tipo = 'CORRELATIVO_STOCK' AND planta_key = 'KA'");
         assert.equal(avisos.length, 1, JSON.stringify(avisos));
-        assert.match(avisos[0].mensaje, /SEDE KA: DG-41 .*hojas disponibles: 12/);
+        assert.match(avisos[0].mensaje, /^DG-41 .* · SEDE KA\n12 hojas disponibles\.$/);
         const notif = require('../services/faregas-notificaciones.service');
         const ve = async (u) => (await notif.listar(u, db)).some((n) => Number(n.id) === Number(avisos[0].id));
         assert.deepEqual([await ve('k_sistemas'), await ve('k_super1'), await ve('k_super2'), await ve('k_operador')], [true, true, false, false]);
@@ -651,7 +651,7 @@ test('kardex de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async
         assert.deepEqual([(await libre('KA', '41')).saldo, (await libre('KA', '41', 'HOJA')).saldo], [0, 4]);
         const ultima = (await alertasDe('KA', '41')).at(-1);
         assert.deepEqual([ultima.recurso, ultima.nivel, (await alertasDe('KA', '41')).length], ['HOJA', 'ROJO', 3]);
-        assert.match(avisos[0].titulo, /nivel crítico/);
+        assert.match(avisos[0].titulo, /^Stock crítico de hojas$/);
     });
 
     await t.test('un fallo al registrar la alerta no impide emitir y el proceso la recupera solo', async (tt) => {

@@ -3487,10 +3487,7 @@ exports.emitirCertificado = async (id, userContext, options = {}) => {
             const contextoCortesia = await client.query(`
                 SELECT c.id, c.numero_certificado, c.planta_key, c.tipo_certificado_clave,
                        p.nombre AS sede_nombre, p.empresa_key, f.id AS facturacion_id,
-                       f.importe_total AS total_cobrado,
-                       COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', per.nombres, per.apellidos)), ''),
-                                NULLIF(BTRIM(per.nombrerazonsocial), ''),
-                                $2) AS usuario_nombre
+                       f.importe_total AS total_cobrado
                 FROM fg_certificado c
                 JOIN fg_planta p ON p.key = c.planta_key
                 JOIN LATERAL (
@@ -3500,8 +3497,6 @@ exports.emitirCertificado = async (id, userContext, options = {}) => {
                     ORDER BY fact.id DESC
                     LIMIT 1
                 ) f ON TRUE
-                LEFT JOIN fg_usuario u ON u.username = $2
-                LEFT JOIN persona per ON per.nrodocumentoidentidad = u.persona_nrodocumentoidentidad
                 JOIN LATERAL (
                     SELECT cmp.id
                     FROM fg_descuentocomprobante cmp
@@ -3520,7 +3515,7 @@ exports.emitirCertificado = async (id, userContext, options = {}) => {
                 WHERE c.id = $1 AND c.estado = 'EMITIDO'
                   AND COALESCE(f.importe_total, 0) = 0
                 LIMIT 1
-            `, [id, userContext.username]);
+            `, [id]);
             if (contextoCortesia.rowCount > 0) {
                 const notificacionesService = require('./faregas-notificaciones.service');
                 const contexto = contextoCortesia.rows[0];
@@ -3533,7 +3528,7 @@ exports.emitirCertificado = async (id, userContext, options = {}) => {
                     tipoCertificado: contexto.tipo_certificado_clave,
                     totalCobrado: contexto.total_cobrado,
                     username: userContext.username,
-                    usuarioNombre: contexto.usuario_nombre
+                    usuarioNombre: await require('./faregas-nombres-usuario.service').nombreDe(client, userContext.username)
                 });
                 if (notificacionId > 0) notificacionEmitida = notificacionId;
             }

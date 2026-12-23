@@ -12,6 +12,7 @@ const {
     PERMISO_ACCESO_GLOBAL_SEDES
 } = require('./faregas-acceso-sedes.service');
 const usuarioPerfilRepository = require('./faregas-usuario-perfil.repository');
+const nombresUsuario = require('./faregas-nombres-usuario.service');
 const PERMISO_NOTIFICACION_CORTESIA = 'FAREGAS_NOTIFICACION_CORTESIA_RECIBIR';
 
 const errorNegocio = (code, statusCode = 400, detalles) => {
@@ -268,13 +269,11 @@ const crearParaCortesiaEmitida = async (executor, cortesia) => {
     if (destinatarios.length === 0) return 0;
     const numero = cortesia.numeroCertificado || `#${cortesia.certificadoId}`;
     const sede = cortesia.sedeNombre || cortesia.plantaKey;
-    const tipo = cortesia.tipoCertificado || 'CERTIFICADO';
-    const totalCobrado = Number(cortesia.totalCobrado || 0).toFixed(2);
     return (await crear(executor, {
         eventoClave: `CORTESIA_CERTIFICADO_${cortesia.certificadoId}_EMITIDA`,
         tipo: 'CORTESIA_EMITIDA',
         titulo: 'Cortesía emitida',
-        mensaje: `El usuario ${cortesia.usuarioNombre || cortesia.username} emitió un certificado de cortesía. Certificado: ${numero}. Tipo: ${tipo}. Sede: ${sede}. Operación gratuita — Importe cobrado: S/ ${totalCobrado}.`,
+        mensaje: `${numero} · ${sede}\nOperador: ${cortesia.usuarioNombre || cortesia.username}`,
         plantaKey: cortesia.plantaKey,
         empresaKey: cortesia.empresaKey || null,
         entidadTipo: 'CERTIFICADO_CORTESIA',
@@ -306,23 +305,18 @@ const exportarCortesias = async (usuarioId, executor, opciones = {}) => {
     if (!usuarioId) throw errorNegocio('USUARIO_REQUERIDO', 401);
     const { fechaDesde, fechaHasta } = rangoMesCalendario(opciones.fechaDesde, opciones.fechaHasta);
     const busqueda = String(opciones.busqueda || '').trim();
+    const perfilPropioDisponible = await usuarioPerfilRepository.estaDisponible(executor);
+    const nombreUsuario = `COALESCE(${nombresUsuario.nombreDeSql(perfilPropioDisponible, 'op')}, n.creado_por)`;
     const params = [usuarioId, fechaDesde, fechaHasta];
     let filtroBusqueda = '';
     if (busqueda) {
         params.push(`%${busqueda}%`);
         filtroBusqueda = `AND (
-            n.creado_por ILIKE $4 OR pl.nombre ILIKE $4 OR c.numero_certificado ILIKE $4
+            n.creado_por ILIKE $4 OR ${nombreUsuario} ILIKE $4 OR pl.nombre ILIKE $4 OR c.numero_certificado ILIKE $4
             OR c.tipo_certificado_clave ILIKE $4 OR tit.nombre_razon_social ILIKE $4
             OR f.nro_comprobante ILIKE $4
         )`;
     }
-    const perfilPropioDisponible = await usuarioPerfilRepository.estaDisponible(executor);
-    const joinPerfil = perfilPropioDisponible
-        ? 'LEFT JOIN fg_usuario_perfil upf ON upf.usuario_username = u.username'
-        : '';
-    const nombreUsuario = perfilPropioDisponible
-        ? "COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', upf.nombres, upf.apellidos)), ''), NULLIF(BTRIM(upf.nombre_razon_social), ''), n.creado_por)"
-        : "COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', per.nombres, per.apellidos)), ''), NULLIF(BTRIM(per.nombrerazonsocial), ''), n.creado_por)";
     const result = await executor.query(`
         SELECT
             TO_CHAR(n.fecha_creacion AT TIME ZONE 'America/Lima', 'DD/MM/YYYY') AS fecha,
@@ -349,9 +343,7 @@ const exportarCortesias = async (usuarioId, executor, opciones = {}) => {
             LIMIT 1
         ) f ON TRUE
         LEFT JOIN fg_certificado_titular tit ON tit.certificado_id = c.id AND tit.orden = 1
-        LEFT JOIN fg_usuario u ON u.username = n.creado_por
-        ${joinPerfil}
-        LEFT JOIN persona per ON per.nrodocumentoidentidad = u.persona_nrodocumentoidentidad
+        ${nombresUsuario.unionesSql(perfilPropioDisponible, 'op', 'n.creado_por')}
         JOIN LATERAL (
             SELECT cmp.importe_original, cmp.importe_descuento
             FROM fg_descuentocomprobante cmp
@@ -369,6 +361,68 @@ const exportarCortesias = async (usuarioId, executor, opciones = {}) => {
         ORDER BY n.fecha_creacion DESC
     `, params);
     return result.rows;
+};
+
+/**
+ * Lo que la pantalla necesita para presentar una notificación sin leer su texto: sede, certificado,
+ * comprobante y las personas que intervinieron. Solicitar, autorizar y ejecutar son hechos distintos.
+ */
+const consultaEnriquecida = (perfilPropio) => {
+    const solicitante = nombresUsuario.nombreDeSql(perfilPropio, 'sol');
+    const autorizador = nombresUsuario.nombreDeSql(perfilPropio, 'aut');
+    const ejecutor = nombresUsuario.nombreDeSql(perfilPropio, 'eje');
+    const creador = nombresUsuario.nombreDeSql(perfilPropio, 'cre');
+    return {
+        nombres: [solicitante, autorizador, ejecutor, creador],
+        columnas: `n.id, n.evento_clave, n.tipo, n.titulo, n.mensaje, n.planta_key,
+               n.empresa_key, n.entidad_tipo, n.entidad_id, n.destino_navegacion,
+               n.fecha_creacion, d.leida, d.fecha_lectura,
+               n.creado_por AS creador_username,
+               COALESCE(${creador}, n.creado_por) AS creador_nombre,
+               s.estado AS estado_solicitud,
+               s.tipo_operacion AS solicitud_tipo_operacion,
+               s.id AS solicitud_id,
+               s.usuario_solicitante AS solicitante_username,
+               COALESCE(${solicitante}, s.usuario_solicitante) AS solicitante_nombre,
+               sol_pf.nombre AS solicitante_perfil,
+               s.usuario_decision AS autorizador_username,
+               COALESCE(${autorizador}, s.usuario_decision) AS autorizador_nombre,
+               aut_pf.nombre AS autorizador_perfil,
+               s.fecha_decision AS fecha_decision,
+               s.usuario_ejecucion AS ejecutor_username,
+               COALESCE(${ejecutor}, s.usuario_ejecucion) AS ejecutor_nombre,
+               s.fecha_ejecucion AS fecha_ejecucion,
+               s.motivo AS sustento_solicitud,
+               s.justificacion_decision AS justificacion_decision,
+               s.datos_propuestos ->> 'motivoCodigo' AS motivo_nota_codigo,
+               EXISTS (
+                   SELECT 1
+                   FROM fg_solicitud_operacion_evento se
+                   WHERE se.solicitud_id = s.id
+                     AND se.tipo_evento = 'SOLICITUD_APROBADA'
+                     AND se.metadatos ->> 'autoaprobacion' = 'true'
+               ) AS autoaprobacion_excepcional,
+               c.id AS certificado_id,
+               c.numero_certificado AS certificado_numero,
+               c.tipo_certificado_clave AS certificado_tipo,
+               f.nro_comprobante AS comprobante_numero,
+               f.tipo_comprobante AS tipo_comprobante,
+               pl.nombre AS planta_nombre`,
+        uniones: `
+        LEFT JOIN fg_solicitud_operacion s
+            ON s.id = n.entidad_id
+           AND n.entidad_tipo = 'SOLICITUD_OPERACION'
+        LEFT JOIN fg_certificado c
+            ON c.id = CASE WHEN n.entidad_tipo = 'CERTIFICADO_CORTESIA' THEN n.entidad_id ELSE s.certificado_id END
+        LEFT JOIN fg_facturacion f ON f.id = s.facturacion_id
+        LEFT JOIN fg_planta pl ON pl.key = COALESCE(s.planta_key, n.planta_key)
+        ${nombresUsuario.unionesSql(perfilPropio, 'sol', 's.usuario_solicitante')}
+        LEFT JOIN fg_perfil sol_pf ON sol_pf.clave = sol_u.perfil_id
+        ${nombresUsuario.unionesSql(perfilPropio, 'aut', 's.usuario_decision')}
+        LEFT JOIN fg_perfil aut_pf ON aut_pf.clave = aut_u.perfil_id
+        ${nombresUsuario.unionesSql(perfilPropio, 'eje', 's.usuario_ejecucion')}
+        ${nombresUsuario.unionesSql(perfilPropio, 'cre', 'n.creado_por')}`
+    };
 };
 
 /**
@@ -391,33 +445,11 @@ const listarHistorial = async (usuarioId, executor, opciones = {}) => {
     const limite = Math.min(10, Math.max(1, parseInt(opciones.limite, 10) || 10));
     const offset = (pagina - 1) * limite;
     const perfilPropioDisponible = await usuarioPerfilRepository.estaDisponible(db);
-    const nombrePersona = (aliasPropio, aliasLegacy) => perfilPropioDisponible
-        ? `CASE WHEN ${aliasPropio}.usuario_username IS NOT NULL
-               THEN COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', ${aliasPropio}.nombres, ${aliasPropio}.apellidos)), ''), NULLIF(BTRIM(${aliasPropio}.nombre_razon_social), ''))
-               ELSE COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', ${aliasLegacy}.nombres, ${aliasLegacy}.apellidos)), ''), NULLIF(BTRIM(${aliasLegacy}.nombrerazonsocial), ''))
-           END`
-        : `COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', ${aliasLegacy}.nombres, ${aliasLegacy}.apellidos)), ''), NULLIF(BTRIM(${aliasLegacy}.nombrerazonsocial), ''))`;
-    const solicitanteNombreSql = nombrePersona('psf', 'ps');
-    const autorizadorNombreSql = nombrePersona('pdf', 'pd');
+    const { columnas, uniones, nombres } = consultaEnriquecida(perfilPropioDisponible);
 
     const conditions = ['d.usuario_id = $1'];
     const params = [usuarioId];
     let paramIndex = 2;
-
-    const joinsEnriquecidos = `
-        LEFT JOIN fg_solicitud_operacion s
-            ON s.id = n.entidad_id
-           AND n.entidad_tipo = 'SOLICITUD_OPERACION'
-        LEFT JOIN fg_certificado c ON c.id = s.certificado_id
-        LEFT JOIN fg_facturacion f ON f.id = s.facturacion_id
-        LEFT JOIN fg_planta pl ON pl.key = s.planta_key
-        LEFT JOIN fg_usuario us ON us.username = s.usuario_solicitante
-        ${perfilPropioDisponible ? 'LEFT JOIN public.fg_usuario_perfil psf ON psf.usuario_username = us.username' : ''}
-        LEFT JOIN persona ps ON ps.nrodocumentoidentidad = us.persona_nrodocumentoidentidad
-        LEFT JOIN fg_usuario ud ON ud.username = s.usuario_decision
-        ${perfilPropioDisponible ? 'LEFT JOIN public.fg_usuario_perfil pdf ON pdf.usuario_username = ud.username' : ''}
-        LEFT JOIN persona pd ON pd.nrodocumentoidentidad = ud.persona_nrodocumentoidentidad
-    `;
 
     if (busqueda) {
         conditions.push(`(
@@ -431,8 +463,8 @@ const listarHistorial = async (usuarioId, executor, opciones = {}) => {
             OR pl.nombre ILIKE $${paramIndex}
             OR s.usuario_solicitante ILIKE $${paramIndex}
             OR s.usuario_decision ILIKE $${paramIndex}
-            OR ${solicitanteNombreSql} ILIKE $${paramIndex}
-            OR ${autorizadorNombreSql} ILIKE $${paramIndex}
+            OR n.creado_por ILIKE $${paramIndex}
+            ${nombres.map((nombre) => `OR ${nombre} ILIKE $${paramIndex}`).join('\n            ')}
             OR c.numero_certificado ILIKE $${paramIndex}
             OR f.nro_comprobante ILIKE $${paramIndex}
             OR s.tipo_operacion ILIKE $${paramIndex}
@@ -460,48 +492,17 @@ const listarHistorial = async (usuarioId, executor, opciones = {}) => {
         SELECT COUNT(*)::int AS total
         FROM fg_notificacion n
         JOIN fg_notificacion_destinatario d ON d.notificacion_id = n.id
-        ${joinsEnriquecidos}
+        ${uniones}
         WHERE ${whereClause}
     `, params);
 
     const total = Number(countResult.rows[0].total);
 
     const result = await db.query(`
-        SELECT n.id, n.evento_clave, n.tipo, n.titulo, n.mensaje, n.planta_key,
-               n.empresa_key, n.entidad_tipo, n.entidad_id, n.destino_navegacion,
-               n.fecha_creacion, d.leida, d.fecha_lectura,
-               s.estado AS estado_solicitud,
-               s.tipo_operacion AS solicitud_tipo_operacion,
-               s.id AS solicitud_id,
-               s.usuario_solicitante AS solicitante_username,
-               COALESCE(
-                   ${solicitanteNombreSql},
-                   s.usuario_solicitante
-               ) AS solicitante_nombre,
-               s.usuario_decision AS autorizador_username,
-               COALESCE(
-                   ${autorizadorNombreSql},
-                   s.usuario_decision
-               ) AS autorizador_nombre,
-               s.fecha_decision AS fecha_decision,
-               s.motivo AS sustento_solicitud,
-               s.justificacion_decision AS justificacion_decision,
-               s.datos_propuestos ->> 'motivoCodigo' AS motivo_nota_codigo,
-               EXISTS (
-                   SELECT 1
-                   FROM fg_solicitud_operacion_evento se
-                   WHERE se.solicitud_id = s.id
-                     AND se.tipo_evento = 'SOLICITUD_APROBADA'
-                     AND se.metadatos ->> 'autoaprobacion' = 'true'
-               ) AS autoaprobacion_excepcional,
-               s.certificado_id AS certificado_id,
-               c.numero_certificado AS certificado_numero,
-               f.nro_comprobante AS comprobante_numero,
-               f.tipo_comprobante AS tipo_comprobante,
-               pl.nombre AS planta_nombre
+        SELECT ${columnas}
         FROM fg_notificacion n
         JOIN fg_notificacion_destinatario d ON d.notificacion_id = n.id
-        ${joinsEnriquecidos}
+        ${uniones}
         WHERE ${whereClause}
         ORDER BY n.fecha_creacion DESC
         LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
@@ -531,34 +532,19 @@ const listar = async (usuarioId, executor) => {
     if (!executor) throw errorNegocio('EXECUTOR_REQUERIDO', 500);
     const db = executor;
 
+    const { columnas, uniones } = consultaEnriquecida(await usuarioPerfilRepository.estaDisponible(db));
     const result = await db.query(`
-        SELECT n.id, n.evento_clave, n.tipo, n.titulo, n.mensaje, n.planta_key,
-               n.empresa_key, n.entidad_tipo, n.entidad_id, n.destino_navegacion,
-               n.fecha_creacion, d.leida, d.fecha_lectura,
-               s.tipo_operacion AS solicitud_tipo_operacion,
-               s.estado AS estado_solicitud,
-               s.usuario_solicitante AS solicitante_nombre,
-               s.usuario_decision AS autorizador_nombre,
-               s.fecha_decision AS fecha_decision,
-               s.motivo AS sustento_solicitud,
-               s.certificado_id AS certificado_id,
-               c.numero_certificado AS certificado_numero,
-               f.nro_comprobante AS comprobante_numero,
-               f.tipo_comprobante AS tipo_comprobante
+        SELECT ${columnas}
         FROM fg_notificacion n
         JOIN fg_notificacion_destinatario d ON d.notificacion_id = n.id
-        LEFT JOIN fg_solicitud_operacion s
-            ON s.id = n.entidad_id
-           AND n.entidad_tipo = 'SOLICITUD_OPERACION'
-        LEFT JOIN fg_certificado c ON c.id = s.certificado_id
-        LEFT JOIN fg_facturacion f ON f.id = s.facturacion_id
+        ${uniones}
         WHERE d.usuario_id = $1
           AND (
               -- Solo notificaciones que requieren atención (tareas pendientes)
               (n.tipo = 'SOLICITUD_PENDIENTE_APROBACION'
                AND n.entidad_tipo = 'SOLICITUD_OPERACION'
                AND (s.estado IS NULL OR s.estado = 'PENDIENTE_APROBACION'))
-              OR n.tipo IN ('CORTESIA_EMITIDA', 'CORRELATIVO_STOCK')
+              OR n.tipo IN ('CORTESIA_EMITIDA', 'CORRELATIVO_STOCK', 'CORRELATIVO_RECEPCION')
           )
         ORDER BY n.fecha_creacion DESC
         LIMIT 50
@@ -591,7 +577,7 @@ const contarNoLeidas = async (usuarioId, executor) => {
               (n.tipo = 'SOLICITUD_PENDIENTE_APROBACION'
                AND n.entidad_tipo = 'SOLICITUD_OPERACION'
                AND (s.estado IS NULL OR s.estado = 'PENDIENTE_APROBACION'))
-              OR n.tipo IN ('CORTESIA_EMITIDA', 'CORRELATIVO_STOCK')
+              OR n.tipo IN ('CORTESIA_EMITIDA', 'CORRELATIVO_STOCK', 'CORRELATIVO_RECEPCION')
           )
     `, [usuarioId]);
 

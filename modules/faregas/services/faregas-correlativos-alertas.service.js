@@ -12,14 +12,16 @@ const { PERMISO_ACCESO_GLOBAL_SEDES } = require('./faregas-acceso-sedes.service'
 
 const PERMISO_NOTIFICACION = 'FAREGAS_NOTIFICACION_CORRELATIVOS_RECIBIR';
 const TIPO_NOTIFICACION = 'CORRELATIVO_STOCK';
+const TIPO_RECEPCION = 'CORRELATIVO_RECEPCION';
 const INTERVALO_MS = 60000;
 const LOTE = 20;
 const USUARIO = 'SISTEMA';
 const TEXTOS = {
-    CORRELATIVO: { nombre: 'correlativos', bajo: 'Quedan pocos correlativos' },
-    HOJA: { nombre: 'hojas', bajo: 'Quedan pocas hojas' },
-    STICKER: { nombre: 'stickers', bajo: 'Quedan pocos stickers' }
+    CORRELATIVO: 'correlativos',
+    HOJA: 'hojas',
+    STICKER: 'stickers'
 };
+const nombreSerie = (serie, tipo) => serie === kardex.MIXTO ? 'Rango mixto' : `DG-${serie} ${tipo || ''}`.trim();
 
 const destinatarios = async (executor, plantaKey) => (await executor.query(`
     SELECT DISTINCT u.username FROM fg_usuario u
@@ -57,18 +59,17 @@ const entregarUna = () => kardex.enTransaccion(async (client) => {
         const usuarios = await destinatarios(client, alerta.planta_key);
         if (!usuarios.length) error = 'SIN_DESTINATARIOS';
         else {
-            const serie = alerta.serie === kardex.MIXTO ? 'rango mixto' : `DG-${alerta.serie} ${alerta.tipo || ''}`.trim();
-            const { nombre: recurso, bajo } = TEXTOS[alerta.recurso];
+            const recurso = TEXTOS[alerta.recurso];
             const saldoHojas = alerta.recurso === 'HOJA';
             // Rojo va de 0 a 19 hojas: solo se dice "sin" cuando de verdad no queda nada.
             const agotado = alerta.nivel === 'ROJO' && Number(alerta.disponibles) <= 0;
             notificacionId = await notificaciones.crear(client, {
                 eventoClave: `CORRELATIVO_STOCK_${alerta.id}`,
                 tipo: TIPO_NOTIFICACION,
-                titulo: agotado ? `Sin ${recurso} disponibles` : alerta.nivel === 'ROJO' ? `${bajo}: nivel crítico` : bajo,
-                mensaje: agotado
-                    ? `${alerta.sede}: ${serie} se quedó sin ${recurso}. Registra una recepción para seguir emitiendo.`
-                    : `${alerta.sede}: ${serie} tiene ${recurso}${saldoHojas ? ' disponibles: ' : ' para '}${alerta.disponibles}${saldoHojas ? '' : ' certificado(s)'}.`,
+                titulo: agotado ? `Sin ${recurso} disponibles` : `Stock ${alerta.nivel === 'ROJO' ? 'crítico' : 'bajo'} de ${recurso}`,
+                mensaje: `${nombreSerie(alerta.serie, alerta.tipo)} · ${alerta.sede}\n${agotado
+                    ? 'Registrar una recepción para continuar.'
+                    : saldoHojas ? `${alerta.disponibles} hojas disponibles.` : `Alcanza para ${alerta.disponibles} certificados.`}`,
                 plantaKey: alerta.planta_key,
                 empresaKey: alerta.empresa_key,
                 entidadTipo: 'CORRELATIVO',
@@ -92,6 +93,35 @@ const entregarUna = () => kardex.enTransaccion(async (client) => {
         notificacion_id = $2, enviada_en = clock_timestamp() WHERE id = $1`, [alerta.id, notificacionId]);
     return { enviada: true, notificacionId };
 });
+
+/** Aviso de una recepción ya confirmada. Informa a quienes siguen el stock de la sede; nunca afecta a la recepción. */
+const avisarRecepcion = async (recepcion, sede, usuario) => {
+    const detalle = [
+        recepcion.correlativos ? `${recepcion.correlativos} correlativos` : null,
+        recepcion.hojas ? `${recepcion.hojas} hojas` : null,
+        recepcion.stickers ? `${recepcion.stickers} stickers` : null
+    ].filter(Boolean).join(', ');
+    if (!recepcion.id || !detalle) return null;
+    const notificacionId = await kardex.enTransaccion(async (client) => {
+        const usuarios = await destinatarios(client, sede.key);
+        if (!usuarios.length) return null;
+        const { rows: [tipo] } = await client.query('SELECT nombre FROM fg_tipo_certificado WHERE codigo = $1', [recepcion.serie]);
+        return notificaciones.crear(client, {
+            eventoClave: `CORRELATIVO_RECEPCION_${recepcion.id}`,
+            tipo: TIPO_RECEPCION,
+            titulo: 'Recepción registrada',
+            mensaje: `${nombreSerie(recepcion.serie, tipo?.nombre)} · ${sede.nombre}\nRecibido: ${detalle}.`,
+            plantaKey: sede.key,
+            empresaKey: sede.empresa_key,
+            entidadTipo: 'CORRELATIVO_RECEPCION',
+            entidadId: Number(recepcion.id),
+            destinoNavegacion: `/faregas/configuracion?tab=correlativos&sede=${encodeURIComponent(sede.key)}&serie=${encodeURIComponent(recepcion.serie)}`,
+            creadoPor: usuario
+        }, usuarios);
+    });
+    if (notificacionId) await notificaciones.emitirNotificacionActualizada(notificacionId);
+    return notificacionId;
+};
 
 const entregarPendientes = async () => {
     let enviadas = 0;
@@ -200,5 +230,5 @@ const detener = () => {
     temporizador = null;
 };
 
-module.exports = { PERMISO_NOTIFICACION, TIPO_NOTIFICACION, destinatarios, entregarPendientes, conciliar, activarPendientes, ejecutar, iniciar, detener,
+module.exports = { PERMISO_NOTIFICACION, TIPO_NOTIFICACION, destinatarios, avisarRecepcion, entregarPendientes, conciliar, activarPendientes, ejecutar, iniciar, detener,
     _private: { esperaMinutos } };

@@ -30,6 +30,9 @@ const adminMiddleware = async (req, res, next) => {
     }
 };
 
+// Cualquier usuario con sesión lee solo login y nombre: los historiales muestran a la persona, no su login.
+router.get('/nombres', authFaregasMiddleware, controller.obtenerNombres);
+
 router.use(authFaregasMiddleware, adminMiddleware);
 
 // Listado paginado (máx. 10 por página). Es un catálogo maestro: sin filtro de

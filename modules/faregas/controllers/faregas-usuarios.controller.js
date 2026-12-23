@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const db = require('../../../config/database');
 const service = require('../services/faregas-usuarios.service');
+const nombresUsuario = require('../services/faregas-nombres-usuario.service');
 const authService = require('../services/faregas-auth.service');
 const custodiaService = require('../services/faregas-credencial-custodia.service');
 const credencialesTemporalesService = require('../services/faregas-credenciales-temporales.service');
@@ -23,6 +24,15 @@ const responderErrorPerfil = (res, e) => {
     }
     console.error(e);
     return res.status(500).json({ message: 'Error interno del servidor' });
+};
+
+exports.obtenerNombres = async (req, res) => {
+    try {
+        res.json({ ok: true, data: await nombresUsuario.directorio() });
+    } catch (error) {
+        console.error('[FAREGAS_NOMBRES_USUARIO]', error.message);
+        res.status(500).json({ ok: false, message: 'No se pudieron consultar los nombres de los usuarios.' });
+    }
 };
 
 exports.obtenerUsuariosPaginado = async (req, res) => {

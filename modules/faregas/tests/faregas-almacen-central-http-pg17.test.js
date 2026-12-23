@@ -398,6 +398,36 @@ test('almacén central', { skip: !activo }, async (t) => {
         mal(await pedir('solosurco', 'GET', `${CO}/operaciones?plantaKey=13`), 403);
     });
 
+    await t.test('las notificaciones y la auditoría muestran el nombre real y nunca lo deducen del login', async () => {
+        await conceder('CENTRAL', ['FAREGAS_NOTIFICACION_CORRELATIVOS_RECIBIR', 'MENU_AUDITORIA']);
+        await admin.query(`INSERT INTO fg_usuario_perfil (usuario_username, tipo_documento_key, nro_documento, nombres, apellidos)
+            VALUES ('central', 'dni', '40000001', 'GRACE', 'IBARRA')`);
+        const nombres = new Map(bien(await pedir('sincentral', 'GET', '/usuarios/nombres')).data.map((u) => [u.username, u.nombre]));
+        assert.deepEqual([nombres.get('central'), nombres.get('solover')], ['GRACE IBARRA', null]);
+        mal(await pedir('sincentral', 'GET', '/usuarios/paginado'), 403);
+
+        // Una recepción confirmada avisa una sola vez, aunque la solicitud se repita.
+        bien(await corr('central', 'recepciones', { tipoCertificado: 'GNV_ANUAL', rangoInicio: 9001, rangoFin: 9010, hojas: 10 }));
+        const datos = { tipoCertificado: 'GNV_ANUAL', rangoInicio: 9001, rangoFin: 9010, hojas: 10, plantaKey: '98', idempotencia: randomUUID() };
+        const { id } = bien(await corr('central', 'distribuciones', datos)).data;
+        assert.equal(bien(await corr('central', 'distribuciones', datos)).data.repetida, true);
+        const avisos = bien(await pedir('central', 'GET', '/notificaciones')).data.filter((n) => n.tipo === 'CORRELATIVO_RECEPCION' && Number(n.entidad_id) === id);
+        assert.equal(avisos.length, 1);
+        assert.match(avisos[0].mensaje, /^DG-22 .* · SURCO\nRecibido: 10 correlativos, 10 hojas\.$/);
+        assert.deepEqual([avisos[0].titulo, avisos[0].creador_nombre, avisos[0].creador_username, avisos[0].planta_nombre],
+            ['Recepción registrada', 'GRACE IBARRA', 'central', 'SURCO']);
+        const historial = bien(await pedir('central', 'GET', '/notificaciones/historial?busqueda=ibarra'));
+        assert.ok(historial.data.some((n) => Number(n.id) === Number(avisos[0].id)), 'el historial busca por nombre real');
+
+        const auditoria = require('../services/faregas-auditoria.service');
+        const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+        const filtros = { fechaInicio: hoy, fechaFin: hoy };
+        assert.ok((await auditoria.listarAccesos({ ...filtros, username: 'grace' })).items.every((e) => e.username === 'central'));
+        const csv = await auditoria.exportarAuditoriaCsv({ ...filtros, username: 'grace' }, { username: 'solover' });
+        assert.match(csv, /Generado por: solover/);
+        assert.match(csv, /"GRACE IBARRA"/);
+    });
+
     await t.test('saldos iguales a sus movimientos y auditoría registrada', async () => {
         const { rows } = await db.query(`SELECT s.serie, s.recurso FROM fg_almacen_central_saldo s WHERE s.saldo <> (SELECT SUM(entrada - salida)
             FROM fg_almacen_central_movimiento m WHERE m.serie = s.serie AND m.recurso = s.recurso)`);

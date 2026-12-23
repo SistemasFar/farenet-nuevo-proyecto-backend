@@ -1,5 +1,7 @@
 const db = require('../../../config/database');
 const paginacion = require('./faregas-paginacion.rules');
+const nombresUsuario = require('./faregas-nombres-usuario.service');
+const usuarioPerfilRepository = require('./faregas-usuario-perfil.repository');
 
 const texto = (valor, maximo) => {
     if (valor === undefined || valor === null || valor === '') return null;
@@ -304,7 +306,11 @@ const armarFiltrosAuditoria = async (filtros) => {
     paramIndex++;
 
     if (username) {
-        whereSql += ` AND a.username ILIKE $${paramIndex}`;
+        // Se busca por login o por nombre real: la pantalla muestra a la persona.
+        const propio = await usuarioPerfilRepository.estaDisponible(db);
+        whereSql += ` AND (a.username ILIKE $${paramIndex} OR EXISTS (
+            SELECT 1 FROM (SELECT a.username) x ${nombresUsuario.unionesSql(propio, 'b', 'x.username')}
+            WHERE ${nombresUsuario.nombreDeSql(propio, 'b')} ILIKE $${paramIndex}))`;
         params.push(`%${username.trim()}%`);
         paramIndex++;
     }
@@ -411,6 +417,7 @@ exports.listarAccesos = async (filtros) => {
             a.exitoso,
             a.mensaje,
             a.planta_key,
+            (SELECT pl.nombre FROM fg_planta pl WHERE pl.key = a.planta_key) AS planta_nombre,
             a.ip_direccion,
             a.user_agent,
             a.fecha_evento,
@@ -462,6 +469,7 @@ exports.exportarAuditoriaCsv = async (filtros, metaUsuario = {}) => {
             a.username,
             a.perfil,
             a.planta_key,
+            (SELECT pl.nombre FROM fg_planta pl WHERE pl.key = a.planta_key) AS planta_nombre,
             COALESCE(a.modulo, a.categoria) AS modulo,
             a.evento,
             a.mensaje,
@@ -479,6 +487,8 @@ exports.exportarAuditoriaCsv = async (filtros, metaUsuario = {}) => {
 
     const result = await db.query(query, params);
     const filas = result.rows;
+    const nombres = new Map((await nombresUsuario.directorio()).map((u) => [u.username, u.nombre]));
+    const persona = (login) => nombres.get(login) || login;
 
     const escaparCsv = (valor) => {
         if (valor === null || valor === undefined) return '';
@@ -492,7 +502,7 @@ exports.exportarAuditoriaCsv = async (filtros, metaUsuario = {}) => {
         `# REPORTE DE AUDITORÍA — FAREGAS`,
         `# Período: ${rango.fechaDesde} al ${rango.fechaHasta} (Máximo 1 mes calendario)`,
         `# Módulo: ${filtros.modulo || 'TODOS'} | Filtro Búsqueda: ${filtros.buscar || 'NINGUNO'}`,
-        `# Generado por: ${metaUsuario.username || 'USUARIO'} | Fecha de emisión: ${ahoraLima}`,
+        `# Generado por: ${persona(metaUsuario.username) || 'USUARIO'} | Fecha de emisión: ${ahoraLima}`,
         `# Total registros exportados: ${filas.length} (Tope máximo de seguridad: ${LIMITE_EXPORTACION})`,
         ``
     ];
@@ -520,9 +530,9 @@ exports.exportarAuditoriaCsv = async (filtros, metaUsuario = {}) => {
         const fila = [
             r.id,
             fechaLima,
-            r.username || '-',
+            persona(r.username) || '-',
             r.perfil || '-',
-            r.planta_key || '-',
+            r.planta_nombre || r.planta_key || '-',
             r.modulo || '-',
             r.evento || '-',
             r.mensaje || '-',

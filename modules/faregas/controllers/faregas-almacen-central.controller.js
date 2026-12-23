@@ -1,6 +1,7 @@
 const central = require('../services/faregas-almacen-central.service');
 const kardex = require('../services/faregas-correlativos-kardex.service');
 const auditoriaService = require('../services/faregas-auditoria.service');
+const alertas = require('../services/faregas-correlativos-alertas.service');
 const { ruta, plantasDe, exigirSede, tienePermiso } = require('./faregas-certificados-correlativos.controller');
 
 /** Almacén central de correlativos, hojas y stickers. Los permisos se exigen en las rutas; la sede de destino, aquí. */
@@ -56,6 +57,9 @@ exports.distribuir = ruta(async (req, res) => {
     if (!data.repetida) {
         await auditar(req, { evento: 'ALMACEN_CENTRAL_DISTRIBUCION', planta_key: sede.key, datos: data,
             mensaje: `Distribuyó del Almacén central a ${sede.nombre} DG-${data.serie}: ${describir(data)}.` });
+        await alertas.avisarRecepcion(data, sede, req.user.username).catch((error) => {
+            console.error('[FAREGAS_AVISO_RECEPCION]', error.message); // La recepción ya está confirmada.
+        });
         if (data.activada) {
             await auditar(req, { evento: 'CORRELATIVO_SEDE_ACTIVADA', entidad: 'fg_correlativo_sede_config', planta_key: sede.key,
                 mensaje: `La sede ${sede.nombre} pasó sola a correlativos por tipo con su primera recepción por tipo.`,

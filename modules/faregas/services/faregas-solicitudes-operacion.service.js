@@ -43,6 +43,26 @@ const {
     CONFIG_ANULACION_TECNICA
 } = require('./faregas-solicitudes-operacion.constants');
 const notificacionesService = require('./faregas-notificaciones.service');
+const nombresUsuario = require('./faregas-nombres-usuario.service');
+
+const OPERACIONES_AVISO = Object.freeze({
+    ANULAR_CERTIFICADO: 'Anulación de certificado',
+    ANULAR_COMPROBANTE: 'Anulación de comprobante',
+    ANULAR_AMBOS: 'Anulación de certificado y comprobante',
+    EMITIR_NOTA_CREDITO: 'Nota de crédito',
+    RECTIFICAR_CERTIFICADO: 'Rectificación de certificado',
+    RECTIFICAR_COMPROBANTE: 'Rectificación de comprobante',
+    RECTIFICAR_AMBOS: 'Rectificación de certificado y comprobante'
+});
+const operacionAviso = (tipo) => OPERACIONES_AVISO[tipo] || 'Solicitud';
+
+/** Texto breve de una notificación: documento y sede, y la persona responsable con su nombre real. */
+const textoSolicitud = async (executor, solicitud, accion, username) => {
+    const { rows: [planta] } = await executor.query('SELECT nombre FROM fg_planta WHERE key = $1', [solicitud.planta_key]);
+    const documento = solicitud.nro_comprobante ? `Comprobante: ${solicitud.nro_comprobante}`
+        : solicitud.numero_certificado || `Solicitud #${solicitud.id}`;
+    return `${documento} · ${planta?.nombre || solicitud.planta_key}\n${accion}: ${await nombresUsuario.nombreDe(executor, username)}`;
+};
 const accesoSedesService = require('./faregas-acceso-sedes.service');
 const notasCreditoWorker = require('./faregas-notas-credito-worker.service');
 
@@ -939,15 +959,15 @@ const crearServicio = (database = db, config = {}) => {
                 notificacionId = await notificacionesService.crearParaAutorizacionNotaCredito(client, solicitud, {
                     eventoClave: 'SOLICITUD_CREADA',
                     tipo: 'SOLICITUD_PENDIENTE_APROBACION',
-                    titulo: 'Nueva solicitud de autorización de nota de crédito',
-                    mensaje: `Solicitado por: ${solicitud.usuario_solicitante} | Operación: Emitir nota de crédito | Certificado: ${solicitud.numero_certificado || 'N/A'} | Comprobante: ${solicitud.nro_comprobante || 'N/A'} | Sede: ${solicitud.planta_key} | Solicitud: #${solicitud.id}`
+                    titulo: 'Nota de crédito por autorizar',
+                    mensaje: await textoSolicitud(client, solicitud, 'Solicitó', solicitud.usuario_solicitante)
                 });
             } else {
                 notificacionId = await notificacionesService.crearParaSolicitud(client, solicitud, {
                     eventoClave: 'SOLICITUD_CREADA',
                     tipo: 'SOLICITUD_PENDIENTE_APROBACION',
-                    titulo: 'Nueva solicitud pendiente de aprobación',
-                    mensaje: `Solicitado por: ${solicitud.usuario_solicitante} | Operación: ${tipo} | Certificado: ${solicitud.numero_certificado || 'N/A'} | Comprobante: ${solicitud.nro_comprobante || 'N/A'} | Sede: ${solicitud.planta_key} | Solicitud: #${solicitud.id}`
+                    titulo: `${operacionAviso(tipo)} por autorizar`,
+                    mensaje: await textoSolicitud(client, solicitud, 'Solicitó', solicitud.usuario_solicitante)
                 });
             }
         } catch (_notificacionError) {
@@ -1470,10 +1490,8 @@ const crearServicio = (database = db, config = {}) => {
         try {
             const tipoEvento = accion === 'APROBAR' ? 'SOLICITUD_APROBADA' : 'SOLICITUD_RECHAZADA';
             notificacionId = await notificacionesService.crearParaSolicitante(client, row, tipoEvento,
-                accion === 'APROBAR' ? 'Solicitud aprobada' : 'Solicitud rechazada',
-                accion === 'APROBAR'
-                    ? `Solicitado por: ${row.usuario_solicitante} | Autorizado por: ${alcance.usuario.username} | Operación: ${row.tipo_operacion} | Certificado: ${row.numero_certificado || 'N/A'} | Solicitud: #${row.id} | Fecha de aprobación: ${new Date().toISOString()}`
-                    : `Solicitado por: ${row.usuario_solicitante} | Rechazado por: ${alcance.usuario.username} | Operación: ${row.tipo_operacion} | Certificado: ${row.numero_certificado || 'N/A'} | Solicitud: #${row.id} | Fecha de rechazo: ${new Date().toISOString()}${justificacion ? ` | Motivo: ${justificacion}` : ''}`,
+                `${operacionAviso(row.tipo_operacion)}: ${accion === 'APROBAR' ? 'aprobada' : 'rechazada'}`,
+                await textoSolicitud(client, row, accion === 'APROBAR' ? 'Autorizó' : 'Rechazó', alcance.usuario.username),
                 alcance.usuario.username);
         } catch (_notificacionError) {
             // No fallar la decisión por un error en notificaciones.
