@@ -24,7 +24,7 @@ $back = Join-Path $raiz 'BACKEND'
 $front = Join-Path $raiz 'FRONTEND'
 $resguardos = Join-Path $raiz 'INSTALL\REDISENO_RESPALDOS'
 $clave = 'AUTORIZO_FAREGAS_REDISENO'
-$shaManifiesto = '23F0C3DA69AD8575B64B341AA4C06957A3F913009B2F96FE35539AC5D8799547'
+$shaManifiesto = 'E157EDE06C0D39ED934A0EF9F7FFE07F0B30063314BB251E32CCBCBC47704F73'
 
 function Ruta-Verificada([string]$Ruta,[switch]$Archivo) {
     $absolute = [IO.Path]::GetFullPath($Ruta)

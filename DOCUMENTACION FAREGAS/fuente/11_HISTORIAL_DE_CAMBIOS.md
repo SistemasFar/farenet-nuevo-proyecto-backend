@@ -99,7 +99,7 @@ Sin migraciones ni permisos nuevos. Ningún saldo cambia. Rutas nuevas, solo de 
 | Nombres exactos de los correlativos | DG-22 GNV, DG-39 Conformidad y DG-41 GLP desde un solo archivo |
 | Ingreso del proveedor | Ventana con selector propio, rango, cantidad y material físico |
 | Notificaciones breves | "Certificado DG-41-013910 emitido.", "Stock bajo — DG-22 GNV: quedan 8" |
-| Certificados históricos | Dos defectos corregidos y un diagnóstico de solo lectura. La causa en AWS sigue por confirmar |
+| Certificados históricos | No faltaba ninguno: la consulta era de otra sede. Se conservan dos correcciones preventivas: no se borran certificados con número y los borradores nocturnos cuentan en su día |
 
 Sin migraciones ni permisos nuevos. Ningún saldo ni certificado cambia.
 

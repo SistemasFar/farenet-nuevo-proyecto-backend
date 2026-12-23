@@ -86,7 +86,7 @@ Inicio muestra **todos** los certificados de la sede activa en el período elegi
 
 ### Si faltan certificados
 
-Ejecute el diagnóstico. Solo lee, usa la conexión que FAREGAS ya tiene y no pide credenciales:
+Revise primero la sede activa y las fechas. Si la duda sigue, ejecute el diagnóstico. Solo lee, usa la conexión que FAREGAS ya tiene y no pide credenciales:
 
 ```
 .\Administrar-Actualizacion.ps1 -Accion Diagnosticar -Sede SURQUILLO -Desde 2026-12-01 -Hasta 2026-12-23

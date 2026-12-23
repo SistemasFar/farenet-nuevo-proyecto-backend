@@ -21,19 +21,20 @@ PASOS (PowerShell como administrador en la EC2, en la carpeta donde copio el ZIP
    Expand-Archive .\FAREGAS_REDISENO_VISUAL_FINAL.zip -DestinationPath C:\FAREGAS\INSTALL\REDISENO
    Set-Location C:\FAREGAS\INSTALL\REDISENO
    Get-ChildItem -Recurse | Unblock-File
-3. Diagnostico de los certificados historicos (solo lectura). Hagalo ANTES de instalar y envie el archivo que genera:
-   .\Administrar-Actualizacion.ps1 -Accion Diagnosticar -Sede SURQUILLO -Desde 2026-12-01 -Hasta 2026-12-23
-4. Prevalidar (solo lectura). Debe terminar en PREVALIDACION_APROBADA 15:
+3. Prevalidar (solo lectura). Debe terminar en PREVALIDACION_APROBADA 15:
    .\Administrar-Actualizacion.ps1 -Accion Prevalidar
    Si muestra NO_COINCIDE o FALTA, no continue: envie esa salida. No se modifico nada.
-5. Instalar, sin nadie emitiendo. El respaldo queda en C:\FAREGAS\INSTALL\REDISENO_RESPALDOS\<Id>:
+4. Instalar, sin nadie emitiendo. El respaldo queda en C:\FAREGAS\INSTALL\REDISENO_RESPALDOS\<Id>:
    $id = Get-Date -Format yyyyMMdd-HHmmss
    .\Administrar-Actualizacion.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_REDISENO
    Si algo falla, el script restaura solo la version anterior.
-6. Verificar. Debe mostrar FAREGAS_REDISENO_VERIFICADO 15/15:
+5. Verificar. Debe mostrar FAREGAS_REDISENO_VERIFICADO 15/15:
    .\Administrar-Actualizacion.ps1 -Accion Verificar
-7. En el navegador, Ctrl+F5.
+6. En el navegador, Ctrl+F5.
 
 ROLLBACK (con el mismo Id)
    .\Administrar-Actualizacion.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_REDISENO
    Vuelve a FAREGAS_ACTUALIZACION_INTEGRAL_FINAL. La base no se toca.
+
+OPCIONAL: CONSULTAR LOS CERTIFICADOS DE UNA SEDE (solo lectura, no pide credenciales)
+   .\Administrar-Actualizacion.ps1 -Accion Diagnosticar -Sede SURQUILLO -Desde 2026-12-01 -Hasta 2026-12-23

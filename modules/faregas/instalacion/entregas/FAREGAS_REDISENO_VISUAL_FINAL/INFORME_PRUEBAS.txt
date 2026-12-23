@@ -20,5 +20,5 @@ INSTALADOR (simulado en Linux con PowerShell 7)
 
 LIMITES
 - El instalador no se ejecuto en Windows PowerShell 5.1 ni en la EC2. El servicio, la tarea programada y la conexion RDS se simularon.
-- La causa de los certificados que faltan en AWS no esta demostrada: hace falta la salida del paso 3.
+- Los certificados de SURQUILLO: no se confirmo ninguna perdida, la consulta era de otra sede.
 - La emision real con NubeFact no se probo.

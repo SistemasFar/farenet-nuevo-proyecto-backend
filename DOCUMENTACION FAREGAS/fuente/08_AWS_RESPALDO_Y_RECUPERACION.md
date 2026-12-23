@@ -29,12 +29,13 @@ Los pasos 2 y 3 solo se hacen si el paquete trae SQL. Primero va la base y despu
 En AWS está `FAREGAS_ACTUALIZACION_INTEGRAL_FINAL`, instalada el 23/12/2026 con las migraciones 018 a 022. El paquete siguiente es `FAREGAS_REDISENO_VISUAL_FINAL` y solo acepta esa versión. No trae migraciones.
 
 ```
-.\Administrar-Actualizacion.ps1 -Accion Diagnosticar -Sede SURQUILLO -Desde 2026-12-01 -Hasta 2026-12-23
 .\Administrar-Actualizacion.ps1 -Accion Prevalidar
 $id = Get-Date -Format yyyyMMdd-HHmmss
 .\Administrar-Actualizacion.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_REDISENO
 .\Administrar-Actualizacion.ps1 -Accion Verificar
 ```
+
+El paquete incluye también `-Accion Diagnosticar`, opcional y de solo lectura. Ver [Certificados](04_CERTIFICADOS.md#si-faltan-certificados).
 
 Para volver atrás: `-Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_REDISENO`. Devuelve los 15 archivos de backend y el índice, y no toca la base.
 

@@ -43,6 +43,7 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 |---|---|---|
 | Un borrador creado después de las 7 p. m. aparecía en el día siguiente | El filtro usaba el día de UTC | Usa el día de Lima |
 | Eliminar un producto podía borrar certificados emitidos | La limpieza del conjunto los incluía si no tenían comprobante aceptado | Se rechaza con `CERTIFICADOS_EMITIDOS_PROTEGIDOS` |
+| El 23/12/2026 parecían faltar certificados de SURQUILLO en AWS | La consulta se hizo en otra sede. No se confirmó ninguna pérdida | Ninguna. Revise primero la sede activa en el encabezado |
 | El aviso de una notificación cerraba la ventana abierta | Las dos usaban la misma ventana emergente | El aviso espera |
 | «Faltan 2 datos para continuar» pedía el documento del dueño sin mostrar dónde escribirlo | La pantalla lo había ocultado y dado por opcional, pero una segunda validación lo seguía exigiendo en GLP y Conformidad | Los campos vuelven a mostrarse y hay una sola regla |
 | Un pago guardado contaba como cobrado | El autoguardado registraba ingresos | Migración 015: preparar y confirmar son pasos distintos |
@@ -61,7 +62,6 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 
 ## Pendientes conocidos
 
-- **Certificados históricos en AWS.** El 23/12/2026 SURQUILLO mostraba 2 en el período del 1 al 23 de diciembre. La consulta del panel y los instaladores no ocultan ni borran certificados. La causa no está demostrada: falta la salida del diagnóstico. Ver [Certificados](04_CERTIFICADOS.md#si-faltan-certificados).
 - `GET /api/faregas/dashboard/documentos-emitidos-extendido` sin fechas responde 500 en lugar de 400. La pantalla siempre las envía.
 - Las rutas de `/api/maestros` y `/api/externos` no exigen sesión. Ver [Seguridad](03_SEGURIDAD_Y_PERMISOS.md#puntos-que-conviene-revisar).
 - El tipo de documento del titular y del cliente admite 10 caracteres en la base. `CARNETEXTRANJERIA` no cabe. Ampliarlo requiere una migración.

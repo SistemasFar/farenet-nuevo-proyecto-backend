@@ -1,4 +1,8 @@
 {
+  "codigo": {
+    "farenetBackend": "c1aa85a",
+    "farenetFrontend": "542eb0e"
+  },
   "version": "fg-rediseno-v1",
   "namespace": "fg-rediseno-v1",
   "entrada": {
