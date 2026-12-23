@@ -1,0 +1,39 @@
+FAREGAS_REDISENO_VISUAL_FINAL
+Se instala sobre FAREGAS_ACTUALIZACION_INTEGRAL_FINAL, la version que ya esta en AWS. Con otra version, o con archivos mezclados, se detiene sin cambiar nada.
+
+QUE CAMBIA
+- Diseno: ingreso, seleccion y cambio de sede, menu, encabezado, panel principal, calendarios, listas, ventanas y botones.
+- Correlativos: los nombres se muestran como DG-22 GNV, DG-39 Conformidad y DG-41 GLP. Solo es el texto en pantalla, avisos y Excel.
+- Ingreso de proveedor: ventana nueva. Las reglas de stock son las mismas.
+- Notificaciones breves, con el codigo real del certificado.
+- Panel: un borrador creado despues de las 7 p. m. ya no se cuenta en el dia siguiente.
+- Un producto o una categoria con certificados numerados ya no se puede eliminar. Se desactiva.
+- Backend: 15 archivos. Frontend: carpeta nueva fg-rediseno-v1 con 57 archivos.
+
+QUE NO CAMBIA
+- No trae migraciones ni escribe en la base. Ningun certificado, saldo, correlativo, comprobante ni permiso cambia.
+- NubeFact, credenciales, series, archivos .env, IIS, FARENET, FARECOM y la instancia. Solo se detiene el Node de FAREGAS (puerto 3001) unos segundos, porque hay archivos de backend.
+
+PASOS (PowerShell como administrador en la EC2, en la carpeta donde copio el ZIP)
+1. Comparar la huella con la del archivo .sha256 entregado:
+   (Get-FileHash .\FAREGAS_REDISENO_VISUAL_FINAL.zip -Algorithm SHA256).Hash
+2. Extraer y entrar en la carpeta:
+   Expand-Archive .\FAREGAS_REDISENO_VISUAL_FINAL.zip -DestinationPath C:\FAREGAS\INSTALL\REDISENO
+   Set-Location C:\FAREGAS\INSTALL\REDISENO
+   Get-ChildItem -Recurse | Unblock-File
+3. Diagnostico de los certificados historicos (solo lectura). Hagalo ANTES de instalar y envie el archivo que genera:
+   .\Administrar-Actualizacion.ps1 -Accion Diagnosticar -Sede SURQUILLO -Desde 2026-12-01 -Hasta 2026-12-23
+4. Prevalidar (solo lectura). Debe terminar en PREVALIDACION_APROBADA 15:
+   .\Administrar-Actualizacion.ps1 -Accion Prevalidar
+   Si muestra NO_COINCIDE o FALTA, no continue: envie esa salida. No se modifico nada.
+5. Instalar, sin nadie emitiendo. El respaldo queda en C:\FAREGAS\INSTALL\REDISENO_RESPALDOS\<Id>:
+   $id = Get-Date -Format yyyyMMdd-HHmmss
+   .\Administrar-Actualizacion.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_REDISENO
+   Si algo falla, el script restaura solo la version anterior.
+6. Verificar. Debe mostrar FAREGAS_REDISENO_VERIFICADO 15/15:
+   .\Administrar-Actualizacion.ps1 -Accion Verificar
+7. En el navegador, Ctrl+F5.
+
+ROLLBACK (con el mismo Id)
+   .\Administrar-Actualizacion.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_REDISENO
+   Vuelve a FAREGAS_ACTUALIZACION_INTEGRAL_FINAL. La base no se toca.

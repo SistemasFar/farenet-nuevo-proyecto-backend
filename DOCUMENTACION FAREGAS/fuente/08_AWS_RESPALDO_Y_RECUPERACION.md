@@ -24,22 +24,22 @@ Se entrega un ZIP hecho desde estos repositorios, con solo los archivos que camb
 
 Los pasos 2 y 3 solo se hacen si el paquete trae SQL. Primero va la base y después el código. Cada instalador exige la versión exacta anterior, así que no se saltan entregas ni se repiten las antiguas. Los que ya se usaron están en `modules/faregas/instalacion/entregas/`, como registro.
 
-### Próxima entrega: actualización integral
+### Próxima entrega: rediseño visual
 
-Paquete `FAREGAS_ACTUALIZACION_INTEGRAL_FINAL`. Reúne la rectificación de correlativos, el documento del propietario, Correlativos simplificado, el diseño nuevo, los nombres de usuario y las notificaciones. Reemplaza a `FAREGAS_PROPIETARIO_CORRELATIVOS_FINAL`: **no instale ese paquete**, porque la actualización integral no lo acepta como punto de partida.
+En AWS está `FAREGAS_ACTUALIZACION_INTEGRAL_FINAL`, instalada el 23/12/2026 con las migraciones 018 a 022. El paquete siguiente es `FAREGAS_REDISENO_VISUAL_FINAL` y solo acepta esa versión. No trae migraciones.
 
-Reconoce dos versiones instaladas y dice cuál encontró:
+```
+.\Administrar-Actualizacion.ps1 -Accion Diagnosticar -Sede SURQUILLO -Desde 2026-12-01 -Hasta 2026-12-23
+.\Administrar-Actualizacion.ps1 -Accion Prevalidar
+$id = Get-Date -Format yyyyMMdd-HHmmss
+.\Administrar-Actualizacion.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_REDISENO
+.\Administrar-Actualizacion.ps1 -Accion Verificar
+```
 
-| Versión en el servidor | Base de datos |
-|---|---|
-| `FAREGAS_STOCK_CENTRAL_FINAL` | Falta la migración 022, que viene en el paquete |
-| `FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL` | No hay que cambiar nada |
+Para volver atrás: `-Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_REDISENO`. Devuelve los 15 archivos de backend y el índice, y no toca la base.
 
-Con cualquier otra versión, o con archivos mezclados, se detiene sin cambiar nada. No trae migraciones nuevas: si la 022 ya está, el paquete no la repite.
-
-- Si se aplicó la 022 en este paso, entregue el permiso a un perfil: `-Accion AsignarPermiso -Perfil <clave>`. Sin ese paso nadie ve el submódulo.
+- El Node de FAREGAS se detiene unos segundos, porque cambian archivos de backend.
 - No repita la migración 021 después de la 022: volvería a la lista anterior de tipos de movimiento.
-- Las notas de crédito salen solo si el servidor tiene activa la cola (`NUBEFACT_NOTAS_AUTO_EMISSION_ENABLED` y, en DEMO, `FAREGAS_NOTAS_CREDITO_CRON_DEMO_ENABLED`). Si no, la rectificación queda esperando.
 
 ### Compilar el frontend para AWS
 

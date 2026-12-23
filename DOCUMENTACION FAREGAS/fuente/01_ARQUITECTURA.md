@@ -98,10 +98,11 @@ El tema está en `faregas-tema.css`. Se aplica solo dentro de FAREGAS, así que 
 
 | Uso | Color | Fondo |
 |---|---|---|
-| Azul principal / oscuro / medio | `#07358F` / `#09265D` / `#2374CE` | |
-| Amarillo dorado / claro | `#F5B719` / `#FFE7A0` | |
-| Pantalla / superficies / bordes | | `#E6EDF6` / `#F1F6FC` / `#C4D5E9` |
-| Texto / texto secundario | `#10254A` / `#465B73` | |
+| Azul marino: menú, botón principal | `#06235C` | |
+| Azul de acción: Buscar, enlaces | `#0754C7` | |
+| Amarillo: opción activa, botón destacado | `#FFCC26` | |
+| Pantalla / superficies | | `#E5F1FC` / `#FFFFFF` |
+| Texto | `#102044` | |
 | Éxito | `#18764C` | `#E7F6EF` |
 | Advertencia | `#A57308`, más oscuro en textos pequeños | `#FFF3D6` |
 | Error | `#C8303E` | `#FDEBEC` |
@@ -109,8 +110,11 @@ El tema está en `faregas-tema.css`. Se aplica solo dentro de FAREGAS, así que 
 | Nota de crédito | `#7942B3` | `#F0E7FC` |
 | Consulta de nota de crédito | `#C57819` | `#FFF0DE` |
 
-- **Tipografía:** Inter, guardada en `src/assets/fonts` con su licencia. No se descarga de internet. Títulos de 26 a 30 px, secciones de 18 a 20, texto y tablas de 13 a 14, y datos secundarios de 12.
-- **Menú:** azul oscuro, con la opción activa en dorado. Se contrae y muestra la llama recortada del logotipo original. El archivo del logotipo no cambió.
+- **Tipografía:** Inter, guardada en `src/assets/fonts` con su licencia. No se descarga de internet. El título de cada pantalla mide 34 px en escritorio.
+- **Menú:** azul marino con franjas diagonales, abierto en escritorio y con la opción activa en amarillo. Se puede contraer. En celular se abre desde el encabezado.
+- **Encabezado:** claro, con la sede activa, el estado de la conexión, la campana y el nombre real de la persona. La sede se cambia desde ahí.
+- **Botones principales:** van debajo del título de la pantalla.
+- **Ingreso y selección de sede:** la foto original del equipo a la izquierda y el formulario a la derecha. No llevan el texto "Sistema en línea".
 - **Textos:** se escriben como una frase normal. Las mayúsculas quedan para siglas, estados que vienen de la base y campos numerados como en el certificado oficial.
 
 | Componente | Para qué |
@@ -122,6 +126,11 @@ El tema está en `faregas-tema.css`. Se aplica solo dentro de FAREGAS, así que 
 | `Alert`, `confirmar` | Aviso dentro de la pantalla y ventana de confirmación |
 | `UserDisplayName` | Nombre real de un usuario |
 | `NotificationItem`, `NotificationHistory` | Notificación y su historial |
+| `AccesoLayout` | Marco del ingreso y de la selección de sede |
+| `ListaSedes`, `SelectorSede` | Lista con buscador para elegir la sede, y el selector del encabezado |
+| `SelectorDG` | Elegir DG-22 GNV, DG-39 Conformidad o DG-41 GLP |
+| `Calendario` | Calendario propio para todos los campos de fecha |
+| `EstadoConexion` | Un solo indicador: conectado, reconectando o sin conexión |
 
 Para un botón nuevo, agregue la acción en `acciones.ts` y use `IconButton`. No elija un icono suelto. Los iconos son de Lucide.
 

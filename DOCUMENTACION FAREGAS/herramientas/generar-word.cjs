@@ -12,7 +12,7 @@ const {
 } = require('docx');
 
 const DOCS = path.resolve(__dirname, '..');
-const FECHA = '22 de diciembre de 2026';
+const FECHA = '23 de diciembre de 2026';
 const AZUL = '0B2E6B', DORADO = 'F5B800', GRIS = '475569', LINEA = 'CBD5E1';
 const TEXTO = 'Calibri', CODIGO = 'Consolas';
 const h = true; // Hoja horizontal, para las tablas anchas.

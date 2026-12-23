@@ -17,6 +17,18 @@ La pantalla está en **Configuración > Correlativos** y tiene cuatro submódulo
 | Kardex por sede | Disponibilidad con semáforo, historial, exportación, ajustes y anulaciones |
 | Rectificar correlativos | Corrige un rango registrado con números equivocados, incluso si ya se usó. Solo con su permiso |
 
+## Nombres de los correlativos
+
+En pantalla, avisos y Excel se muestran siempre así:
+
+| Código | Nombre |
+|---|---|
+| DG-22 | **DG-22 GNV** |
+| DG-39 | **DG-39 Conformidad** |
+| DG-41 | **DG-41 GLP** |
+
+Salen de un solo archivo por repositorio: `src/modules/faregas/utils/correlativo-dg.ts` y `services/faregas-correlativos-nombres.js`. Es solo el texto. No cambian los códigos, los rangos, el stock, el nombre impreso en el certificado ni el servicio de los comprobantes.
+
 ## Almacén central y sede
 
 El almacén central recibe rangos, hojas y stickers y los reparte (`fg_almacen_central_movimiento` y `fg_almacen_central_saldo`). Lo que está ahí **no sirve para emitir** hasta distribuirlo. Se puede distribuir una parte del rango.

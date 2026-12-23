@@ -15,6 +15,7 @@ El detalle está en Git: `git log test_final`. Las migraciones se explican en [S
 | 23 de diciembre | Documento del propietario, Correlativos simplificado y botones unificados | Commits del 23/12 de `test_final` en ambos repositorios |
 | 23 de diciembre | Diseño nuevo, nombres completos de usuarios, notificaciones e historial, y descarga del Kardex central | Commits "actualización integral" de `test_final` y `test` en ambos repositorios |
 | 22 de diciembre | Rectificar correlativos (022), nombres de los archivos descargados y retiro del botón de llave | Commits "rectificación" de `test_final` y `test` en ambos repositorios |
+| 23 de diciembre | Rediseño según la imagen aprobada, nombres DG, panel histórico y certificados numerados protegidos | Commits "rediseño" y "panel histórico" de `test_final` y `test` |
 
 ## Recuperado el 22/12/2026
 
@@ -89,6 +90,18 @@ Permiso nuevo: `FAREGAS_CORRELATIVOS_RECTIFICAR`, sin perfil. Rutas nuevas: cinc
 Sin migraciones ni permisos nuevos. Ningún saldo cambia. Rutas nuevas, solo de consulta: `/correlativos-sede/operaciones` y `/correlativos-sede/almacen-central/operaciones`.
 
 **Cambio de regla:** en una sede, sin permiso de ajustar ni de distribuir, ya no se reciben hojas o stickers distintos a los del rango.
+
+## Rediseño visual y consolidación, 23/12/2026
+
+| Se pidió | Qué quedó |
+|---|---|
+| Parecerse a la imagen aprobada | Menú, encabezado, panel, ingreso y sedes nuevos. Ver [Diseño visual](01_ARQUITECTURA.md#diseño-visual) |
+| Nombres exactos de los correlativos | DG-22 GNV, DG-39 Conformidad y DG-41 GLP desde un solo archivo |
+| Ingreso del proveedor | Ventana con selector propio, rango, cantidad y material físico |
+| Notificaciones breves | "Certificado DG-41-013910 emitido.", "Stock bajo — DG-22 GNV: quedan 8" |
+| Certificados históricos | Dos defectos corregidos y un diagnóstico de solo lectura. La causa en AWS sigue por confirmar |
+
+Sin migraciones ni permisos nuevos. Ningún saldo ni certificado cambia.
 
 ## Cómo registrar el próximo cambio
 

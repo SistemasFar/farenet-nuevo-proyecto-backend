@@ -77,6 +77,23 @@ Todo documento se descarga con su número real. El nombre lo arma el backend en 
 
 Los archivos guardados en el servidor conservan sus rutas: solo cambia el nombre con que se descargan.
 
+## Qué certificados muestra el panel
+
+Inicio muestra **todos** los certificados de la sede activa en el período elegido, sin importar quién los creó. Solo filtra por sede, fechas, estado y texto buscado. La respuesta viene por páginas: el total está sobre la tabla.
+
+- La fecha es la de emisión. Un borrador no la tiene, y usa el día en que se creó, en hora de Lima.
+- Un certificado con número no se elimina nunca, tampoco si después se anuló. Eliminar un producto o una categoría que los tenga responde `CERTIFICADOS_EMITIDOS_PROTEGIDOS`.
+
+### Si faltan certificados
+
+Ejecute el diagnóstico. Solo lee, usa la conexión que FAREGAS ya tiene y no pide credenciales:
+
+```
+.\Administrar-Actualizacion.ps1 -Accion Diagnosticar -Sede SURQUILLO -Desde 2026-12-01 -Hasta 2026-12-23
+```
+
+Compare el total de la sección 2 con el del panel. Si coinciden, el panel está bien y los que faltan no están en esa sede y período: las secciones siguientes muestran en qué sede, mes o estado están, y si hay huecos.
+
 ## Dónde está el código
 
 | Tema | Archivo en `modules/faregas/services/` |

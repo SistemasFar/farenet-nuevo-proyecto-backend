@@ -1,0 +1,24 @@
+FAREGAS_REDISENO_VISUAL_FINAL
+Informe de pruebas, 23/12/2026
+Laboratorio: PostgreSQL 17 local, Node 22 y Chromium. No se usaron datos de produccion ni se emitio ningun comprobante real.
+
+PRUEBAS AUTOMATICAS
+- Backend: 442 aprobadas, 4 fallidas. Frontend: 946 aprobadas, 4 fallidas.
+- PostgreSQL 17: 17 suites completas, incluida la nueva del panel historico. Otras 5 fallan: cortesia-transaccion, spot-cierre,
+  perfiles-dashboard, usuarios-integridad y contingencia.pg.
+- Todas las fallas existian antes de estos cambios.
+
+NAVEGADOR
+- 16 pantallas en 1920x1080, 1366x768, 1280x720, tableta y celular, sin desbordes.
+- Ingreso con usuario y clave, eleccion de sede y panel con el nombre real de la persona.
+- Ingreso de proveedor, recepcion en sede que descuenta el central, bloqueo al pedir mas de lo disponible, Kardex y su Excel.
+- 28 certificados historicos en SURQUILLO: el panel los muestra todos, en tres paginas, sin importar quien los creo.
+
+INSTALADOR (simulado en Linux con PowerShell 7)
+- Se niega sin autorizacion, con el paquete alterado, con otra version, con un archivo distinto en el servidor o si ya esta instalado.
+- Si la version nueva no arranca, restaura sola la anterior. Revertir deja los archivos identicos a los de partida.
+
+LIMITES
+- El instalador no se ejecuto en Windows PowerShell 5.1 ni en la EC2. El servicio, la tarea programada y la conexion RDS se simularon.
+- La causa de los certificados que faltan en AWS no esta demostrada: hace falta la salida del paso 3.
+- La emision real con NubeFact no se probo.

@@ -36,6 +36,18 @@ node "DOCUMENTACION FAREGAS/SQL/herramientas/generar-sql.cjs" "C:\ruta\PostgreSQ
 node "DOCUMENTACION FAREGAS/SQL/herramientas/probar-arranque.cjs" "C:\ruta\PostgreSQL17\bin"
 ```
 
+## Rediseño visual, 23/12/2026
+
+| Grupo | Aprobadas | Fallidas |
+|---|---|---|
+| Backend general | 442 | 4 |
+| Frontend | 946 | 4 |
+| PostgreSQL 17, 17 suites completas | Todas | 0 |
+
+Son las mismas fallas de antes. La suite nueva `panel-historico-pg17` comprueba que el panel muestra los certificados de todos los operadores, que el borrador nocturno cuenta en su día y que no se eliminan certificados con número.
+
+En el navegador, contra una base temporal: 16 pantallas en cinco tamaños, ingreso real con usuario y clave, cambio de sede, ingreso del proveedor, recepción en sede, bloqueo sin saldo y 28 certificados históricos en tres páginas. El instalador se simuló: instala, se niega cuando debe, se recupera de una falla y revierte dejando los archivos idénticos.
+
 ## Actualización integral, 23/12/2026
 
 Diseño nuevo, nombres de usuario, notificaciones y descarga del Kardex. Sin migraciones nuevas.
