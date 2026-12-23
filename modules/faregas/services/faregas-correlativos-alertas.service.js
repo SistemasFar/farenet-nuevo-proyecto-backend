@@ -3,6 +3,7 @@ const kardex = require('./faregas-correlativos-kardex.service');
 const sedeRangos = require('./faregas-correlativos-sede.service');
 const notificaciones = require('./faregas-notificaciones.service');
 const { PERMISO_ACCESO_GLOBAL_SEDES } = require('./faregas-acceso-sedes.service');
+const { nombreCorrelativo } = require('./faregas-correlativos-nombres');
 
 /**
  * Proceso interno de correlativos. Cada minuto entrega las alertas pendientes y concilia las reservas.
@@ -21,7 +22,6 @@ const TEXTOS = {
     HOJA: 'hojas',
     STICKER: 'stickers'
 };
-const nombreSerie = (serie, tipo) => serie === kardex.MIXTO ? 'Rango mixto' : `DG-${serie} ${tipo || ''}`.trim();
 
 const destinatarios = async (executor, plantaKey) => (await executor.query(`
     SELECT DISTINCT u.username FROM fg_usuario u
@@ -40,10 +40,9 @@ const esperaMinutos = (intentos) => Math.min(60, 2 ** Math.min(intentos, 6));
 
 const entregarUna = () => kardex.enTransaccion(async (client) => {
     const { rows: [alerta] } = await client.query(`
-        SELECT a.*, p.nombre AS sede, p.empresa_key, t.nombre AS tipo, s.ciclo AS ciclo_actual
+        SELECT a.*, p.nombre AS sede, p.empresa_key, s.ciclo AS ciclo_actual
         FROM fg_correlativo_alerta a JOIN fg_planta p ON p.key = a.planta_key
         JOIN fg_correlativo_saldo s ON s.planta_key = a.planta_key AND s.serie = a.serie AND s.recurso = a.recurso
-        LEFT JOIN fg_tipo_certificado t ON t.codigo = a.serie
         WHERE a.estado = 'PENDIENTE' AND a.proximo_intento <= clock_timestamp()
         ORDER BY a.proximo_intento, a.id LIMIT 1 FOR UPDATE OF a SKIP LOCKED`);
     if (!alerta) return null;
@@ -60,16 +59,14 @@ const entregarUna = () => kardex.enTransaccion(async (client) => {
         if (!usuarios.length) error = 'SIN_DESTINATARIOS';
         else {
             const recurso = TEXTOS[alerta.recurso];
-            const saldoHojas = alerta.recurso === 'HOJA';
             // Rojo va de 0 a 19 hojas: solo se dice "sin" cuando de verdad no queda nada.
             const agotado = alerta.nivel === 'ROJO' && Number(alerta.disponibles) <= 0;
             notificacionId = await notificaciones.crear(client, {
                 eventoClave: `CORRELATIVO_STOCK_${alerta.id}`,
                 tipo: TIPO_NOTIFICACION,
-                titulo: agotado ? `Sin ${recurso} disponibles` : `Stock ${alerta.nivel === 'ROJO' ? 'crítico' : 'bajo'} de ${recurso}`,
-                mensaje: `${nombreSerie(alerta.serie, alerta.tipo)} · ${alerta.sede}\n${agotado
-                    ? 'Registrar una recepción para continuar.'
-                    : saldoHojas ? `${alerta.disponibles} hojas disponibles.` : `Alcanza para ${alerta.disponibles} certificados.`}`,
+                titulo: agotado ? `Sin ${recurso} — ${nombreCorrelativo(alerta.serie)}`
+                    : `Stock ${alerta.nivel === 'ROJO' ? 'crítico' : 'bajo'} — ${nombreCorrelativo(alerta.serie)}: quedan ${alerta.disponibles}${alerta.recurso === 'CORRELATIVO' ? '' : ` ${recurso}`}`,
+                mensaje: agotado ? `${alerta.sede}. Registrar una recepción para continuar.` : alerta.sede,
                 plantaKey: alerta.planta_key,
                 empresaKey: alerta.empresa_key,
                 entidadTipo: 'CORRELATIVO',
@@ -105,12 +102,11 @@ const avisarRecepcion = async (recepcion, sede, usuario) => {
     const notificacionId = await kardex.enTransaccion(async (client) => {
         const usuarios = await destinatarios(client, sede.key);
         if (!usuarios.length) return null;
-        const { rows: [tipo] } = await client.query('SELECT nombre FROM fg_tipo_certificado WHERE codigo = $1', [recepcion.serie]);
         return notificaciones.crear(client, {
             eventoClave: `CORRELATIVO_RECEPCION_${recepcion.id}`,
             tipo: TIPO_RECEPCION,
-            titulo: 'Recepción registrada',
-            mensaje: `${nombreSerie(recepcion.serie, tipo?.nombre)} · ${sede.nombre}\nRecibido: ${detalle}.`,
+            titulo: `Recepción confirmada — ${nombreCorrelativo(recepcion.serie)}${recepcion.correlativos ? `: ${recepcion.correlativos} unidades` : ''}`,
+            mensaje: `${sede.nombre}\nRecibido: ${detalle}.`,
             plantaKey: sede.key,
             empresaKey: sede.empresa_key,
             entidadTipo: 'CORRELATIVO_RECEPCION',

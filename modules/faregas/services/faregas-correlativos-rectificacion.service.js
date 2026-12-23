@@ -1,5 +1,6 @@
 const { createHash, randomUUID } = require('node:crypto');
 const db = require('../../../config/database');
+const { nombreCorrelativo } = require('./faregas-correlativos-nombres');
 const sedeRangos = require('./faregas-correlativos-sede.service');
 const kardex = require('./faregas-correlativos-kardex.service');
 const almacenCentral = require('./faregas-almacen-central.service');
@@ -331,7 +332,7 @@ const habilitarCorregidos = async (client, r, usuario) => {
     }
     await client.query(`UPDATE fg_correlativo_rectificacion SET estado = 'COMPLETADA', completada_en = clock_timestamp(), completada_por = $2,
         error_codigo = NULL, error_mensaje = NULL, proceso_token = NULL, proceso_hasta = NULL, actualizada_en = clock_timestamp() WHERE id = $1`, [id, usuario]);
-    await registrarEvento(client, id, 'COMPLETADA', usuario, { detalle: `Rango corregido DG-${r.serie} ${desde}-${hasta} habilitado.` });
+    await registrarEvento(client, id, 'COMPLETADA', usuario, { detalle: `Rango corregido ${nombreCorrelativo(r.serie)} ${desde}-${hasta} habilitado.` });
 };
 
 /** Confirma la rectificación. Es una sola transacción: o queda registrada con sus números retirados, o no cambia nada. */

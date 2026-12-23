@@ -1,4 +1,5 @@
 const db = require('../../../config/database');
+const { nombreCorrelativo } = require('../services/faregas-correlativos-nombres');
 const rectificacion = require('../services/faregas-correlativos-rectificacion.service');
 const auditoriaService = require('../services/faregas-auditoria.service');
 const { cargarContextoPermisosFaregas } = require('../services/faregas-autorizacion-permisos.service');
@@ -19,7 +20,7 @@ const auditar = async (req, detalle) => {
         console.error('[FAREGAS_AUDITORIA_RECTIFICACION]', error.message);
     }
 };
-const describir = (v) => `DG-${v.serie} ${v.original.desde}-${v.original.hasta} por ${v.nuevo.desde}-${v.nuevo.hasta}`;
+const describir = (v) => `${nombreCorrelativo(v.serie)} ${v.original.desde}-${v.original.hasta} por ${v.nuevo.desde}-${v.nuevo.hasta}`;
 
 exports.vistaPrevia = ruta(async (req, res) => {
     res.json({ ok: true, data: await rectificacion.vistaPrevia(req.body || {}, await contextoDe(req)) });

@@ -315,6 +315,14 @@ exports.eliminar = async (req, res) => {
                 message: 'Falta aplicar la migración temporal de snapshots históricos antes de eliminar este producto. No se eliminó nada.'
             });
         }
+        if (error.message === 'CERTIFICADOS_EMITIDOS_PROTEGIDOS') {
+            return res.status(409).json({
+                success: false,
+                code: error.message,
+                message: 'No se puede eliminar: el producto tiene certificados emitidos. Desactívelo para dejar de venderlo.',
+                detalles: error.detalles
+            });
+        }
         if (error.message === 'FACTURACION_PROTEGIDA') {
             return res.status(409).json({
                 success: false,

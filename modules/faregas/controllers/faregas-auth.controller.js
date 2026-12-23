@@ -1,6 +1,7 @@
 const faregasAuthService = require('../services/faregas-auth.service');
 const faregasAuditoriaService = require('../services/faregas-auditoria.service');
 const { PERMISO_ACCESO_GLOBAL_SEDES } = require('../services/faregas-acceso-sedes.service');
+const { nombreRegistrado } = require('../services/faregas-nombres-usuario.service');
 const jwt = require('jsonwebtoken');
 
 const JWT_SECRET_FAREGAS = process.env.JWT_SECRET_FAREGAS;
@@ -91,7 +92,7 @@ exports.login = async (req, res) => {
         });
 
         return res.status(200).json({
-            user: { ...user, permisos },
+            user: { ...user, nombreCompleto: await nombreRegistrado(user.username), permisos },
             plantas,
             preToken
         });

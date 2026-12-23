@@ -1,4 +1,5 @@
 const central = require('../services/faregas-almacen-central.service');
+const { nombreCorrelativo } = require('../services/faregas-correlativos-nombres');
 const kardex = require('../services/faregas-correlativos-kardex.service');
 const auditoriaService = require('../services/faregas-auditoria.service');
 const alertas = require('../services/faregas-correlativos-alertas.service');
@@ -43,7 +44,7 @@ exports.recibir = ruta(async (req, res) => {
     const data = await central.recibir(req.body || {}, req.user.username);
     if (!data.repetida) {
         await auditar(req, { evento: 'ALMACEN_CENTRAL_RECEPCION', datos: data,
-            mensaje: `Recibió en el Almacén central DG-${data.serie}: ${describir(data)}.` });
+            mensaje: `Recibió en el Almacén central ${nombreCorrelativo(data.serie)}: ${describir(data)}.` });
     }
     res.status(data.repetida ? 200 : 201).json({ ok: true, data });
 });
@@ -56,7 +57,7 @@ exports.distribuir = ruta(async (req, res) => {
     const data = await central.distribuir({ ...datos, plantaKey: sede.key }, req.user.username, { admiteDiferencias });
     if (!data.repetida) {
         await auditar(req, { evento: 'ALMACEN_CENTRAL_DISTRIBUCION', planta_key: sede.key, datos: data,
-            mensaje: `Distribuyó del Almacén central a ${sede.nombre} DG-${data.serie}: ${describir(data)}.` });
+            mensaje: `Distribuyó del Almacén central a ${sede.nombre} ${nombreCorrelativo(data.serie)}: ${describir(data)}.` });
         await alertas.avisarRecepcion(data, sede, req.user.username).catch((error) => {
             console.error('[FAREGAS_AVISO_RECEPCION]', error.message); // La recepción ya está confirmada.
         });
@@ -72,7 +73,7 @@ exports.distribuir = ruta(async (req, res) => {
 exports.anularRecepcion = ruta(async (req, res) => {
     const data = await central.anularRecepcion(req.params.solicitud, req.body || {}, req.user.username);
     if (!data.repetida) {
-        await auditar(req, { evento: 'ALMACEN_CENTRAL_RECEPCION_ANULADA', mensaje: `Anuló una recepción del Almacén central DG-${data.serie}.`,
+        await auditar(req, { evento: 'ALMACEN_CENTRAL_RECEPCION_ANULADA', mensaje: `Anuló una recepción del Almacén central ${nombreCorrelativo(data.serie)}.`,
             datos: { recepcion: req.params.solicitud, motivo: req.body?.motivo } });
     }
     res.json({ ok: true, data });

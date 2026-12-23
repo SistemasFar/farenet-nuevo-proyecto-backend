@@ -35,13 +35,21 @@ const directorio = async (queryable = db) => {
     return rows;
 };
 
-/** Para textos: el nombre, o el login si no hay nombre registrado. */
-const nombreDe = async (queryable, username) => {
+const buscarNombre = async (queryable, username) => {
     const propio = await usuarioPerfilRepository.estaDisponible(queryable);
     const { rows } = await queryable.query(`
         SELECT ${nombreDeSql(propio, 'n')} AS nombre
         FROM (SELECT $1::varchar AS username) u ${unionesSql(propio, 'n', 'u.username')}`, [username]);
-    return rows[0]?.nombre || username;
+    return rows[0]?.nombre || null;
 };
 
-module.exports = { directorio, nombreDe, nombreDeSql, unionesSql };
+/** Para textos: el nombre, o el login si no hay nombre registrado. */
+const nombreDe = async (queryable, username) => (await buscarNombre(queryable, username)) || username;
+
+/** Para el inicio de sesión. Si la consulta falla devuelve NULL: el nombre nunca debe impedir el ingreso. */
+const nombreRegistrado = (username) => buscarNombre(db, username).catch((error) => {
+    console.error('No se pudo consultar el nombre del usuario:', error.message);
+    return null;
+});
+
+module.exports = { directorio, nombreDe, nombreRegistrado, nombreDeSql, unionesSql };

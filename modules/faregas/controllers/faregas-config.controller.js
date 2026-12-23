@@ -419,6 +419,14 @@ exports.eliminarCategoria = async (req, res) => {
                 detalles: error.detalles
             });
         }
+        if (error.message === 'CERTIFICADOS_EMITIDOS_PROTEGIDOS') {
+            return res.status(409).json({
+                success: false,
+                code: error.message,
+                message: 'No se puede eliminar: la categoría tiene certificados con número. Desactívela para dejar de usarla.',
+                detalles: error.detalles
+            });
+        }
         if (error.codigo === 'FACTURACION_PROTEGIDA' || error.message === 'FACTURACION_PROTEGIDA') {
             return res.status(409).json({
                 success: false,

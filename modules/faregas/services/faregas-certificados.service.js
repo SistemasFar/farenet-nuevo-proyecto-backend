@@ -495,6 +495,10 @@ const normalizarFechaFiltro = (valor) => {
     return fecha;
 };
 
+// Día de Lima con el que se filtra el panel: el de emisión o, si no se emitió, el de creación. La base guarda la creación
+// en su propia zona horaria; sin convertirla, un borrador creado después de las 7 p. m. pasaba al día siguiente.
+const DIA_DEL_PANEL = "COALESCE(c.fecha_emision, (c.fecha_creacion::timestamptz AT TIME ZONE 'America/Lima')::date)";
+
 exports.obtenerBorradores = async (page = 1, pageSize = 10, search = '', userContext, filtrosFecha = {}) => {
     // Compatibilidad con llamadas internas anteriores: (page, pageSize, userContext).
     if (search && typeof search === 'object' && !userContext) {
@@ -548,11 +552,9 @@ exports.obtenerBorradores = async (page = 1, pageSize = 10, search = '', userCon
         const indiceDesde = parametrosBase.length;
         parametrosBase.push(fechaHasta);
         const indiceHasta = parametrosBase.length;
-        condiciones.push(`COALESCE(c.fecha_emision, c.fecha_creacion::date) >= $${indiceDesde}::date`);
-        condiciones.push(`COALESCE(c.fecha_emision, c.fecha_creacion::date) < ($${indiceHasta}::date + INTERVAL '1 day')`);
+        condiciones.push(`${DIA_DEL_PANEL} BETWEEN $${indiceDesde}::date AND $${indiceHasta}::date`);
     } else {
-        condiciones.push('COALESCE(c.fecha_emision, c.fecha_creacion::date) >= CURRENT_DATE');
-        condiciones.push("COALESCE(c.fecha_emision, c.fecha_creacion::date) < (CURRENT_DATE + INTERVAL '1 day')");
+        condiciones.push(`${DIA_DEL_PANEL} = (now() AT TIME ZONE 'America/Lima')::date`);
     }
     const filtroWhere = condiciones.join('\n        AND ');
     const qTotal = `

@@ -41,7 +41,7 @@ const SUITES = [
     ...['almacen-central-asignacion-pg17', 'almacen-central-http-pg17', 'anulacion-venta-demo-http-pg17',
         'certificacion-esquela-http-pg17', 'contacto-sede-http-pg17', 'correcciones-integrales-http-pg17',
         'correlativos-flujo-http-pg17', 'correlativos-kardex-pg17', 'correlativos-permisos-pg17',
-        'correlativos-reinicio-pg17', 'inventario-chips-sedes-http-pg17', 'propietario-sin-documento-pg17', 'rectificacion-correlativos-pg17',
+        'correlativos-reinicio-pg17', 'inventario-chips-sedes-http-pg17', 'panel-historico-pg17', 'propietario-sin-documento-pg17', 'rectificacion-correlativos-pg17',
         'stock-solo-central-pg17']
         .map((nombre) => ({ nombre, env: conPuerto })),
     { nombre: 'correcciones-lab-pg17', base: 'lab', env: conPuerto },

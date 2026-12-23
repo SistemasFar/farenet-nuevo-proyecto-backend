@@ -1,4 +1,5 @@
 const db = require('../../../config/database');
+const { nombreCorrelativo } = require('./faregas-correlativos-nombres');
 const sedeRangos = require('./faregas-correlativos-sede.service');
 const kardex = require('./faregas-correlativos-kardex.service');
 
@@ -102,7 +103,7 @@ const exigirDisponible = async (client, serie, filas) => {
         const disponible = Number(rows.find((r) => r.recurso === recurso)?.saldo || 0);
         if (cantidad > disponible) {
             throw errorNegocio('CENTRAL_SALDO_INSUFICIENTE', 409, { recurso, disponible, solicitado: cantidad,
-                mensaje: `El Almacén central tiene ${disponible} ${NOMBRES[recurso]} DG-${serie} disponibles. No se puede registrar ${cantidad}.` });
+                mensaje: `El Almacén central tiene ${disponible} ${NOMBRES[recurso]} ${nombreCorrelativo(serie)} disponibles. No se puede registrar ${cantidad}.` });
         }
     }
 };

@@ -56,13 +56,15 @@ const OPERACIONES_AVISO = Object.freeze({
 });
 const operacionAviso = (tipo) => OPERACIONES_AVISO[tipo] || 'Solicitud';
 
-/** Texto breve de una notificación: documento y sede, y la persona responsable con su nombre real. */
+/** Texto breve de una notificación: sede y persona responsable con su nombre real. */
 const textoSolicitud = async (executor, solicitud, accion, username) => {
     const { rows: [planta] } = await executor.query('SELECT nombre FROM fg_planta WHERE key = $1', [solicitud.planta_key]);
-    const documento = solicitud.nro_comprobante ? `Comprobante: ${solicitud.nro_comprobante}`
-        : solicitud.numero_certificado || `Solicitud #${solicitud.id}`;
-    return `${documento} · ${planta?.nombre || solicitud.planta_key}\n${accion}: ${await nombresUsuario.nombreDe(executor, username)}`;
+    const comprobante = solicitud.nro_comprobante && solicitud.numero_certificado ? `Comprobante ${solicitud.nro_comprobante} · ` : '';
+    return `${comprobante}${planta?.nombre || solicitud.planta_key}\n${accion}: ${await nombresUsuario.nombreDe(executor, username)}`;
 };
+/** Título con el resultado y el número real del documento: «Rectificación de certificado aprobada — DG-41-013910». */
+const tituloSolicitud = (solicitud, resultado) => `${operacionAviso(solicitud.tipo_operacion)} ${resultado} — ${
+    solicitud.numero_certificado || solicitud.nro_comprobante || `Solicitud #${solicitud.id}`}`;
 const accesoSedesService = require('./faregas-acceso-sedes.service');
 const notasCreditoWorker = require('./faregas-notas-credito-worker.service');
 
@@ -959,14 +961,14 @@ const crearServicio = (database = db, config = {}) => {
                 notificacionId = await notificacionesService.crearParaAutorizacionNotaCredito(client, solicitud, {
                     eventoClave: 'SOLICITUD_CREADA',
                     tipo: 'SOLICITUD_PENDIENTE_APROBACION',
-                    titulo: 'Nota de crédito por autorizar',
+                    titulo: tituloSolicitud(solicitud, 'por autorizar'),
                     mensaje: await textoSolicitud(client, solicitud, 'Solicitó', solicitud.usuario_solicitante)
                 });
             } else {
                 notificacionId = await notificacionesService.crearParaSolicitud(client, solicitud, {
                     eventoClave: 'SOLICITUD_CREADA',
                     tipo: 'SOLICITUD_PENDIENTE_APROBACION',
-                    titulo: `${operacionAviso(tipo)} por autorizar`,
+                    titulo: tituloSolicitud(solicitud, 'por autorizar'),
                     mensaje: await textoSolicitud(client, solicitud, 'Solicitó', solicitud.usuario_solicitante)
                 });
             }
@@ -1490,7 +1492,7 @@ const crearServicio = (database = db, config = {}) => {
         try {
             const tipoEvento = accion === 'APROBAR' ? 'SOLICITUD_APROBADA' : 'SOLICITUD_RECHAZADA';
             notificacionId = await notificacionesService.crearParaSolicitante(client, row, tipoEvento,
-                `${operacionAviso(row.tipo_operacion)}: ${accion === 'APROBAR' ? 'aprobada' : 'rechazada'}`,
+                tituloSolicitud(row, accion === 'APROBAR' ? 'aprobada' : 'rechazada'),
                 await textoSolicitud(client, row, accion === 'APROBAR' ? 'Autorizó' : 'Rechazó', alcance.usuario.username),
                 alcance.usuario.username);
         } catch (_notificacionError) {

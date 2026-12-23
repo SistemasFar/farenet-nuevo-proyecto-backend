@@ -413,9 +413,9 @@ test('almacén central', { skip: !activo }, async (t) => {
         assert.equal(bien(await corr('central', 'distribuciones', datos)).data.repetida, true);
         const avisos = bien(await pedir('central', 'GET', '/notificaciones')).data.filter((n) => n.tipo === 'CORRELATIVO_RECEPCION' && Number(n.entidad_id) === id);
         assert.equal(avisos.length, 1);
-        assert.match(avisos[0].mensaje, /^DG-22 .* · SURCO\nRecibido: 10 correlativos, 10 hojas\.$/);
+        assert.match(avisos[0].mensaje, /^SURCO\nRecibido: 10 correlativos, 10 hojas\.$/);
         assert.deepEqual([avisos[0].titulo, avisos[0].creador_nombre, avisos[0].creador_username, avisos[0].planta_nombre],
-            ['Recepción registrada', 'GRACE IBARRA', 'central', 'SURCO']);
+            ['Recepción confirmada — DG-22 GNV: 10 unidades', 'GRACE IBARRA', 'central', 'SURCO']);
         const historial = bien(await pedir('central', 'GET', '/notificaciones/historial?busqueda=ibarra'));
         assert.ok(historial.data.some((n) => Number(n.id) === Number(avisos[0].id)), 'el historial busca por nombre real');
 

@@ -272,8 +272,8 @@ const crearParaCortesiaEmitida = async (executor, cortesia) => {
     return (await crear(executor, {
         eventoClave: `CORTESIA_CERTIFICADO_${cortesia.certificadoId}_EMITIDA`,
         tipo: 'CORTESIA_EMITIDA',
-        titulo: 'Cortesía emitida',
-        mensaje: `${numero} · ${sede}\nOperador: ${cortesia.usuarioNombre || cortesia.username}`,
+        titulo: `Certificado ${numero} emitido por cortesía`,
+        mensaje: `${sede}\nOperador: ${cortesia.usuarioNombre || cortesia.username}`,
         plantaKey: cortesia.plantaKey,
         empresaKey: cortesia.empresaKey || null,
         entidadTipo: 'CERTIFICADO_CORTESIA',

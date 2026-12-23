@@ -411,6 +411,18 @@ const esFacturacionProtegida = (factura) => (
 );
 
 const eliminarOperacionesMixtas = async (client, impacto, opciones = {}) => {
+    // Un certificado que llegó a tener número es historia: nunca se elimina, tampoco si después se anuló.
+    const descartables = arrayIds(impacto.certificadosAEliminar);
+    const conNumero = (impacto.certificadosMixtos || []).filter((certificado) => (
+        descartables.includes(Number(certificado.id))
+        && (certificado.numero_certificado || certificado.estado === 'EMITIDO')
+    ));
+    if (conNumero.length > 0) {
+        throw Object.assign(new Error('CERTIFICADOS_EMITIDOS_PROTEGIDOS'), {
+            codigo: 'CERTIFICADOS_EMITIDOS_PROTEGIDOS',
+            detalles: { certificados: conNumero.map((c) => ({ id: Number(c.id), numero: c.numero_certificado })) }
+        });
+    }
     const operacionIds = idList(impacto.operacionesMixtas);
     const detalleIds = unique(impacto.operacionesMixtas.flatMap((operacion) => operacion.detalles.map((detalle) => Number(detalle.id))));
     const certificadoIds = idList(impacto.certificadosMixtos);

@@ -40,7 +40,8 @@ test('FAREGAS — notificación informativa de cortesía', async (t) => {
         assert.equal(id, 77);
         const insercion = consultas.find((item) => item.sql.includes('INSERT INTO fg_notificacion ('));
         assert.equal(insercion.params[0], 'CORTESIA_CERTIFICADO_501_EMITIDA');
-        assert.match(insercion.params[3], /^DG-41-000501 · SURCO\nOperador: OPERADOR PRUEBA$/);
+        assert.equal(insercion.params[2], 'Certificado DG-41-000501 emitido por cortesía');
+        assert.match(insercion.params[3], /^SURCO\nOperador: OPERADOR PRUEBA$/);
         assert.equal(consultas.filter((item) => item.sql.includes('INSERT INTO fg_notificacion_destinatario')).length, 5);
         assert.ok(consultas.some((item) => item.sql.includes('INSERT INTO fg_notificacion_destinatario') && item.params[1] === 'operador'));
         assert.ok(consultas.every((item) => !item.sql.includes('INSERT INTO fg_notificacion_destinatario') || item.sql.includes('ON CONFLICT')));

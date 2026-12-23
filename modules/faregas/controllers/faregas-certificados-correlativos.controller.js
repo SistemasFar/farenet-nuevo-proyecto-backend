@@ -1,4 +1,5 @@
 const db = require('../../../config/database');
+const { nombreCorrelativo } = require('../services/faregas-correlativos-nombres');
 const sedeRangos = require('../services/faregas-correlativos-sede.service');
 const kardex = require('../services/faregas-correlativos-kardex.service');
 const consultas = require('../services/faregas-correlativos-consultas.service');
@@ -241,7 +242,7 @@ exports.conciliarMaterial = ruta(async (req, res) => {
     const sede = await exigirSede(req, pendiente.planta_key);
     const resultado = await kardex.conciliarMaterial(Number(req.params.id), req.body || {}, req.user.username);
     await auditarConfiguracion(req, { evento: 'CORRELATIVO_MATERIAL_CONCILIADO', entidad: 'fg_correlativo_material_pendiente', entidad_id: resultado.id,
-        planta_key: sede.key, mensaje: `Concilió ${resultado.cantidad} ${resultado.recurso === 'HOJA' ? 'hoja(s)' : 'sticker(s)'} del DG-${resultado.codigoDg} en ${sede.nombre}.`,
+        planta_key: sede.key, mensaje: `Concilió ${resultado.cantidad} ${resultado.recurso === 'HOJA' ? 'hoja(s)' : 'sticker(s)'} de ${nombreCorrelativo(resultado.codigoDg)} en ${sede.nombre}.`,
         datos: { motivo: req.body?.motivo, descontado: resultado.descontado } });
     res.json({ ok: true, data: resultado });
 });
