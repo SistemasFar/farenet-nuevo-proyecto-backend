@@ -8,6 +8,8 @@ El teléfono y el correo se editan en **Configuración > Empresas** (`PUT /api/f
 
 ## Comprobantes
 
+Con **Facturar al dueño principal** marcado, el comprobante usa el nombre y el documento del dueño, y se escriben una sola vez. Sin marcar, el cliente es un tercero: sus datos no se copian al dueño ni al revés. Al marcarla, si en facturación ya estaba escrita la misma persona, su documento completa el del dueño.
+
 `fg_facturacion` guarda boletas y facturas. El recorrido es:
 
 1. **Preparación.** Se guardan los datos del cliente y los importes. Estado `BORRADOR`.

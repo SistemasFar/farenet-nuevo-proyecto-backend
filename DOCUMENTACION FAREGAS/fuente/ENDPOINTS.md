@@ -1,6 +1,6 @@
 # Catálogo de endpoints
 
-Generado desde las rutas reales con `herramientas/generar-endpoints.cjs`. Son **373 rutas** en 20 archivos, más tres que define `app.js`: `GET /api/health` (el servicio responde), `GET /api/ready` (la base responde) y `/api-docs` (Swagger).
+Generado desde las rutas reales con `herramientas/generar-endpoints.cjs`. Son **375 rutas** en 20 archivos, más tres que define `app.js`: `GET /api/health` (el servicio responde), `GET /api/ready` (la base responde) y `/api-docs` (Swagger).
 
 Cómo leer la columna **Acceso**:
 
@@ -135,6 +135,7 @@ Archivo: `modules/faregas/routes/faregas-certificados.routes.js`
 | GET | `/api/faregas/certificados/tipos` | Sesión; `MENU_INICIO` | `faregas-certificados.controller → obtenerTipos` |
 | GET | `/api/faregas/certificados/correlativos-sede/almacen-central` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` | `faregas-almacen-central.controller → resumen` |
 | GET | `/api/faregas/certificados/correlativos-sede/almacen-central/movimientos` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` | `faregas-almacen-central.controller → movimientos` |
+| GET | `/api/faregas/certificados/correlativos-sede/almacen-central/operaciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` | `faregas-almacen-central.controller → operaciones` |
 | POST | `/api/faregas/certificados/correlativos-sede/almacen-central/recepciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_CENTRAL_RECIBIR` | `faregas-almacen-central.controller → recibir` |
 | POST | `/api/faregas/certificados/correlativos-sede/almacen-central/recepciones/:solicitud/anular` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_CENTRAL_RECIBIR` | `faregas-almacen-central.controller → anularRecepcion` |
 | POST | `/api/faregas/certificados/correlativos-sede/almacen-central/distribuciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_CENTRAL_DISTRIBUIR` | `faregas-almacen-central.controller → distribuir` |
@@ -148,6 +149,7 @@ Archivo: `modules/faregas/routes/faregas-certificados.routes.js`
 | GET | `/api/faregas/certificados/correlativos-sede/disponibilidad` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → disponibilidad` |
 | GET | `/api/faregas/certificados/correlativos-sede/recepciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → listarRecepciones` |
 | GET | `/api/faregas/certificados/correlativos-sede/movimientos` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → listarMovimientos` |
+| GET | `/api/faregas/certificados/correlativos-sede/operaciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → listarOperaciones` |
 | GET | `/api/faregas/certificados/correlativos-sede/reservas` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → listarReservas` |
 | GET | `/api/faregas/certificados/correlativos-sede/reemplazos` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → listarReemplazos` |
 | GET | `/api/faregas/certificados/correlativos-sede/materiales` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS` | `faregas-certificados-correlativos.controller → listarMateriales` |

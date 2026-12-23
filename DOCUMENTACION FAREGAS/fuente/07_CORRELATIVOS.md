@@ -12,16 +12,25 @@ La pantalla está en **Configuración > Correlativos** y tiene cuatro submódulo
 
 | Submódulo | Contenido |
 |---|---|
-| Kardex por sede | Disponibilidad con semáforo, movimientos, exportación y ajustes |
-| Almacén / Recepción por sede | Recepción desde el almacén central y gestión de los rangos de la sede |
-| Almacén central | Saldos, recepción general, distribución y su Kardex. Solo con su permiso |
+| Almacén central | Ingresos del proveedor, stock y rangos por tipo, consulta de lo distribuido a cada sede e historial. Solo con su permiso |
+| Almacén / Recepción por sede | Lo disponible en el central, recepción de la sede y gestión de sus rangos. **Es el único lugar donde se entrega material a una sede** |
+| Kardex por sede | Disponibilidad con semáforo, historial, exportación, ajustes y anulaciones |
 | Rectificar correlativos | Corrige un rango registrado con números equivocados, incluso si ya se usó. Solo con su permiso |
 
 ## Almacén central y sede
 
 El almacén central recibe rangos, hojas y stickers y los reparte (`fg_almacen_central_movimiento` y `fg_almacen_central_saldo`). Lo que está ahí **no sirve para emitir** hasta distribuirlo. Se puede distribuir una parte del rango.
 
-Al distribuir, en una sola operación, sale del central y se crea la recepción en la sede (`fg_correlativo_certificado_sede`). Recibir desde la pantalla de la sede hace exactamente lo mismo: es un solo proceso con dos entradas, así que se registra en una de ellas.
+Al recibir en la sede, en una sola operación, sale del central y se crea la recepción (`fg_correlativo_certificado_sede`). El Almacén central ya no tiene el botón **Distribuir**, porque hacía lo mismo. Su ruta de la API se conserva.
+
+### Registrar un ingreso o una recepción
+
+1. Elija el tipo. En la sede, elija también un rango disponible, o escriba una parte.
+2. Escriba el número inicial y el final. La cantidad, las hojas y los stickers se completan solos según la configuración del tipo.
+3. Revise la tabla: lo disponible en el central, lo que recibe y lo que queda. Si un recurso no alcanza, su fila lo indica y no se puede confirmar.
+4. Confirme una sola vez.
+
+Las hojas y los stickers son una propuesta. En una sede, solo quien tenga el permiso de ajustar o el de distribuir puede registrar una cantidad distinta o material sin números, y debe escribir la observación. El backend rechaza a los demás con `DIFERENCIA_FISICA_NO_AUTORIZADA`. Si el tipo no tiene stickers configurados se propone uno por número, y si el central no los tiene se recibe sin ellos.
 
 **El almacén central es el único origen.** Cada saldo es independiente por código DG y por recurso:
 
@@ -35,7 +44,7 @@ Al distribuir, en una sola operación, sale del central y se crea la recepción 
 
 Las mismas reglas están en la base: un trigger de `fg_correlativo_movimiento` rechaza una entrada de sede sin su salida del central, y otro de `fg_correlativo_certificado_sede` rechaza ampliar un rango. Por eso tampoco se puede con SQL directo.
 
-Las sedes no se transfieren correlativos entre sí. Para mover material se elimina la recepción, que vuelve al central, y se distribuye a la otra sede.
+Las sedes no se transfieren correlativos entre sí. Para mover material se anula la recepción, que vuelve al central, y se recibe en la otra sede.
 
 ## Modos de una sede
 
@@ -57,6 +66,18 @@ Disponible = saldo menos reservas. Por eso puede faltar cupo aunque el rango mue
 ## Kardex
 
 `fg_correlativo_movimiento` guarda cada entrada y salida con el saldo anterior y el posterior. **Nadie puede editar ni borrar esas filas**, tampoco desde la base. Un error se corrige con un movimiento de compensación.
+
+La pantalla muestra una fila por operación, con sus correlativos, hojas y stickers juntos. Se agrupa solo lo que comparte la misma solicitud, recepción o emisión registrada. **Ver detalle** muestra cada movimiento, y el Excel los sigue exportando uno por uno. En el central, ingresos menos distribuidos es siempre igual al stock.
+
+## Botones
+
+| Botón | Aspecto |
+|---|---|
+| Ver detalle, distribución o movimientos | Celeste, ojo |
+| Editar, descargar | Celeste, con su icono |
+| Anular | Rojo, círculo tachado. Pide el motivo y conserva el registro |
+
+Los estilos están en `views/components/botones-accion.ts` y se usan también en Inventario.
 
 ## Alertas
 
@@ -144,17 +165,18 @@ Queda registrado quién, cuándo y por qué, los dos rangos, las sedes, los movi
 
 | Permiso | Permite |
 |---|---|
-| `FAREGAS_CORRELATIVOS_CENTRAL_VER`, `_RECIBIR`, `_DISTRIBUIR` | Almacén central |
-| `FAREGAS_CORRELATIVOS_AJUSTAR` | Pérdidas, deterioros y ajustes |
+| `FAREGAS_CORRELATIVOS_CENTRAL_VER`, `_RECIBIR` | Ver el Almacén central y registrar ingresos |
+| `FAREGAS_CORRELATIVOS_CENTRAL_DISTRIBUIR` | Recibir en una sede cantidades distintas a las del rango o material sin números |
+| `FAREGAS_CORRELATIVOS_AJUSTAR` | Pérdidas, deterioros y ajustes. También recibir cantidades distintas a las del rango |
 | `FAREGAS_CORRELATIVOS_COMPENSAR` | Compensar un movimiento |
 | `FAREGAS_CORRELATIVOS_CERRAR` | Cerrar, anular o archivar rangos |
 | `FAREGAS_CORRELATIVOS_ACTIVAR` | Cambiar el modo de una sede |
 | `FAREGAS_CORRELATIVOS_CONFIGURAR` | Hojas y stickers por tipo |
 | `FAREGAS_CORRELATIVOS_RECTIFICAR` | Rectificar un rango mal registrado |
 
-Una recepción sin uso se elimina: queda anulada y su material **vuelve al almacén central**, desde donde se recibe de nuevo con los datos correctos. Una usada solo se cierra. Las hojas o los stickers que llegaron sin rango se devuelven desde el Kardex de la sede, con el permiso de compensar.
+Una recepción sin uso se anula: queda en el historial y su material **vuelve al almacén central**, desde donde se recibe de nuevo con los datos correctos. Una usada solo se cierra. Las hojas o los stickers que llegaron sin rango se devuelven desde el Kardex de la sede, con el permiso de compensar.
 
-Una recepción anterior al almacén central no tiene a dónde volver: se anula, se registra el material en el central y se distribuye. Al regularizar un rango mixto solo se reparten sus números; las hojas y los stickers se reciben del central.
+Una recepción anterior al almacén central no tiene a dónde volver: se anula, se registra el material en el central y se recibe en la sede. Al regularizar un rango mixto solo se reparten sus números; las hojas y los stickers se reciben del central.
 
 Para dejar todo el inventario en cero antes de una carga real existe un procedimiento con simulación previa: `modules/faregas/database/PROCEDIMIENTO_REINICIO_CONTROLADO_CORRELATIVOS.md`. No borra filas y se niega a correr si hay cobros sin emitir.
 

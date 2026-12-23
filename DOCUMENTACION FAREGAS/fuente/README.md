@@ -1,6 +1,6 @@
 # Documentación de FAREGAS
 
-Con estos documentos, los dos repositorios y los scripts de esta carpeta se puede instalar, mantener y continuar FAREGAS. Actualizada el 22/12/2026, rama `test_final`.
+Con estos documentos, los dos repositorios y los scripts de esta carpeta se puede instalar, mantener y continuar FAREGAS. Actualizada el 23/12/2026, rama `test_final`.
 
 ## Por dónde empezar
 
@@ -26,7 +26,7 @@ Con estos documentos, los dos repositorios y los scripts de esta carpeta se pued
 | Almacén central, recepción por sede, inventario, consolidación, transferencias, Kardex y venta de chips | [06 Chips](06_CHIPS.md) |
 | Correlativos, hojas, stickers, almacén central, Kardex y rectificación de rangos | [07 Correlativos](07_CORRELATIVOS.md) |
 | Pruebas automáticas y funcionales | [09 Pruebas](09_PRUEBAS.md) |
-| Las 373 rutas de la API, con sus permisos | [12 Catálogo de endpoints](ENDPOINTS.md) |
+| Las 375 rutas de la API, con sus permisos | [12 Catálogo de endpoints](ENDPOINTS.md) |
 
 ## Base de datos
 

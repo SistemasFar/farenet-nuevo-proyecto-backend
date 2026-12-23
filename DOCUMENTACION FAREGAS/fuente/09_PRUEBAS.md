@@ -36,6 +36,20 @@ node "DOCUMENTACION FAREGAS/SQL/herramientas/generar-sql.cjs" "C:\ruta\PostgreSQ
 node "DOCUMENTACION FAREGAS/SQL/herramientas/probar-arranque.cjs" "C:\ruta\PostgreSQL17\bin"
 ```
 
+## Resultado del 23/12/2026
+
+Con la corrección del propietario y Correlativos simplificado. Sin migraciones nuevas.
+
+| Grupo | Aprobadas | Fallidas | Omitidas |
+|---|---|---|---|
+| Backend general | 442 | 4 | 30 |
+| Frontend | 933 | 4 | 0 |
+| Almacén central, API con PostgreSQL 17 | 18 | 0 | 0 |
+
+Las que fallan son las mismas que fallaban con el código anterior, ejecutado en el mismo equipo. En el backend general, tres más que el 22/12 dependen de ese entorno. Las demás suites de correlativos, chips, esquela y propietario con PostgreSQL 17 pasan completas.
+
+También se recorrió la aplicación en el navegador, contra una base temporal: propietario en GLP, Conformidad y GNV, facturación al dueño y a un tercero, recarga del borrador, copropietario anterior, ingreso al central, recepción en sede, rechazos por saldo y por permiso, y anulaciones. Una recepción y un ingreso anulados devolvieron el saldo y quedaron en el historial.
+
 ## Resultado del 22/12/2026
 
 Con la migración 022, que agrega la rectificación de correlativos.
@@ -121,7 +135,7 @@ En DEMO, con un usuario de cada perfil:
 3. Dejar un borrador, volver y continuarlo.
 4. Emitir por esquela y comprobar que el original queda reemplazado, sin anulación ni nota de crédito.
 5. Vender chips, revisar el Kardex y exportar.
-6. Recibir en el almacén central y distribuir a una sede. En la sede, comprobar que aparece sumado, intentar recibir más de lo disponible (no debe dejar) y consolidar.
+6. Chips: recibir en el almacén central y en una sede, intentar recibir más de lo disponible (no debe dejar) y consolidar. Correlativos: registrar un ingreso, recibir una parte en una sede y comprobar el saldo en los dos lugares.
 7. Solicitar, aprobar y ejecutar una anulación y una nota de crédito.
 8. Rectificar y duplicar un certificado.
 9. Revisar la caja del día y el reporte en Excel.

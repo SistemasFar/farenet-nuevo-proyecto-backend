@@ -13,7 +13,9 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 | `CENTRAL_SALDO_INSUFICIENTE` | El almacén central no tiene la cantidad pedida de ese material | Registrar antes la recepción general en el central, o pedir menos |
 | `CENTRAL_RANGO_NO_DISPONIBLE` | Algún número del rango no está en el central para ese DG | Usar los números que muestra la pantalla |
 | `INGRESO_DIRECTO_RETIRADO` | Se llamó a un ingreso directo, ya retirado | Recibir del almacén central |
-| `RECEPCION_NO_MODIFICABLE` | Se quiso cambiar la cantidad o los números de una recepción | Eliminarla y recibirla de nuevo |
+| `RECEPCION_NO_MODIFICABLE` | Se quiso cambiar la cantidad o los números de una recepción | Anularla y recibirla de nuevo |
+| `DIFERENCIA_FISICA_NO_AUTORIZADA` | Hojas o stickers distintos a los del rango, sin permiso de ajustar ni de distribuir | Recibir lo que propone la pantalla, o pedirlo a quien tenga el permiso |
+| `TITULAR_PRINCIPAL_PROTEGIDO` | Se quiso eliminar al propietario principal | Corregir sus datos |
 | `AJUSTE_NO_SUMA_STOCK` | Se quiso sumar con un ajuste | Recibir del almacén central |
 | `RECTIFICACION_NO_INSTALADA` | Falta la migración 022 | Instalarla |
 | `RECTIFICACION_RANGO_NO_REGISTRADO` | Algún número del rango original no está en el central ni en una sede | Revisar el tipo y los números en el Kardex |
@@ -39,6 +41,7 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 
 | Problema | Causa | Corrección |
 |---|---|---|
+| «Faltan 2 datos para continuar» pedía el documento del dueño sin mostrar dónde escribirlo | La pantalla lo había ocultado y dado por opcional, pero una segunda validación lo seguía exigiendo en GLP y Conformidad | Los campos vuelven a mostrarse y hay una sola regla |
 | Un pago guardado contaba como cobrado | El autoguardado registraba ingresos | Migración 015: preparar y confirmar son pasos distintos |
 | Una sede sumó 999 chips que nadie le entregó | La recepción de sede no miraba ni descontaba el almacén central | Migración 021: todo ingreso sale del central |
 | Una solicitud de anulación quedaba en error aunque todo estaba anulado | SUNAT aceptaba al instante y el certificado se anulaba antes de cerrar la solicitud | La ejecución reconoce esa anulación, la enlaza y la registra en el Kardex |
@@ -57,4 +60,6 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 
 - `GET /api/faregas/dashboard/documentos-emitidos-extendido` sin fechas responde 500 en lugar de 400. La pantalla siempre las envía.
 - Las rutas de `/api/maestros` y `/api/externos` no exigen sesión. Ver [Seguridad](03_SEGURIDAD_Y_PERMISOS.md#puntos-que-conviene-revisar).
+- El tipo de documento del titular y del cliente admite 10 caracteres en la base. `CARNETEXTRANJERIA` no cabe. Ampliarlo requiere una migración.
+- Los datos de facturación escritos en el paso Vehículo se guardan desde el paso Pago. Si se recarga la página antes, hay que escribirlos otra vez. Los del propietario sí se conservan.
 - Pruebas desactualizadas: ver [Pruebas](09_PRUEBAS.md).

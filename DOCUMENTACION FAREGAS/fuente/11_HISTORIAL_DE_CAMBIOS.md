@@ -12,6 +12,7 @@ El detalle está en Git: `git log test_final`. Las migraciones se explican en [S
 | Diciembre, hasta el 22 | Lo que se instaló en AWS con paquetes y no estaba en Git. Ver abajo | `b060048`. Frontend: `7e2658c` |
 | 22 de diciembre | Cinco correcciones finales, SQL maestro y esta documentación | `c42aa2e` y posteriores. Frontend: `63a45a7` |
 | 22 de diciembre | Stock solo desde el almacén central (021) | Commits "almacén central" de `test_final` en ambos repositorios |
+| 23 de diciembre | Documento del propietario, Correlativos simplificado y botones unificados | Commits del 23/12 de `test_final` en ambos repositorios |
 | 22 de diciembre | Rectificar correlativos (022), nombres de los archivos descargados y retiro del botón de llave | Commits "rectificación" de `test_final` y `test` en ambos repositorios |
 
 ## Recuperado el 22/12/2026
@@ -73,6 +74,20 @@ Al probarlo se corrigieron dos errores anteriores de las anulaciones, que están
 Permiso nuevo: `FAREGAS_CORRELATIVOS_RECTIFICAR`, sin perfil. Rutas nuevas: cinco de `/correlativos-sede/rectificaciones` y la descarga de comprobantes `/facturacion/documentos/…`. Ningún saldo, certificado ni comprobante existente cambia al instalarlo.
 
 `test` y `test_final` quedan en el mismo commit en cada repositorio.
+
+## Propietario y Correlativos simplificado, 23/12/2026
+
+| Se pidió | Qué quedó |
+|---|---|
+| Corregir «Faltan 2 datos para continuar» | El documento del dueño se ve, se guarda y se recupera. Ver [Certificados](04_CERTIFICADOS.md) |
+| Quitar **Agregar Dueño** | Retirado. Los copropietarios anteriores se conservan |
+| Facturar al dueño o a un tercero | Al dueño, los datos se escriben una vez. A un tercero, cada identidad queda separada |
+| Simplificar Correlativos | Cada submódulo tiene una sola función y un solo formulario. Ver [Correlativos](07_CORRELATIVOS.md) |
+| Unificar botones | Los mismos colores e iconos en Inventario y Correlativos |
+
+Sin migraciones ni permisos nuevos. Ningún saldo cambia. Rutas nuevas, solo de consulta: `/correlativos-sede/operaciones` y `/correlativos-sede/almacen-central/operaciones`.
+
+**Cambio de regla:** en una sede, sin permiso de ajustar ni de distribuir, ya no se reciben hojas o stickers distintos a los del rango.
 
 ## Cómo registrar el próximo cambio
 
