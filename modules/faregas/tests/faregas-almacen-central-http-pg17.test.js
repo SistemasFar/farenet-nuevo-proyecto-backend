@@ -87,7 +87,8 @@ test('almacén central', { skip: !activo }, async (t) => {
 
     await t.test('ningún perfil recibe los permisos nuevos y sin ellos todo responde 403', async () => {
         assert.equal((await uno(`SELECT COUNT(*)::int n FROM fg_perfil_permiso WHERE permiso_clave LIKE '%\\_CENTRAL\\_%'`)).n, 0);
-        for (const ruta of ['/chips/almacen-central', '/chips/almacen-central/kardex', `${CO}/almacen-central`, `${CO}/almacen-central/movimientos`]) {
+        for (const ruta of ['/chips/almacen-central', '/chips/almacen-central/kardex', `${CO}/almacen-central`, `${CO}/almacen-central/movimientos`,
+            `${CO}/almacen-central/operaciones`]) {
             mal(await pedir('sincentral', 'GET', ruta), 403);
         }
         await conceder('CENTRAL', [...CHIPS, ...CORR, 'FAREGAS_CORRELATIVOS_CERRAR', 'FAREGAS_CORRELATIVOS_AJUSTAR']);
@@ -319,6 +320,82 @@ test('almacén central', { skip: !activo }, async (t) => {
         bien(await corr('central', 'recepciones', { tipoCertificado: 'GNV_ANUAL', rangoInicio: 1101, rangoFin: 1110 }));
         bien(await corr('central', 'distribuciones', { tipoCertificado: 'GNV_ANUAL', rangoInicio: 1071, rangoFin: 1110, plantaKey: '160' }));
         assert.deepEqual((await resumen('22')).tramos.map((x) => [x.desde, x.hasta]), [[1001, 1040]]);
+    });
+
+    await t.test('sin autorización, la sede recibe las hojas y los stickers que corresponden al rango', async () => {
+        const recibir = (quien, datos) => pedir(quien, 'POST', CO, { idempotencia: randomUUID(), plantaKey: '98', tipoCertificado: 'CONFORMIDAD', ...datos });
+        bien(await corr('central', 'recepciones', { tipoCertificado: 'CONFORMIDAD', rangoInicio: 8001, rangoFin: 8100, hojas: 20, stickers: 100 }));
+        const antes = await resumen('39');
+        for (const datos of [{ rangoInicio: 8001, rangoFin: 8010, hojas: 9 }, { rangoInicio: 8001, rangoFin: 8010, hojas: 11 }, { rangoInicio: 8001, rangoFin: 8010 },
+            { rangoInicio: 8001, rangoFin: 8010, hojas: 10, stickers: 4 }, { hojas: 5 }, { stickers: 5 }]) {
+            mal(await recibir('sincentral', datos), 403, /DIFERENCIA_FISICA_NO_AUTORIZADA/);
+        }
+        // Hay 100 números y solo 20 hojas: cada recurso se valida por separado, también para quien está autorizado.
+        for (const quien of ['sincentral', 'central']) mal(await recibir(quien, { rangoInicio: 8001, rangoFin: 8030, hojas: 30, stickers: 30 }), 409, /tiene 20 hojas DG-39/);
+        assert.deepEqual(await resumen('39'), antes, 'un rechazo no mueve nada');
+        bien(await recibir('sincentral', { rangoInicio: 8001, rangoFin: 8010, hojas: 10, stickers: 10 }));
+        bien(await recibir('sincentral', { rangoInicio: 8011, rangoFin: 8015, hojas: 5 }));
+        await admin.query(`INSERT INTO fg_correlativo_tipo_config(tipo_certificado_clave, hojas_por_certificado, stickers_por_certificado, usuario)
+            VALUES ('CONFORMIDAD', 2, 1, 'lab') ON CONFLICT (tipo_certificado_clave) DO UPDATE SET hojas_por_certificado = 2, stickers_por_certificado = 1`);
+        mal(await recibir('sincentral', { rangoInicio: 8016, rangoFin: 8017, hojas: 2, stickers: 2 }), 403, /DIFERENCIA_FISICA_NO_AUTORIZADA/);
+        bien(await recibir('sincentral', { rangoInicio: 8016, rangoFin: 8017, hojas: 4, stickers: 2 }));
+        await admin.query("DELETE FROM fg_correlativo_tipo_config WHERE tipo_certificado_clave = 'CONFORMIDAD'");
+        // Con el permiso de ajustar o de distribuir se registra la diferencia real.
+        bien(await recibir('central', { rangoInicio: 8018, rangoFin: 8020, hojas: 1 }));
+        bien(await recibir('solosurco', { stickers: 3 }));
+        const despues = await resumen('39');
+        assert.deepEqual(['CORRELATIVO', 'HOJA', 'STICKER'].map((r) => antes.central[r] - despues.central[r]), [20, 20, 15]);
+    });
+
+    await t.test('ingresos y distribuciones acumulados: su diferencia siempre es el stock del central', async () => {
+        for (const serie of ['22', '39', '41']) {
+            const r = await resumen(serie);
+            for (const recurso of ['CORRELATIVO', 'HOJA', 'STICKER']) assert.equal(r.ingresos[recurso] - r.distribuidos[recurso], r.central[recurso]);
+        }
+        const antes = await resumen('41');
+        const idempotencia = randomUUID();
+        bien(await corr('central', 'recepciones', { tipoCertificado: 'GLP_ANUAL', rangoInicio: 9001, rangoFin: 9010, hojas: 10, stickers: 10, idempotencia }));
+        const { data } = bien(await directa({ plantaKey: '13', tipoCertificado: 'GLP_ANUAL', rangoInicio: 9001, rangoFin: 9004, hojas: 4, stickers: 4 }));
+        const medio = await resumen('41');
+        assert.deepEqual([medio.ingresos.CORRELATIVO - antes.ingresos.CORRELATIVO, medio.distribuidos.CORRELATIVO - antes.distribuidos.CORRELATIVO, medio.central.HOJA - antes.central.HOJA], [10, 4, 6]);
+        bien(await pedir('central', 'POST', `${CO}/${data.id}/anular`, { motivo: 'Sede equivocada', confirmaSinNumeros: true }));
+        bien(await corr('central', `recepciones/${idempotencia}/anular`, { motivo: 'Tipo equivocado' }));
+        const fin = await resumen('41');
+        assert.deepEqual([fin.ingresos, fin.distribuidos, fin.central], [antes.ingresos, antes.distribuidos, antes.central]);
+        // Quien recibe en una sede no ve cuánto se distribuyó a las demás.
+        const [visible] = bien(await pedir('sincentral', 'GET', `${CO}/central-disponible`)).data;
+        assert.deepEqual(Object.keys(visible).sort(), ['central', 'nombre', 'recibe', 'serie', 'tipoCertificado', 'tramos']);
+    });
+
+    await t.test('el historial reúne solo los recursos de una misma operación y conserva cada movimiento', async () => {
+        const central = async (filtro = '') => bien(await pedir('central', 'GET', `${CO}/almacen-central/operaciones?limite=500${filtro}`)).data;
+        const sueltos = bien(await pedir('central', 'GET', `${CO}/almacen-central/movimientos?limite=500`)).data;
+        const grupos = await central();
+        assert.equal(grupos.filas.flatMap((o) => o.movimientos).length, sueltos.total, 'ningún movimiento se pierde ni se repite');
+        assert.ok(grupos.filas.every((o) => o.movimientos.every((m) => m.solicitud === o.operacion)));
+        assert.ok(grupos.total < sueltos.total);
+        const nueve = grupos.filas.find((o) => o.movimientos.some((m) => m.tipo === 'DISTRIBUCION' && m.numeroDesde === 9001));
+        assert.deepEqual(nueve.movimientos.map((m) => [m.recurso, m.salida, m.destino]), [['CORRELATIVO', 4, 'COLINA'], ['HOJA', 4, 'COLINA'], ['STICKER', 4, 'COLINA']]);
+        // El filtro por recurso encuentra la operación y la muestra completa. La paginación cuenta operaciones.
+        const conSticker = await central('&recurso=STICKER&serie=41');
+        assert.ok(conSticker.filas.some((o) => o.operacion === nueve.operacion && o.movimientos.length === 3));
+        const primera = bien(await pedir('central', 'GET', `${CO}/almacen-central/operaciones?limite=1&pagina=2`)).data;
+        assert.deepEqual([primera.total, primera.filas[0].operacion], [grupos.total, grupos.filas[1].operacion]);
+
+        const deSede = async (filtro) => bien(await pedir('central', 'GET', `${CO}/operaciones?limite=500&${filtro}`)).data;
+        const kardexSede = bien(await pedir('central', 'GET', `${CO}/movimientos?limite=500&plantaKey=13`)).data;
+        const sede = await deSede('plantaKey=13');
+        assert.equal(sede.filas.flatMap((o) => o.movimientos).length, kardexSede.total);
+        const [anulacion, recepcion] = (await deSede('plantaKey=13&serie=41')).filas;
+        assert.deepEqual(anulacion.movimientos.map((m) => [m.recurso, m.tipo, m.salida, m.conCentral]),
+            ['CORRELATIVO', 'HOJA', 'STICKER'].map((r) => [r, 'COMPENSACION', 4, true]));
+        assert.deepEqual(recepcion.movimientos.map((m) => [m.recurso, m.tipo, m.entrada, m.conCentral]),
+            ['CORRELATIVO', 'HOJA', 'STICKER'].map((r) => [r, 'RECEPCION', 4, true]));
+        // Dos entregas iguales, del mismo tipo y el mismo día, siguen siendo dos operaciones.
+        const iguales = [1, 2].map(() => ({ tipoCertificado: 'CONFORMIDAD', stickers: 1, plantaKey: '160' }));
+        for (const datos of iguales) bien(await corr('central', 'distribuciones', datos));
+        assert.equal((await deSede('plantaKey=160&serie=39')).filas.length, 2);
+        mal(await pedir('solosurco', 'GET', `${CO}/operaciones?plantaKey=13`), 403);
     });
 
     await t.test('saldos iguales a sus movimientos y auditoría registrada', async () => {

@@ -118,6 +118,7 @@ router.get('/tipos', permisoInicio, controller.obtenerTipos);
 // anterior quedan debajo para no romper clientes que aún las consulten.
 router.get('/correlativos-sede/almacen-central', permisoCentral('ver'), almacenCentralController.resumen);
 router.get('/correlativos-sede/almacen-central/movimientos', permisoCentral('ver'), almacenCentralController.movimientos);
+router.get('/correlativos-sede/almacen-central/operaciones', permisoCentral('ver'), almacenCentralController.operaciones);
 router.post('/correlativos-sede/almacen-central/recepciones', permisoCentral('ver', 'recibir'), almacenCentralController.recibir);
 router.post('/correlativos-sede/almacen-central/recepciones/:solicitud/anular', permisoCentral('ver', 'recibir'), almacenCentralController.anularRecepcion);
 router.post('/correlativos-sede/almacen-central/distribuciones', permisoCentral('ver', 'distribuir'), almacenCentralController.distribuir);
@@ -131,6 +132,7 @@ router.get('/correlativos-sede/catalogo', permisoCorrelativosConfiguracion, corr
 router.get('/correlativos-sede/disponibilidad', permisoCorrelativosConfiguracion, correlativosController.disponibilidad);
 router.get('/correlativos-sede/recepciones', permisoCorrelativosConfiguracion, correlativosController.listarRecepciones);
 router.get('/correlativos-sede/movimientos', permisoCorrelativosConfiguracion, correlativosController.listarMovimientos);
+router.get('/correlativos-sede/operaciones', permisoCorrelativosConfiguracion, correlativosController.listarOperaciones);
 router.get('/correlativos-sede/reservas', permisoCorrelativosConfiguracion, correlativosController.listarReservas);
 router.get('/correlativos-sede/reemplazos', permisoCorrelativosConfiguracion, correlativosController.listarReemplazos);
 router.get('/correlativos-sede/materiales', permisoCorrelativosConfiguracion, correlativosController.listarMateriales);

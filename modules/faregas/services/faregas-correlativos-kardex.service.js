@@ -61,7 +61,7 @@ const MENSAJES = Object.freeze({
     RANGO_MIXTO_NO_AMPLIABLE: 'Un rango mixto histórico no se puede ampliar. Registra una recepción por tipo.',
     RECEPCION_NO_MODIFICABLE: 'Los números, las hojas y los stickers de una recepción no se editan. Si no tiene uso, anúlala: vuelve al Almacén central y se recibe de nuevo.',
     RECEPCION_CON_CONSUMO: 'La recepción ya tiene números emitidos o inutilizados y no se puede anular.',
-    RECEPCION_CON_MATERIAL_USADO: 'Parte de las hojas o los stickers de esta recepción ya se usó o se retiró del inventario. No se puede eliminar.',
+    RECEPCION_CON_MATERIAL_USADO: 'Parte de las hojas o los stickers de esta recepción ya se usó o se retiró del inventario. No se puede anular.',
     RANGO_USADO_COMPLETO: 'Este rango ya terminó y hay registros que dependen de sus números. No se puede anular; puedes archivarlo para que no aparezca en el listado habitual.',
     RANGO_SIN_EVIDENCIA: 'El contador indica números usados, pero no hay certificados, movimientos ni otros registros que los usen.',
     DECLARACION_SIN_USO_REQUERIDA: 'Confirma que los números de este rango nunca se usaron, tampoco en hojas impresas.',
@@ -79,7 +79,7 @@ const MENSAJES = Object.freeze({
     CONCILIACION_INVALIDA: 'Indica la cantidad realmente usada, entre 0 y 50.',
     PENDIENTE_NO_ENCONTRADO: 'El consumo pendiente indicado no existe.',
     PENDIENTE_YA_CONCILIADO: 'Este consumo ya fue conciliado.',
-    RANGO_CON_COBROS: 'La sede tiene certificados cobrados y todavía sin emitir que dependen de este rango. Emítelos o resuelve su pago antes de eliminarlo.',
+    RANGO_CON_COBROS: 'La sede tiene certificados cobrados y todavía sin emitir que dependen de este rango. Emítelos o resuelve su pago antes de anularlo.',
     SEDE_QUEDARIA_SIN_NUMEROS: 'Este es el rango con el que emite la sede. Confirma que puede quedarse sin números.',
     RANGO_CERRADO_NO_EDITABLE: 'El rango está cerrado y no se puede modificar.',
     RANGO_CON_RESERVAS: 'Hay certificados cobrados que dependen de estos números. Resuélvelos antes de continuar.',
@@ -106,10 +106,11 @@ const MENSAJES = Object.freeze({
     CENTRAL_RECEPCION_NO_ENCONTRADA: 'La recepción del Almacén central no existe.',
     CENTRAL_DISTRIBUCION_NO_ENCONTRADA: 'La distribución del Almacén central no existe.',
     RECEPCION_SIN_ORIGEN_CENTRAL: 'Una sede solo recibe correlativos, hojas y stickers del Almacén central.',
+    DIFERENCIA_FISICA_NO_AUTORIZADA: 'Las hojas y los stickers deben corresponder al rango recibido. Para registrar una diferencia real o material sin números se necesita el permiso de ajustar inventario o de distribuir desde el Almacén central.',
     MOVIMIENTO_CENTRAL_INCOMPLETO: 'El movimiento no se completó y no se registró. Vuelve a intentarlo.',
     AJUSTE_NO_SUMA_STOCK: 'Un ajuste no puede aumentar el stock de una sede. Registra el material en el Almacén central y recíbelo desde allí.',
     MODELO_ANTERIOR_RETIRADO: 'Este registro ya no está disponible. Los rangos nuevos entran por el Almacén central.',
-    RANGO_EN_ALMACEN_CENTRAL: 'El rango incluye números que están en el Almacén central. Distribúyelos desde allí a la sede.',
+    RANGO_EN_ALMACEN_CENTRAL: 'El rango incluye números que están en el Almacén central. Recíbelos en la sede desde Almacén / Recepción por sede.',
     RANGO_RESERVADO_RECTIFICACION: 'El rango incluye números apartados para una rectificación de correlativos en curso.'
 });
 
@@ -1012,7 +1013,7 @@ const estaAnulado = async (queryable, rango) => rango.estado === 'ANULADO' || (!
     && (await queryable.query('SELECT 1 FROM fg_correlativo_movimiento WHERE clave = $1', [`ANU|${rango.id}`])).rowCount > 0);
 
 /**
- * Qué admite el botón Eliminar y por qué: ANULAR si el rango no tiene uso comprobable, CERRAR si conserva saldo
+ * Qué admite el botón Anular y por qué: ANULAR si el rango no tiene uso comprobable, CERRAR si conserva saldo
  * tras usarse, ARCHIVAR si terminó y hay registros que dependen de él, o nada. Solo lee; quien modifica la repite
  * con la sede bloqueada.
  */

@@ -64,7 +64,13 @@ const exigirKardex = async () => {
 };
 const rangoTexto = (r) => `${r.rango_inicio}-${r.rango_fin}`;
 
-Object.assign(exports, { ruta, plantasDe, exigirSede }); // los reutiliza el controlador del Almacén central
+/** true si el usuario tiene al menos uno de los permisos. */
+const tienePermiso = async (req, ...claves) => {
+    const { permisos } = await cargarContextoPermisosFaregas(db, req.user.username);
+    return claves.some((clave) => tienePermisoFaregas(permisos, clave));
+};
+
+Object.assign(exports, { ruta, plantasDe, exigirSede, tienePermiso }); // los reutiliza el controlador del Almacén central
 
 // --- Consultas ------------------------------------------------------------------------------------
 
@@ -92,6 +98,7 @@ const consulta = (leer) => ruta(async (req, res) => {
 exports.disponibilidad = consulta(consultas.disponibilidad);
 exports.listarRecepciones = consulta(consultas.recepciones);
 exports.listarMovimientos = consulta(consultas.movimientos);
+exports.listarOperaciones = consulta(consultas.operaciones);
 exports.listarReservas = consulta(consultas.reservas);
 exports.listarReemplazos = consulta(consultas.reemplazos);
 exports.listarMateriales = consulta(consultas.materiales);

@@ -156,10 +156,7 @@ const recepciones = async (plantas, filtros = {}) => {
 const ORIGEN_SQL = `CASE WHEN rem.tipo IS NOT NULL THEN rem.tipo WHEN m.tipo = 'CONSUMO' THEN 'EMISION'
     WHEN m.tipo IN ('INUTILIZACION', 'PERDIDA', 'DETERIORO') THEN 'INUTILIZACION' WHEN m.tipo IN ('AJUSTE', 'COMPENSACION') THEN 'AJUSTE' END`;
 
-const movimientos = async (plantas, filtros = {}) => {
-    const { limite, salto, numero } = pagina(filtros);
-    const { rows } = await db.query(`
-        SELECT COUNT(*) OVER ()::int AS total_filas, m.id::float8 AS id, m.registrado_en AS "registradoEn", m.planta_key AS "plantaKey",
+const COLUMNAS_MOVIMIENTO = `m.id::float8 AS id, m.registrado_en AS "registradoEn", m.planta_key AS "plantaKey",
                p.nombre AS sede, m.serie, t.nombre AS "tipoNombre", m.recurso, m.tipo, m.entrada::float8 AS entrada, m.salida::float8 AS salida,
                m.saldo_anterior::float8 AS "saldoAnterior", m.saldo_posterior::float8 AS "saldoPosterior",
                m.numero_desde::float8 AS "numeroDesde", m.numero_hasta::float8 AS "numeroHasta", m.rango_id::float8 AS "rangoId",
@@ -169,8 +166,11 @@ const movimientos = async (plantas, filtros = {}) => {
                m.movimiento_origen_id::float8 AS "movimientoOrigenId", m.documento, m.motivo, m.usuario, r.responsable, r.fecha_recepcion::text AS "fechaRecepcion",
                EXISTS (SELECT 1 FROM fg_correlativo_movimiento x WHERE x.movimiento_origen_id = m.id AND x.tipo = 'COMPENSACION') AS compensado,
                -- Hojas o stickers que llegaron sueltos del Almacén central: se corrigen devolviéndolos.
-               (m.tipo = 'RECEPCION' AND m.rango_id IS NULL AND m.clave LIKE 'CEN|%') AS "devolvible"
-        FROM fg_correlativo_movimiento m
+               (m.tipo = 'RECEPCION' AND m.rango_id IS NULL AND m.clave LIKE 'CEN|%') AS "devolvible",
+               -- La recepción vino del Almacén central, o esta compensación le devolvió lo que vino de él.
+               COALESCE(ori.clave, m.clave) LIKE 'CEN|%' AS "conCentral"`;
+const ORIGEN_MOVIMIENTO = `FROM fg_correlativo_movimiento m
+        LEFT JOIN fg_correlativo_movimiento ori ON ori.id = m.movimiento_origen_id
         JOIN fg_planta p ON p.key = m.planta_key
         LEFT JOIN fg_tipo_certificado t ON t.codigo = m.serie
         LEFT JOIN fg_certificado c ON c.id = m.certificado_id
@@ -178,16 +178,41 @@ const movimientos = async (plantas, filtros = {}) => {
         -- El número que entregó este movimiento, aunque el certificado ya tenga otro.
         CROSS JOIN LATERAL (SELECT COALESCE(rem.numero_nuevo, CASE WHEN m.tipo = 'CONSUMO' THEN (SELECT p.numero_anterior
             FROM fg_certificado_reemplazo p WHERE p.certificado_id = m.certificado_id AND p.orden = 1) END, c.numero_certificado) AS numero) num
-        LEFT JOIN fg_correlativo_certificado_sede r ON r.id = m.rango_id
-        WHERE m.planta_key = ANY($1)
+        LEFT JOIN fg_correlativo_certificado_sede r ON r.id = m.rango_id`;
+const FILTROS_MOVIMIENTO = `WHERE m.planta_key = ANY($1)
           AND ($9::text IS NULL OR ${ORIGEN_SQL} = $9 OR ($9 = 'REEMPLAZO' AND rem.id IS NOT NULL))
           AND ($2::text IS NULL OR m.serie = $2) AND ($3::text IS NULL OR m.tipo = $3) AND ($4::text IS NULL OR m.recurso = $4)
           AND ($5::date IS NULL OR m.registrado_en >= $5::date::timestamp AT TIME ZONE 'America/Lima')
-          AND ($6::date IS NULL OR m.registrado_en < ($6::date + 1)::timestamp AT TIME ZONE 'America/Lima')
-        ORDER BY m.id DESC LIMIT $7 OFFSET $8
-    `, [plantas.map((p) => p.key), opcional(filtros.serie), opcional(filtros.movimiento), opcional(filtros.recurso),
-        fecha(filtros.desde), fecha(filtros.hasta), limite, salto, opcional(filtros.origen)]);
+          AND ($6::date IS NULL OR m.registrado_en < ($6::date + 1)::timestamp AT TIME ZONE 'America/Lima')`;
+const valoresMovimiento = (plantas, filtros, { limite, salto }) => [plantas.map((p) => p.key), opcional(filtros.serie), opcional(filtros.movimiento),
+    opcional(filtros.recurso), fecha(filtros.desde), fecha(filtros.hasta), limite, salto, opcional(filtros.origen)];
+
+const movimientos = async (plantas, filtros = {}) => {
+    const { limite, salto, numero } = pagina(filtros);
+    const { rows } = await db.query(`SELECT COUNT(*) OVER ()::int AS total_filas, ${COLUMNAS_MOVIMIENTO} ${ORIGEN_MOVIMIENTO} ${FILTROS_MOVIMIENTO}
+        ORDER BY m.id DESC LIMIT $7 OFFSET $8`, valoresMovimiento(plantas, filtros, { limite, salto }));
     return { total: rows[0]?.total_filas || 0, pagina: numero, limite, filas: rows.map(({ total_filas: _t, ...fila }) => fila) };
+};
+
+/**
+ * Operación a la que pertenece un movimiento. Una recepción y una emisión registran sus recursos con la misma clave y distinto
+ * final; anular una recepción compensa a la vez todos los suyos. Lo demás (ajustes, conciliaciones, devoluciones sueltas) es
+ * una operación por sí mismo. No se agrupa por fecha ni por cantidad.
+ */
+const OPERACION_SQL = `CASE WHEN m.tipo IN ('RECEPCION', 'CONSUMO') AND m.clave ~ '\\|(CORRELATIVO|HOJA|STICKER)$' AND m.clave NOT LIKE 'REM|%'
+        THEN regexp_replace(m.clave, '\\|[A-Z]+$', '')
+    WHEN m.tipo = 'COMPENSACION' AND m.rango_id IS NOT NULL AND ori.tipo = 'RECEPCION' THEN 'ANULACION|' || regexp_replace(ori.clave, '\\|[A-Z]+$', '')
+    ELSE 'MOV|' || m.id END`;
+
+/** Los mismos movimientos reunidos por operación. Un filtro que coincide con un recurso trae la operación completa. */
+const operaciones = async (plantas, filtros = {}) => {
+    const { limite, salto, numero } = pagina(filtros);
+    const { rows: grupos } = await db.query(`SELECT COUNT(*) OVER ()::int AS total, ${OPERACION_SQL} AS operacion ${ORIGEN_MOVIMIENTO} ${FILTROS_MOVIMIENTO}
+        GROUP BY 2 ORDER BY MAX(m.id) DESC LIMIT $7 OFFSET $8`, valoresMovimiento(plantas, filtros, { limite, salto }));
+    const { rows } = await db.query(`SELECT ${OPERACION_SQL} AS operacion, ${COLUMNAS_MOVIMIENTO} ${ORIGEN_MOVIMIENTO}
+        WHERE m.planta_key = ANY($1) AND ${OPERACION_SQL} = ANY($2) ORDER BY m.id`, [plantas.map((p) => p.key), grupos.map((g) => g.operacion)]);
+    return { total: grupos[0]?.total || 0, pagina: numero, limite, filas: grupos.map(({ operacion }) => ({ operacion,
+        movimientos: rows.filter((m) => m.operacion === operacion).map(({ operacion: _o, ...fila }) => fila) })) };
 };
 
 const reservas = async (plantas, filtros = {}) => (await db.query(`
@@ -261,4 +286,4 @@ const cupoCertificado = async (certificadoId) => {
         nivel: kardex.nivelDe(stock.CORRELATIVO.libre), faltantes: reserva?.estado === 'ACTIVA' ? [] : faltantes };
 };
 
-module.exports = { catalogoTipos, disponibilidad, recepciones, movimientos, reservas, reemplazos, materiales, eventos, cupoCertificado };
+module.exports = { catalogoTipos, disponibilidad, recepciones, movimientos, operaciones, reservas, reemplazos, materiales, eventos, cupoCertificado };
