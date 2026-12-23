@@ -1,6 +1,7 @@
 // Propietario principal sin documento contra PostgreSQL 17 local y aislado (validación final 2026-12-18).
 // Sólo se ejecuta con FAREGAS_LAB_PORT y FAREGAS_KARDEX_LAB_DB=inspeccion. Cubre el guardado real de agregar y editar dueños:
 // el principal se guarda sin DNI, un DNI histórico se conserva, y un documento vacío queda NULL (nunca texto vacío).
+// Tampoco se puede eliminar al principal.
 const puerto = process.env.FAREGAS_LAB_PORT;
 const activo = Boolean(puerto) && process.env.FAREGAS_KARDEX_LAB_DB === 'inspeccion';
 if (activo) {
@@ -49,6 +50,13 @@ test('propietarios: principal sin documento y DNI histórico conservado', { skip
         await certificados.actualizarTitular(id, await idDe(2), { tipoDocumento: 'ruc', nroDocumento: ' 20100070970 ' , nombreRazonSocial: 'EMPRESA SAC' }, usuario);
         assert.deepEqual((await titulares())[1], { orden: 2, tipo_documento: 'RUC', nro_documento: '20100070970', nombre_razon_social: 'EMPRESA SAC' });
         await assert.rejects(certificados.actualizarTitular(id, await idDe(2), { tipoDocumento: '', nroDocumento: '' }, usuario), /TITULAR_DATOS_INCOMPLETOS/);
+
+        // El principal se corrige, pero no se elimina; un copropietario sí se puede quitar mientras sea borrador.
+        await assert.rejects(certificados.eliminarTitular(id, await idDe(1), usuario), /TITULAR_PRINCIPAL_PROTEGIDO/);
+        assert.equal((await titulares()).length, 2);
+        await certificados.eliminarTitular(id, await idDe(2), usuario);
+        await assert.rejects(certificados.eliminarTitular(id, await idDe(1), usuario), /TITULAR_PRINCIPAL_PROTEGIDO/);
+        assert.deepEqual((await titulares()).map((x) => x.orden), [1]);
     } finally {
         await admin.end();
         await db.end?.();

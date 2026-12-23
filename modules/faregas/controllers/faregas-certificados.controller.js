@@ -445,6 +445,7 @@ exports.eliminarTitular = async (req, res) => {
         res.status(200).json({ ok: true, message: 'Titular eliminado correctamente' });
     } catch (e) {
         if (e.message === 'CERTIFICADO_NOT_FOUND') return res.status(404).json({ ok: false, message: 'El certificado indicado no existe' });
+        if (e.message === 'TITULAR_PRINCIPAL_PROTEGIDO') return res.status(409).json({ ok: false, message: 'El propietario principal no se puede eliminar. Corrija sus datos en el certificado.' });
         if (e.message === 'TITULAR_NOT_FOUND') return res.status(404).json({ ok: false, message: 'El titular indicado no existe' });
         if (e.message === 'PLANTA_NO_AUTORIZADA') return res.status(403).json({ ok: false, message: 'No tiene acceso a la planta de este certificado.' });
         if (e.message === 'CERTIFICADO_NO_EDITABLE') return res.status(409).json({ ok: false, message: 'El certificado ya no se encuentra en estado BORRADOR.' });

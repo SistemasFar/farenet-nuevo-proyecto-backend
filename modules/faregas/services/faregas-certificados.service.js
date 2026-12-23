@@ -2034,6 +2034,11 @@ exports.eliminarTitular = async (id, titularId, userContext) => {
         await validarAccesoCertificado(userContext.username, userContext.perfil_id, cert.planta_key);
         if (cert.estado !== 'BORRADOR') throw new Error('CERTIFICADO_NO_EDITABLE');
 
+        // El propietario principal (menor orden) se corrige, no se elimina: solo se pueden quitar copropietarios.
+        const { rows: [principal] } = await client.query(
+            'SELECT id FROM fg_certificado_titular WHERE certificado_id = $1 ORDER BY orden, id LIMIT 1', [id]);
+        if (principal && Number(principal.id) === Number(titularId)) throw new Error('TITULAR_PRINCIPAL_PROTEGIDO');
+
         const qDel = `DELETE FROM fg_certificado_titular WHERE id = $1 AND certificado_id = $2 RETURNING id`;
         const res = await client.query(qDel, [titularId, id]);
         
