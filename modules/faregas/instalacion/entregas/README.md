@@ -1,15 +1,16 @@
 # Archivo de instaladores y ejecutores entregados
 
-Estos archivos solo existían dentro de los ZIP entregados o en la carpeta de descargas. Se guardaron aquí el 22/12/2026 para que el
+Estos archivos solo existían dentro de los ZIP entregados o en la carpeta de descargas. Se guardan aquí desde el 22/12/2026 para que el
 repositorio no dependa de esos paquetes. Cada carpeta lleva el nombre de la entrega original y contiene la última versión de cada archivo.
 
-**Son un registro histórico. No los vuelva a ejecutar en AWS.** Cada instalador exige la versión exacta que había al entregarlo.
+**Son un registro histórico. No los ejecute desde aquí: la instalación se hace con el ZIP completo.** Cada instalador exige la versión exacta que había al entregarlo.
 
 | Carpeta | Contenido |
 |---|---|
 | `EJECUTORES_SQL` | `sql017.cjs`, `sql018.cjs`, `sql020.cjs`, `sql021.cjs` y `sql022.cjs`: aplican las migraciones 017, 018, 020, 021 y 022 desde PowerShell, sin pgAdmin |
 | `FAREGAS_CONTACTOS_ALMACEN_CENTRAL_CONFORMIDAD_FINAL` | Instalador y herramienta de esa entrega |
-| `FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL` | Última entrega: rectificación de correlativos, con la migración 022. Requiere la anterior. Sirve de plantilla para el próximo paquete |
+| `FAREGAS_ACTUALIZACION_INTEGRAL_FINAL` | Entrega más reciente, preparada el 23/12/2026 y pendiente de instalar. Incluye la migración 022 y acepta como base cualquiera de las dos siguientes. Sirve de plantilla para el próximo paquete |
+| `FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL` | Rectificación de correlativos, con la migración 022. Requiere `FAREGAS_STOCK_CENTRAL_FINAL` |
 | `FAREGAS_STOCK_CENTRAL_FINAL` | Stock solo desde el almacén central, con la migración 021 |
 | `ESQUELA_PERFILES_FINAL` | Notas técnicas de esquela y perfiles |
 | `FAREGAS_IMPORTADOR_DEFINITIVO_AWS`, `FAREGAS_MIGRACION_AUTORIZACION_UNICA`, `FAREGAS_CORRECCION_*` | Importador inicial de la base de AWS |

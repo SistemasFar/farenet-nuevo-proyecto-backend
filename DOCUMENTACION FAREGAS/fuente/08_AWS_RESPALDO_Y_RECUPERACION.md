@@ -26,15 +26,14 @@ Los pasos 2 y 3 solo se hacen si el paquete trae SQL. Primero va la base y despu
 
 ### Próxima entrega: actualización integral
 
-Paquete `FAREGAS_ACTUALIZACION_INTEGRAL_FINAL`. Reúne la rectificación de correlativos, el documento del propietario, Correlativos simplificado, el diseño nuevo, los nombres de usuario y las notificaciones. Reemplaza a `FAREGAS_PROPIETARIO_CORRELATIVOS_FINAL`, que ya no hace falta instalar.
+Paquete `FAREGAS_ACTUALIZACION_INTEGRAL_FINAL`. Reúne la rectificación de correlativos, el documento del propietario, Correlativos simplificado, el diseño nuevo, los nombres de usuario y las notificaciones. Reemplaza a `FAREGAS_PROPIETARIO_CORRELATIVOS_FINAL`: **no instale ese paquete**, porque la actualización integral no lo acepta como punto de partida.
 
-Reconoce tres versiones instaladas y dice cuál encontró:
+Reconoce dos versiones instaladas y dice cuál encontró:
 
 | Versión en el servidor | Base de datos |
 |---|---|
 | `FAREGAS_STOCK_CENTRAL_FINAL` | Falta la migración 022, que viene en el paquete |
 | `FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL` | No hay que cambiar nada |
-| `FAREGAS_PROPIETARIO_CORRELATIVOS_FINAL` | No hay que cambiar nada |
 
 Con cualquier otra versión, o con archivos mezclados, se detiene sin cambiar nada. No trae migraciones nuevas: si la 022 ya está, el paquete no la repite.
 

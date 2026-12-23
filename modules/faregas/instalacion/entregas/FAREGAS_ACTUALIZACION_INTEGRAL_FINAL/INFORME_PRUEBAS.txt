@@ -1,0 +1,26 @@
+FAREGAS_ACTUALIZACION_INTEGRAL_FINAL
+Informe de pruebas, 23/12/2026
+Laboratorio: PostgreSQL 17 local, Node 22 y Chromium. No se usaron datos de produccion ni se emitio ningun comprobante real.
+
+PRUEBAS AUTOMATICAS
+- Backend: 442 aprobadas, 4 fallidas, 30 omitidas. Frontend: 941 aprobadas, 4 fallidas.
+- PostgreSQL 17: 18 suites completas, 205 de 205. Otras 5 fallan: cortesia-transaccion, spot-cierre, perfiles-dashboard,
+  usuarios-integridad y contingencia.pg.
+- Todas las fallas existian antes de estos cambios. Se comprobo ejecutando la version anterior en el mismo equipo.
+
+NAVEGADOR
+- 16 pantallas en 1920x1080, 1366x768, 1280x720, tableta y celular, sin desbordes.
+- Propietario en GLP y Conformidad, con facturacion al dueno, a un tercero y corrigiendo un documento vacio. Pago en efectivo.
+- Ingreso al central, recepcion en sede, notificacion de la recepcion y descarga del Kardex.
+- El frontend y el backend de este paquete, juntos, sobre la version anterior completa: 16 pantallas sin errores.
+
+INSTALADOR (simulado en Linux con PowerShell 7): 34 de 34, partiendo de las dos versiones aceptadas
+- Se niega sin autorizacion, sin la 022, con el paquete alterado, con otra version, con un archivo distinto en el servidor, si falta una
+  funcion que usa el codigo nuevo o si ya esta instalado.
+- Si la version nueva no arranca, restaura sola la anterior. Revertir deja los archivos identicos a los de partida.
+- Migracion 022 en una base aislada: previa 10/10, respaldo comprobado, 11/11, ningun dato cambio, y se niega a repetirse.
+
+LIMITES
+- El instalador no se ejecuto en Windows PowerShell 5.1 ni en la EC2. El servicio, la tarea programada y la conexion RDS se simularon.
+- Tres archivos no se han comparado con los del servidor desde el 11/12: faregas-usuarios.routes.js, faregas-correlativos-alertas.service.js
+  y faregas-notificaciones.service.js. Se aceptan sus versiones conocidas. Si alguno es distinto, Prevalidar lo dice y no cambia nada.

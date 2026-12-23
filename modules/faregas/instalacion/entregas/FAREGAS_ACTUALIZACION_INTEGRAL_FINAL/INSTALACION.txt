@@ -1,0 +1,58 @@
+FAREGAS_ACTUALIZACION_INTEGRAL_FINAL
+Reune en una sola instalacion todo lo pendiente de FAREGAS. No instale antes FAREGAS_PROPIETARIO_CORRELATIVOS_FINAL: esta entrega lo reemplaza.
+
+VERSIONES QUE RECONOCE EN EL SERVIDOR
+- FAREGAS_STOCK_CENTRAL_FINAL: falta la migracion 022, que viene en este paquete. Haga todos los pasos.
+- FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL: la base ya esta lista. Salte los pasos 4 y 5.
+Prevalidar dice cual encontro. Con otra version, o con archivos mezclados, se detiene sin cambiar nada.
+
+QUE CAMBIA
+- Propietario del certificado: su documento se pide, se valida y se conserva. Se quito Agregar Dueno; los copropietarios anteriores se conservan.
+- Correlativos con tres submodulos y Rectificar correlativos. La sede registra lo que recibe del almacen central con un solo formulario.
+- Almacen central: Descargar Kardex genera un Excel con una hoja por tipo de certificado.
+- Diseno nuevo en azul y dorado, con los mismos botones e iconos en todos los modulos.
+- Nombre completo de cada persona en lugar de su usuario de ingreso.
+- Notificaciones con documento, sede y responsable. El historial separa quien solicito, autorizo y ejecuto.
+- Nombres reales en los archivos descargados y retiro del boton de llave en Usuarios.
+- Backend: 37 archivos. Frontend: carpeta nueva fg-integral-v1.
+
+QUE NO CAMBIA
+- Ningun saldo, movimiento, certificado, comprobante ni permiso existente. No trae migraciones nuevas, solo la 022 ya conocida.
+- NubeFact, credenciales, series, archivos .env, IIS, FARENET, FARECOM y la instancia. Solo se detiene el Node del puerto 3001 durante la instalacion.
+
+PASOS (PowerShell como administrador en la EC2, en la carpeta donde copio el ZIP)
+1. Verificar la huella del ZIP; debe ser igual al archivo .sha256 entregado:
+   (Get-FileHash .\FAREGAS_ACTUALIZACION_INTEGRAL_FINAL.zip -Algorithm SHA256).Hash
+2. Extraer y entrar en la carpeta:
+   Expand-Archive .\FAREGAS_ACTUALIZACION_INTEGRAL_FINAL.zip -DestinationPath C:\FAREGAS\INSTALL\INTEGRAL
+   Set-Location C:\FAREGAS\INSTALL\INTEGRAL
+   Get-ChildItem -Recurse | Unblock-File
+3. Prevalidar (solo lectura). Debe terminar en PREVALIDACION_APROBADA 37:
+   .\Administrar-Actualizacion.ps1 -Accion Prevalidar
+   Si dice FALTA LA MIGRACION 022, siga con el paso 4. Si dice MIGRACION 022 VERIFICADA, pase al 6.
+   Si muestra NO_COINCIDE o FALTA, no continue: envie esa salida. No se modifico nada.
+4. Solo si falta la 022. Prevalidar la base (solo lectura). Debe terminar en PREVIA_022_APROBADA 10/10:
+   .\Administrar-Actualizacion.ps1 -Accion PrevalidarBase
+   Los pasos de base piden en una ventana la cuenta duena de las tablas fg_, no la de la aplicacion. No se guarda ni se muestra.
+5. Solo si falta la 022. Aplicarla, sin nadie operando. Antes respalda en C:\FAREGAS\INSTALL\SQL022 las tablas que toca y comprueba la copia:
+   .\Administrar-Actualizacion.ps1 -Accion MigrarBase -Autorizacion AUTORIZO_SQL_022_FAREGAS
+   Debe terminar en VERIFICACION_022_APROBADA 11/11. Si ya estaba instalada, se detiene y no la repite.
+   No vuelva a ejecutar la migracion 021 despues de la 022.
+6. Instalar (respaldo automatico en C:\FAREGAS\INSTALL\INTEGRAL_RESPALDOS\<Id>):
+   $id = Get-Date -Format yyyyMMdd-HHmmss
+   .\Administrar-Actualizacion.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_INTEGRAL
+   Si algo falla, el script restaura solo la version anterior.
+7. Verificar. Debe mostrar FAREGAS_INTEGRAL_VERIFICADO 37/37:
+   .\Administrar-Actualizacion.ps1 -Accion Verificar
+8. Solo si aplico la 022 en el paso 5, o si nadie tiene aun Rectificar correlativos. Entregar el permiso a UN perfil de confianza:
+   .\Administrar-Actualizacion.ps1 -Accion AsignarPermiso -Perfil SISTEMAS -Autorizacion AUTORIZO_PERMISO_022
+   Use la clave del perfil. El perfil debe tener ya Configuracion > Correlativos. Sus usuarios deben volver a iniciar sesion.
+9. En el navegador, Ctrl+F5.
+
+ROLLBACK DEL CODIGO (con el mismo Id)
+   .\Administrar-Actualizacion.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_INTEGRAL
+   Vuelve a la version que habia antes, cualquiera de las dos. La base no se toca: ambas funcionan con la migracion 022.
+ROLLBACK DE LA BASE (solo si la 022 se aplico en el paso 5, despues de revertir el codigo y si hace falta)
+   .\Administrar-Actualizacion.ps1 -Accion RetirarBase -Autorizacion AUTORIZO_RETIRAR_SQL_022
+   No lo use si el servidor ya tenia FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL: esa version necesita la 022.
+   Se niega si ya hay una rectificacion registrada, para no perder su historial.
