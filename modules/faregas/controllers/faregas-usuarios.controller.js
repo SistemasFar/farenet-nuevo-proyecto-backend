@@ -160,6 +160,22 @@ exports.actualizarUsuario = async (req, res) => {
             await custodiaService.protegerUsuarioConLegado(db, usuarioObjetivo);
         }
         const result = await service.actualizarUsuario(usuarioObjetivo, req.body, req.user.username);
+        const perfilAnterior = req.cuentaObjetivo?.perfil_id ?? null;
+        const perfilNuevo = req.body.perfil_id || null;
+        if (req.cuentaObjetivo && perfilAnterior !== perfilNuevo) {
+            // Los permisos se leen en cada petición; cerrar sus sesiones evita que siga viendo los menús del perfil anterior.
+            const sesiones = usuarioObjetivo === req.user.username ? null : await authService.revocarSesionesUsuario(result.username);
+            await auditoriaService.registrarEvento({
+                ...contextoAuditoria(req),
+                categoria: 'SEGURIDAD',
+                modulo: 'USUARIOS',
+                evento: 'PERFIL_USUARIO_CAMBIADO',
+                mensaje: `Perfil de ${result.username} cambiado de ${perfilAnterior || 'sin perfil'} a ${perfilNuevo || 'sin perfil'}`,
+                entidad: 'fg_usuario',
+                documento_referencia: result.username,
+                datos: { perfilAnterior, perfilNuevo, sesionesCerradas: sesiones !== null }
+            });
+        }
 
         // Registro de auditoría
         await auditoriaService.registrarEvento({

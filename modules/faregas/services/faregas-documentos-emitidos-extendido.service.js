@@ -1,4 +1,5 @@
 const db = require('../../../config/database');
+const { instanteSql, diaLimaSql, fechaTextoSql, inicioDiaLimaSql } = require('./faregas-fecha-lima.sql');
 const { numeroOriginalSql, numeroDuplicadoSql } = require('./faregas-certificado-numero.sql');
 
 /**
@@ -70,8 +71,8 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
     const soportaFechaHoraComp = await tieneColumna('fg_facturacion', 'fecha_hora_emision');
     const columnaHoraCompFact = soportaFechaHoraComp ? 'f.fecha_hora_emision' : 'NULL::timestamptz';
     const filtroFechaFact = soportaFechaHoraComp
-        ? "COALESCE(f.fecha_documento, (f.fecha_hora_emision AT TIME ZONE 'America/Lima')::date, f.fecha_creacion::date)"
-        : "COALESCE(f.fecha_documento, f.fecha_creacion::date)";
+        ? "COALESCE(f.fecha_documento, (f.fecha_hora_emision AT TIME ZONE 'America/Lima')::date, " + diaLimaSql('f.fecha_creacion') + ')'
+        : `COALESCE(f.fecha_documento, ${diaLimaSql('f.fecha_creacion')})`;
 
     const soportaDetraccionFact = await tieneColumna('fg_facturacion', 'sujeto_detraccion');
     const soportaDetraccionCredito = await tieneColumna('fg_credito', 'sujeto_detraccion');
@@ -90,21 +91,21 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
         ? `f.sujeto_detraccion, f.detraccion_codigo, f.detraccion_descripcion,
            f.detraccion_porcentaje, f.detraccion_base, f.detraccion_monto,
            f.detraccion_neto, f.detraccion_estado_deposito, f.detraccion_constancia_nro,
-           f.detraccion_constancia_fecha, f.detraccion_motivo_exclusion,`
+           ${fechaTextoSql('f.detraccion_constancia_fecha')} AS detraccion_constancia_fecha, f.detraccion_motivo_exclusion,`
         : `NULL::boolean AS sujeto_detraccion, NULL::varchar AS detraccion_codigo, NULL::varchar AS detraccion_descripcion,
            NULL::numeric AS detraccion_porcentaje, NULL::numeric AS detraccion_base, NULL::numeric AS detraccion_monto,
            NULL::numeric AS detraccion_neto, 'NO_VERIFICADO'::varchar AS detraccion_estado_deposito, NULL::varchar AS detraccion_constancia_nro,
-           NULL::date AS detraccion_constancia_fecha, NULL::varchar AS detraccion_motivo_exclusion,`;
+           NULL::text AS detraccion_constancia_fecha, NULL::varchar AS detraccion_motivo_exclusion,`;
 
     const columnasDetraccionCredito = soportaDetraccionCredito
         ? `cr.sujeto_detraccion, cr.detraccion_codigo, cr.detraccion_descripcion,
            cr.detraccion_porcentaje, cr.detraccion_base, cr.detraccion_monto,
            cr.detraccion_neto, cr.detraccion_estado_deposito, cr.detraccion_constancia_nro,
-           cr.detraccion_constancia_fecha, cr.detraccion_motivo_exclusion,`
+           ${fechaTextoSql('cr.detraccion_constancia_fecha')} AS detraccion_constancia_fecha, cr.detraccion_motivo_exclusion,`
         : `NULL::boolean AS sujeto_detraccion, NULL::varchar AS detraccion_codigo, NULL::varchar AS detraccion_descripcion,
            NULL::numeric AS detraccion_porcentaje, NULL::numeric AS detraccion_base, NULL::numeric AS detraccion_monto,
            NULL::numeric AS detraccion_neto, 'NO_VERIFICADO'::varchar AS detraccion_estado_deposito, NULL::varchar AS detraccion_constancia_nro,
-           NULL::date AS detraccion_constancia_fecha, NULL::varchar AS detraccion_motivo_exclusion,`;
+           NULL::text AS detraccion_constancia_fecha, NULL::varchar AS detraccion_motivo_exclusion,`;
 
     const columnaSpotServicio = soportaSpotServicio
         ? `COALESCE(s.sujeto_detraccion, pf.sujeto_detraccion, false) AS sujeto_spot, COALESCE(s.detraccion_codigo, pf.detraccion_codigo) AS codigo_spot,`
@@ -125,10 +126,10 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                        COALESCE(f.sede_nombre_snapshot, pl.nombre) AS sede,
                        COALESCE(f.razon_social_emisor, e.nombre) AS empresa_emisora,
                        COALESCE(f.ruc_emisor, e.ruc) AS ruc_emisor,
-                       f.tipo_comprobante, f.serie, f.numero, f.fecha_documento::timestamp AS fecha_emision,
-                       'FECHA_DOCUMENTO'::text AS fecha_emision_fuente, f.fecha_aceptacion::timestamp AS fecha_aceptacion,
+                       f.tipo_comprobante, f.serie, f.numero, ${fechaTextoSql('f.fecha_documento')} AS fecha_emision,
+                       'FECHA_DOCUMENTO'::text AS fecha_emision_fuente, ${instanteSql('f.fecha_aceptacion')} AS fecha_aceptacion,
                        ${columnaHoraCompFact} AS fecha_hora_emision_comprobante,
-                        f.fecha_documento, f.fecha_vencimiento, NULL::date AS fecha_referencia, f.codigo_unico, f.usuario_creacion AS usuario_emisor,
+                        ${fechaTextoSql('f.fecha_documento')} AS fecha_documento, ${fechaTextoSql('f.fecha_vencimiento')} AS fecha_vencimiento, NULL::text AS fecha_referencia, f.codigo_unico, f.usuario_creacion AS usuario_emisor,
                        f.entorno_facturador, f.medio_pago AS medio_pago_registrado, f.condicion_pago,
                        f.nombre_razon_social AS cliente, f.tipo_documento_cliente AS tipo_documento,
                         f.nro_documento AS numero_documento, f.moneda_key AS moneda,
@@ -150,10 +151,10 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                        COALESCE(f.planta_key, oc.planta_key, v.planta_key),
                        COALESCE(f.sede_nombre_snapshot, pl.nombre),
                        COALESCE(f.razon_social_emisor, e.nombre), COALESCE(cr.ruc_emisor, f.ruc_emisor, e.ruc),
-                       'NOTA DE CRÉDITO', cr.serie, cr.numero, NULL::timestamp,
-                       'EMISIÓN NO REGISTRADA; PERÍODO SEGÚN ACEPTACIÓN'::text, cr.fecha_aceptacion,
-                       cr.fecha_aceptacion::timestamp AS fecha_hora_emision_comprobante,
-                       NULL::date, NULL::date, f.fecha_documento::date, cr.codigo_unico, cr.usuario_creacion,
+                       'NOTA DE CRÉDITO', cr.serie, cr.numero, NULL::text,
+                       'EMISIÓN NO REGISTRADA; PERÍODO SEGÚN ACEPTACIÓN'::text, ${instanteSql('cr.fecha_aceptacion')},
+                       ${instanteSql('cr.fecha_aceptacion')} AS fecha_hora_emision_comprobante,
+                       NULL::text, NULL::text, ${fechaTextoSql('f.fecha_documento')}, cr.codigo_unico, cr.usuario_creacion,
                        f.entorno_facturador, f.medio_pago, f.condicion_pago,
                         f.nombre_razon_social, f.tipo_documento_cliente, f.nro_documento, cr.moneda_key,
                        cr.base_imponible, cr.igv, cr.importe_total, cr.estado, cr.proveedor,
@@ -168,8 +169,8 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                 LEFT JOIN fg_planta pl ON pl.key = COALESCE(f.planta_key, oc.planta_key, v.planta_key)
                 LEFT JOIN fg_empresa e ON e.key = COALESCE(cr.empresa_key, f.empresa_key, pl.empresa_key)
                 WHERE COALESCE(f.planta_key, oc.planta_key, v.planta_key) = ANY($1::varchar[])
-                  AND cr.fecha_aceptacion >= $2::date
-                  AND cr.fecha_aceptacion < $3::date
+                  AND cr.fecha_aceptacion >= ${inicioDiaLimaSql('$2')}
+                  AND cr.fecha_aceptacion < ${inicioDiaLimaSql('$3')}
                   AND cr.estado <> 'BORRADOR'
             )
                 SELECT d.*,
@@ -193,8 +194,9 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                    notas.notas_credito,
                    notas_debito.notas_debito,
                     anulacion.codigo_unico AS documento_anulacion,
-                    anulacion.fecha_creacion AS fecha_anulacion_solicitud,
-                    anulacion.fecha_aceptacion AS fecha_anulacion_confirmacion,
+                    ${instanteSql('anulacion.fecha_creacion')} AS fecha_anulacion_solicitud,
+                    ${instanteSql('anulacion.fecha_aceptacion')} AS fecha_anulacion_confirmacion,
+                    cert.fecha_anulacion AS fecha_anulacion_certificado,
                     anulacion.estado AS estado_solicitud_anulacion,
                     anulacion.aceptada_sunat AS aceptada_anulacion_sunat,
                     anulacion.ticket_sunat AS ticket_anulacion,
@@ -203,7 +205,7 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                    -- fg_certificado.fecha_emision es DATE sin hora → SIN REGISTRO histórico.
                    -- Se expone fecha_emision_certificado (DATE) y hora cuando exista timestamp;
                    -- NUNCA fecha_modificacion/creacion/pago/comprobante como sustituto.
-                   cert.fecha_emision AS fecha_emision_certificado,
+                   ${fechaTextoSql('cert.fecha_emision')} AS fecha_emision_certificado,
                    cert.fecha_emision::text AS fecha_emision_certificado_texto,
                    ${columnaHoraCert} AS hora_emision_certificado,
                    ${columnaHoraCert} AS fecha_hora_emision,
@@ -452,7 +454,7 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                 ORDER BY da.id DESC LIMIT 1
             ) anulacion ON TRUE
             LEFT JOIN LATERAL (
-                SELECT cert.fecha_emision,
+                SELECT cert.fecha_emision, cert.fecha_anulacion,
                        ${lateralHoraCert}
                        (SELECT gnv.numero_chip FROM fg_certificado_gnv gnv WHERE gnv.certificado_id = cert.id) AS numero_chip,
                        (SELECT cv.placa FROM fg_certificado_vehiculo cv WHERE cv.certificado_id = cert.id) AS placa

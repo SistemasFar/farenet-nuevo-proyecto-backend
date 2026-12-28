@@ -29,6 +29,10 @@ const iniciarServidorDePrueba = async (perfil, permisos) => {
                 if (/SELECT pp\.permiso_clave/i.test(sql)) {
                     return { rowCount: permisos.length, rows: permisos.map((permiso_clave) => ({ permiso_clave })) };
                 }
+                // Perfil de la cuenta sobre la que se actúa.
+                if (/SELECT username, perfil_id FROM fg_usuario/i.test(sql)) {
+                    return { rowCount: 1, rows: [{ username: params[0], perfil_id: 'OPERADOR' }] };
+                }
                 throw new Error('Unexpected query in permission test');
             },
         },

@@ -326,7 +326,7 @@ function mapearItemOperacion(item, esOperacionGratuita = false) {
 
 function validarSnapshotObligatorio(facturacion, payloadFiscal) {
     if (!esDocumentoBaseOperable(facturacion)) throw new Error('COMPROBANTE_NO_OPERABLE');
-    if (facturacion.certificado_id && (String(facturacion.certificado_estado || '').toUpperCase() !== 'EMITIDO'
+    if (facturacion.certificado_id && (!['EMITIDO', 'ANULADO'].includes(String(facturacion.certificado_estado || '').toUpperCase())
         || !String(facturacion.numero_certificado || '').trim())) {
         throw new Error('CERTIFICADO_NO_EMITIDO: La representación impresa se genera después de asignar el DG definitivo.');
     }

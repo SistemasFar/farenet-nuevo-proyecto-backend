@@ -13,7 +13,7 @@ const certificadosService = require('./faregas-certificados.service');
  * consume nada.
  */
 
-const MOTIVOS = { RECTIFICACION: 'rectificación de datos', DUPLICADO: 'emisión de duplicado' };
+const MOTIVOS = { RECTIFICACION: 'rectificación de datos', DUPLICADO: 'emisión de duplicado', ESQUELA: 'certificación por esquela' };
 const NOTA = /\s*<!--fg-reemplazo-->[\s\S]*?<!--\/fg-reemplazo-->/g;
 
 const errorNegocio = (code, statusCode = 409, detalles) => Object.assign(new Error(code), { code, statusCode, detalles });

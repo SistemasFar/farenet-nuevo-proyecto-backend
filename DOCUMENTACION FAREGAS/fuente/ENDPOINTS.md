@@ -272,8 +272,8 @@ Archivo: `modules/faregas/routes/faregas-clientes.routes.js`
 | GET | `/api/faregas/clientes` | Sesión; `MENU_FACTURACION_CLIENTES` | `faregas-clientes.controller → listarClientes` |
 | GET | `/api/faregas/clientes/documento/:tipoDocumento/:nroDocumento` | Sesión; `MENU_INICIO` o `MENU_CHIPS_VENTAS` o `MENU_FACTURACION_CLIENTES` | `faregas-clientes.controller → obtenerClientePorDocumento` |
 | GET | `/api/faregas/clientes/autocompletar/:tipoDocumento/:nroDocumento` | Sesión; `MENU_INICIO` o `MENU_CHIPS_VENTAS` o `MENU_FACTURACION_CLIENTES` | `faregas-clientes.controller → autocompletarPersona` |
-| GET | `/api/faregas/clientes/consultar-documento` | Sesión; `MENU_INICIO` o `MENU_CHIPS_VENTAS` o `MENU_FACTURACION_CLIENTES` | `faregas-clientes.controller → consultarDocumento` |
-| GET | `/api/faregas/clientes/consultar-documento/:documento` | Sesión; `MENU_INICIO` o `MENU_CHIPS_VENTAS` o `MENU_FACTURACION_CLIENTES` | `faregas-clientes.controller → consultarDocumento` |
+| GET | `/api/faregas/clientes/consultar-documento` | Sesión; `MENU_INICIO` o `MENU_CHIPS_VENTAS` o `MENU_FACTURACION_CLIENTES` o `MENU_USUARIOS` o `MENU_CONFIGURACION_EMPRESAS` o `MENU_DESCUENTOS` | `faregas-clientes.controller → consultarDocumento` |
+| GET | `/api/faregas/clientes/consultar-documento/:documento` | Sesión; `MENU_INICIO` o `MENU_CHIPS_VENTAS` o `MENU_FACTURACION_CLIENTES` o `MENU_USUARIOS` o `MENU_CONFIGURACION_EMPRESAS` o `MENU_DESCUENTOS` | `faregas-clientes.controller → consultarDocumento` |
 | GET | `/api/faregas/clientes/vehiculo/:placa` | Sesión; `MENU_INICIO` o `MENU_CHIPS_VENTAS` o `MENU_FACTURACION_CLIENTES` | `faregas-clientes.controller → consultarVehiculoPorPlaca` |
 | POST | `/api/faregas/clientes` | Sesión; `MENU_INICIO` o `MENU_CHIPS_VENTAS` o `MENU_FACTURACION_CLIENTES` | `faregas-clientes.controller → crearCliente` |
 | PATCH | `/api/faregas/clientes/:id` | Sesión; `MENU_INICIO` o `MENU_CHIPS_VENTAS` o `MENU_FACTURACION_CLIENTES` | `faregas-clientes.controller → actualizarCliente` |
@@ -522,5 +522,5 @@ Archivo: `routes/externos.routes.js`
 
 | Método | Ruta | Acceso | Función |
 |---|---|---|---|
-| GET | `/api/externos/dni/:numero` | Público | `externos.controller → consultarDni` |
-| GET | `/api/externos/ruc/:numero` | Público | `externos.controller → consultarRuc` |
+| GET | `/api/externos/dni/:numero` | Sesión; `MENU_INICIO` o `MENU_CHIPS_VENTAS` o `MENU_FACTURACION_CLIENTES` | `externos.controller → consultarDni` |
+| GET | `/api/externos/ruc/:numero` | Sesión; `MENU_INICIO` o `MENU_CHIPS_VENTAS` o `MENU_FACTURACION_CLIENTES` | `externos.controller → consultarRuc` |

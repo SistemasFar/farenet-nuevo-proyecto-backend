@@ -327,7 +327,7 @@ test('las decisiones del borrador se pueden revertir sin tocar cobros vigentes',
             } finally { await cliente.query('RESET session_replication_role'); cliente.release(); }
         };
         const aceptar = (factura) => enBase(`UPDATE fg_facturacion SET entorno_facturador = 'PRODUCCION', estado = 'ACEPTADO', aceptada_sunat = TRUE,
-            fecha_aceptacion = now() AT TIME ZONE 'America/Lima' WHERE id = $1`, [factura]);
+            fecha_aceptacion = now() WHERE id = $1`, [factura]);
 
         const inicial = await reportes();
         const conDescuento = await crear();
@@ -356,7 +356,7 @@ test('las decisiones del borrador se pueden revertir sin tocar cobros vigentes',
 
         await enBase(`INSERT INTO fg_credito(facturacion_id, planta_key, serie, numero, nro_comprobante, motivo_codigo, importe_total, estado, aceptada_sunat,
                 fecha_aceptacion, usuario_creacion)
-            VALUES ($1, '98', 'BBN1', 1, 'BBN1-00000001', '01', $2, 'ACEPTADO', TRUE, now() AT TIME ZONE 'America/Lima', 'r_caja')`, [f1.id, f1.importe_total]);
+            VALUES ($1, '98', 'BBN1', 1, 'BBN1-00000001', '01', $2, 'ACEPTADO', TRUE, now(), 'r_caja')`, [f1.id, f1.importe_total]);
         const conNota = await reportes();
         assert.deepEqual(cambio(conNota.totales, emitido.totales, sumas.slice(0, 4)), [0, 0, 40, -40]);
         assert.deepEqual(cambio(conNota.caja, emitido.caja, ['cobrosBrutos', 'ventasNetas']), [0, -40]);
@@ -368,7 +368,7 @@ test('las decisiones del borrador se pueden revertir sin tocar cobros vigentes',
         const segundo = await reportes();
         assert.deepEqual(cambio(segundo.totales, conNota.totales, ['neto']), [80]);
         await enBase(`INSERT INTO fg_documento_anulacion(facturacion_id, motivo, codigo_unico, estado, aceptada_sunat, fecha_aceptacion, usuario_creacion)
-            VALUES ($1, 'Baja', 'BAJA-LAB-1', 'ACEPTADO', TRUE, now() AT TIME ZONE 'America/Lima', 'r_caja')`, [f2.id]);
+            VALUES ($1, 'Baja', 'BAJA-LAB-1', 'ACEPTADO', TRUE, now(), 'r_caja')`, [f2.id]);
         await enBase("UPDATE fg_facturacion SET estado = 'ANULADO' WHERE id = $1", [f2.id]);
         const anulado = await reportes();
         assert.deepEqual(cambio(anulado.totales, segundo.totales, ['ajustes', 'neto']), [80, -80]);

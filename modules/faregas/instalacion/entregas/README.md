@@ -9,7 +9,8 @@ repositorio no dependa de esos paquetes. Cada carpeta lleva el nombre de la entr
 |---|---|
 | `EJECUTORES_SQL` | `sql017.cjs`, `sql018.cjs`, `sql020.cjs`, `sql021.cjs` y `sql022.cjs`: aplican las migraciones 017, 018, 020, 021 y 022 desde PowerShell, sin pgAdmin |
 | `FAREGAS_CONTACTOS_ALMACEN_CENTRAL_CONFORMIDAD_FINAL` | Instalador y herramienta de esa entrega |
-| `FAREGAS_DUENO_SOLO_NOMBRE_FINAL` | Entrega más reciente, preparada el 28/12/2026. Solo frontend, sin migraciones ni detener servicios. Requiere `FAREGAS_REDISENO_VISUAL_FINAL` |
+| `FAREGAS_CORRECCIONES_INTEGRALES_FINAL` | Entrega más reciente, preparada el 28/12/2026. Backend y frontend, sin migraciones. Requiere `FAREGAS_DUENO_SOLO_NOMBRE_FINAL`. Trae el diagnóstico de anulados |
+| `FAREGAS_DUENO_SOLO_NOMBRE_FINAL` | Instalada el 28/12/2026. Solo frontend, sin migraciones ni detener servicios. Requiere `FAREGAS_REDISENO_VISUAL_FINAL` |
 | `FAREGAS_REDISENO_VISUAL_FINAL` | Preparada el 23/12/2026. Sin migraciones. Requiere `FAREGAS_ACTUALIZACION_INTEGRAL_FINAL`. Trae el diagnóstico de certificados |
 | `FAREGAS_ACTUALIZACION_INTEGRAL_FINAL` | Instalada en AWS el 23/12/2026. Incluye la migración 022 y acepta como base cualquiera de las dos siguientes. |
 | `FAREGAS_RECTIFICACION_CORRELATIVOS_FINAL` | Rectificación de correlativos, con la migración 022. Requiere `FAREGAS_STOCK_CENTRAL_FINAL` |

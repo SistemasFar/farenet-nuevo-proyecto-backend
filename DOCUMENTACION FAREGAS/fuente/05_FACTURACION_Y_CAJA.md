@@ -79,6 +79,29 @@ Son tres cosas distintas. Una no produce las otras.
 - [Rectificar correlativos](07_CORRELATIVOS.md#rectificar-correlativos) usa estas mismas solicitudes. No tiene una facturación propia.
 - Si una baja falló, el reintento consulta primero la que ya existe. Solo si el proveedor dice que no la tiene se envía otra vez **la misma**, nunca una segunda.
 
+## Precios del catálogo
+
+En **Configuración > Catálogo > Productos fiscales** se escribe solo el **precio de venta unitario**. Lo demás se calcula: 40.00 gravado da 33.90 sin IGV, 6.10 de IGV y 40.00 referencial.
+
+- La tasa sale de la afectación del producto: 18 % con código 10 y 4 % con 17. Lo exonerado, inafecto, gratuito o de exportación no lleva IGV.
+- El servidor hace el cálculo y rechaza importes que no cuadran.
+- Un producto anterior conserva sus importes mientras no se cambien su precio ni su afectación. Las tarifas por sede y los documentos emitidos no cambian.
+- Lo que se cobra es el precio de venta (`precio_referencia`). `precio_unitario` va sin IGV y no se usa como tarifa.
+
+## Consulta de DNI y RUC
+
+La lupa busca primero en FAREGAS y FARENET. Si no está, el servidor consulta a Decolecta: el DNI trae nombres y apellidos, y el RUC, razón social y dirección fiscal.
+
+- Está en certificados, datos para facturación, duplicado, venta de chips, usuarios, empresas y campañas con RUC aliado. El dueño principal sigue llevando solo el nombre.
+- El token es `API_DNI_TOKEN`, en la configuración del servidor. Nunca llega al navegador ni a Git.
+- Espera hasta 6 segundos y admite 30 consultas por minuto y usuario. Si falla, los datos se escriben a mano.
+- Pregunta antes de reemplazar un nombre o una dirección ya escritos.
+- La placa se busca solo en FAREGAS y FARENET. No hay un proveedor externo configurado.
+
+## Fechas de los reportes
+
+Todos los reportes usan el día de Lima. En la hoja **Anulados**, la emisión del comprobante y la anulación van en columnas distintas. Una fecha sin hora viaja como texto y no se convierte de zona: ver `faregas-fecha-lima.sql.js`.
+
 ## Descuentos y cortesías
 
 `fg_descuento` guarda reglas con vigencia, sede y alcance. Al aplicarlo se crea una reserva en `fg_descuentocomprobante`, que se confirma al emitir o se libera si se cancela. Una cortesía total permite continuar sin pagos y avisa a quienes tengan `FAREGAS_NOTIFICACION_CORTESIA_RECIBIR`.

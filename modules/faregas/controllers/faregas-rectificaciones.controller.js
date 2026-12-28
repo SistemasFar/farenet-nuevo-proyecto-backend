@@ -2,8 +2,11 @@ const service = require('../services/faregas-rectificaciones.service');
 const auditoriaService = require('../services/faregas-auditoria.service');
 const kardexService = require('../services/faregas-correlativos-kardex.service');
 
+const { esBloqueoImpresion } = require('../services/faregas-certificado-impresion.policy');
+
 const MENSAJES = {
     CERTIFICADO_NO_ENCONTRADO: 'El certificado indicado no existe.',
+    VERSION_NO_VIGENTE: 'Esta versión ya no es la vigente y no puede imprimirse. Use la versión vigente del certificado.',
     CERTIFICADO_ID_INVALIDO: 'El certificado indicado no es válido.',
     SOLICITUD_ID_INVALIDO: 'La solicitud indicada no es válida.',
     SOLICITUD_NO_ENCONTRADA: 'La solicitud no existe.',
@@ -98,7 +101,8 @@ const responderError = (res, error, req) => {
     return res.status(status).json({
         ok: false,
         codigo: error?.code || 'ERROR_INTERNO',
-        message: MENSAJES[error?.code] || kardexService.MENSAJES[error?.code] || 'No se pudo procesar la rectificación.',
+        message: MENSAJES[error?.code] || kardexService.MENSAJES[error?.code] || (esBloqueoImpresion(error) && error.message)
+            || 'No se pudo procesar la rectificación.',
         detalles: error?.detalles
     });
 };
@@ -217,8 +221,7 @@ exports.descargarPdfVersion = async (req, res) => {
         const data = await service.descargarPdfVersionRectificacion(
             req.params.id,
             req.params.versionId,
-            req.user,
-            { original: req.query.original === '1' }
+            req.user
         );
         res.append('Access-Control-Expose-Headers', 'Content-Disposition');
         return res.download(data.pdfPath, data.filename, (error) => {

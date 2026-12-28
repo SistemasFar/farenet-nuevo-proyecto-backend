@@ -36,6 +36,14 @@ node "DOCUMENTACION FAREGAS/SQL/herramientas/generar-sql.cjs" "C:\ruta\PostgreSQ
 node "DOCUMENTACION FAREGAS/SQL/herramientas/probar-arranque.cjs" "C:\ruta\PostgreSQL17\bin"
 ```
 
+## Correcciones integrales, 28/12/2026
+
+- Frontend: 968 aprobadas y 4 fallidas, las mismas de antes.
+- Backend: 451 aprobadas, 4 fallidas, las mismas de antes, y 34 omitidas que se ejecutan aparte con PostgreSQL.
+- PostgreSQL 17: 23 suites completas. Fallan las mismas 5 de antes: `cortesia-transaccion`, `spot-cierre`, `perfiles-dashboard`, `usuarios-integridad` y `contingencia`.
+- Suites nuevas: `anulados-fechas-http-pg17` (medianoche de Lima, estados e impresión), `jerarquia-perfiles-http-pg17` (escalada por API directa) y `precio-catalogo-pg17`.
+- NubeFact, SUNAT, RENIEC y Decolecta se simularon. No se hizo ninguna consulta ni emisión real.
+
 ## Dueño principal solo con nombre, 28/12/2026
 
 - Frontend: 950 aprobadas y 4 fallidas, las mismas de antes.

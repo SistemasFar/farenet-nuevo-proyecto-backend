@@ -1,4 +1,5 @@
 const db = require('../../../config/database');
+const { resolverPreciosProducto } = require('./faregas-precio-catalogo.service');
 const { randomUUID } = require('node:crypto');
 const configService = require('./faregas-config.service');
 const productosImpactoService = require('./faregas-productos-impacto.service');
@@ -325,7 +326,7 @@ const insertarProducto = async (producto, username, ip_direccion, { validarCateg
 };
 
 exports.crear = async (producto, username, ip_direccion) =>
-    insertarProducto(producto, username, ip_direccion, { validarCategoria: true });
+    insertarProducto({ ...producto, ...resolverPreciosProducto(producto) }, username, ip_direccion, { validarCategoria: true });
 
 /**
  * Alta de producto fiscal para migración / carga maestra DMS, cuando todavía
@@ -358,12 +359,13 @@ exports.crearSinCategoria = async (producto, username, ip_direccion) => {
     );
 };
 
-exports.editar = async (id, producto, username, ip_direccion) => {
+exports.editar = async (id, datos, username, ip_direccion) => {
     const client = await db.connect();
     try {
         await client.query('BEGIN');
         const actual = await client.query('SELECT * FROM fg_producto_facturacion WHERE id = $1 FOR UPDATE', [id]);
         if (actual.rowCount === 0) throw new Error('PRODUCTO_NO_ENCONTRADO');
+        const producto = { ...datos, ...resolverPreciosProducto(datos, actual.rows[0]) };
         await validarCategoriaActiva(client, producto.categoria_id);
         const productoChipIdValidado = await validarProductoChip(client, producto.requiere_chip, producto.producto_chip_id);
         const precioChipValidado = validarPrecioChip(producto.requiere_chip, producto.precio_chip);

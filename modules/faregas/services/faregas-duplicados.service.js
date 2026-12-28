@@ -1,4 +1,5 @@
 const db = require('../../../config/database');
+const { exigirNoAnulado } = require('./faregas-certificado-impresion.policy');
 const authService = require('./faregas-auth.service');
 const certificadosService = require('./faregas-certificados.service');
 const clientesService = require('./faregas-clientes.service');
@@ -121,7 +122,7 @@ const consultarUltimosEmitidos = async ({ placa, tipo, plantaKey }, queryable = 
                    COALESCE(NULLIF(UPPER(BTRIM(s.modalidad)), ''), 'ANUAL') AS modalidad,
                    to_char(c.fecha_emision, 'YYYY-MM-DD') AS fecha_emision,
                    to_char(c.fecha_emision + INTERVAL '1 year', 'YYYY-MM-DD') AS fecha_limite_duplicado,
-                   CURRENT_DATE <= (c.fecha_emision + INTERVAL '1 year')::date AS vigente,
+                   (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date <= (c.fecha_emision + INTERVAL '1 year')::date AS vigente,
                    (
                        EXISTS (
                            SELECT 1
@@ -260,7 +261,7 @@ const NUMERO_DUPLICADO_SQL = `
 
 const obtenerDuplicadoAutorizado = async (duplicadoId, userContext, queryable = db, forUpdate = false) => {
     const result = await queryable.query(`
-        SELECT d.*, ${NUMERO_DUPLICADO_SQL}, c.tipo_certificado_clave,
+        SELECT d.*, ${NUMERO_DUPLICADO_SQL}, c.tipo_certificado_clave, c.estado AS certificado_estado,
                o.estado AS operacion_estado, o.importe_total,
                f.id AS facturacion_id_real, f.estado AS facturacion_estado,
                f.aceptada_sunat, f.entorno_facturador, f.nro_comprobante,
@@ -394,8 +395,8 @@ const consultarHistorial = async (plantaKey, filtros = {}, queryable = db) => {
             JOIN fg_operacion_comercial o ON o.id = d.operacion_id
             JOIN fg_facturacion f ON f.id = d.facturacion_id
             WHERE d.planta_key = $1
-              AND ($2::date IS NULL OR d.fecha_disponible::date >= $2::date)
-              AND ($3::date IS NULL OR d.fecha_disponible::date <= $3::date)
+              AND ($2::date IS NULL OR d.fecha_disponible >= $2::date::timestamp AT TIME ZONE 'America/Lima')
+              AND ($3::date IS NULL OR d.fecha_disponible < ($3::date + 1)::timestamp AT TIME ZONE 'America/Lima')
         )
         SELECT historial.*, COUNT(*) OVER() AS total_registros
         FROM historial
@@ -534,7 +535,7 @@ const facturacionOperable = (facturacion) => {
 const asegurarSnapshotOperacion = async (operacionId, queryable = db) => {
     const result = await queryable.query(`
         UPDATE fg_facturacion f
-        SET fecha_documento = COALESCE(f.fecha_documento, f.fecha_creacion::date,
+        SET fecha_documento = COALESCE(f.fecha_documento, (f.fecha_creacion::timestamptz AT TIME ZONE 'America/Lima')::date,
                                        (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date),
             sede_nombre_snapshot = COALESCE(f.sede_nombre_snapshot, p.nombre),
             sede_direccion_snapshot = COALESCE(f.sede_direccion_snapshot, p.direccion),
@@ -813,6 +814,7 @@ const htmlDelDuplicado = async (duplicado) => {
 
 exports.obtenerDocumento = async (duplicadoId, userContext) => {
     const duplicado = await obtenerDuplicadoAutorizado(duplicadoId, userContext);
+    exigirNoAnulado({ estado: duplicado.certificado_estado, numeroCertificado: duplicado.numero_certificado });
     if (duplicado.estado !== 'DISPONIBLE' || !facturacionOperable(duplicado)) {
         throw errorNegocio('DUPLICADO_NO_DISPONIBLE', 409);
     }
@@ -833,6 +835,7 @@ exports.obtenerDocumento = async (duplicadoId, userContext) => {
 
 exports.obtenerVista = async (duplicadoId, userContext) => {
     const duplicado = await obtenerDuplicadoAutorizado(duplicadoId, userContext);
+    exigirNoAnulado({ estado: duplicado.certificado_estado, numeroCertificado: duplicado.numero_certificado });
     if (duplicado.estado !== 'DISPONIBLE' || !facturacionOperable(duplicado)) {
         throw errorNegocio('DUPLICADO_NO_DISPONIBLE', 409);
     }

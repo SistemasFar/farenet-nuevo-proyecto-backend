@@ -1,4 +1,5 @@
 const db = require('../../../config/database');
+const { instanteSql, diaLimaSql, fechaTextoSql } = require('./faregas-fecha-lima.sql');
 const { numeroOriginalSql, numeroDuplicadoSql, numeroVigenteSql } = require('./faregas-certificado-numero.sql');
 const { calcularVentasEmitidas } = require('./faregas-ventas-emitidas.service');
 const { calcularIntervaloFechas } = require('./faregas-dashboard.service');
@@ -25,8 +26,8 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
     const soportaFechaHoraComp = await tieneColumna('fg_facturacion', 'fecha_hora_emision');
     const columnaHoraCompFact = soportaFechaHoraComp ? 'f.fecha_hora_emision' : 'NULL::timestamptz';
     const filtroFechaComp = soportaFechaHoraComp
-        ? "COALESCE(f.fecha_documento, (f.fecha_hora_emision AT TIME ZONE 'America/Lima')::date, f.fecha_creacion::date)"
-        : "COALESCE(f.fecha_documento, f.fecha_creacion::date)";
+        ? "COALESCE(f.fecha_documento, (f.fecha_hora_emision AT TIME ZONE 'America/Lima')::date, " + diaLimaSql('f.fecha_creacion') + ')'
+        : `COALESCE(f.fecha_documento, ${diaLimaSql('f.fecha_creacion')})`;
 
     const filtroEmision = "f.fecha_documento BETWEEN $4::date AND $5::date AND f.estado <> 'BORRADOR'";
     const params = [plantas, inicioActual, finActual, fechaDesde, fechaHasta];
@@ -34,7 +35,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
     const detalle = (sql, valores) => soloVentas ? { rows: [] } : db.query(sql, valores);
 
     const [operaciones, lineas, directas, comprobantes, ordenes, pagos, descuentos, ajustes, emisor, caja, devoluciones, historicosPendientes, certificadosEmitidos] = await Promise.all([
-        db.query(`SELECT oc.id, oc.planta_key, pl.nombre AS planta_nombre, oc.fecha_creacion, oc.estado, oc.placa,
+        db.query(`SELECT oc.id, oc.planta_key, pl.nombre AS planta_nombre, ${instanteSql('oc.fecha_creacion')} AS fecha_creacion, oc.estado, oc.placa,
                          oc.base_imponible, oc.igv, oc.importe_total, oc.nombre_cliente_snapshot,
                          oc.tipo_documento_cliente_snapshot, oc.documento_cliente_snapshot, oc.usuario_creacion,
                          EXISTS (SELECT 1 FROM fg_facturacion f
@@ -70,7 +71,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                           COALESCE(cert.tipo_certificado_clave, dup.tipo_certificado_clave) AS tipo_certificado_clave,
                           cert.usuario_creacion AS usuario_creacion_certificado,
                           -- fg_certificado.fecha_emision es DATE (sin hora): exponer sin convertir a Date.
-                          cert.fecha_emision AS fecha_emision_certificado,
+                          ${fechaTextoSql('cert.fecha_emision')} AS fecha_emision_certificado,
                           cert.fecha_emision::text AS fecha_emision_certificado_texto,
                           ${columnaHoraCert} AS hora_emision_certificado,
                           ${columnaHoraCert} AS fecha_hora_emision,
@@ -104,7 +105,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                   OR EXISTS (SELECT 1 FROM fg_facturacion f WHERE f.operacion_id = oc.id AND ${filtroEmision}))
                   AND ${operacionConComprobanteEmitidoSql('oc.id')}
                   ORDER BY od.operacion_id, od.orden, od.id`, params),
-        db.query(`SELECT v.id, v.planta_key, pl.nombre AS planta_nombre, v.creado_en AS fecha_creacion, v.estado,
+        db.query(`SELECT v.id, v.planta_key, pl.nombre AS planta_nombre, ${instanteSql('v.creado_en')} AS fecha_creacion, v.estado,
                          v.base_imponible, v.igv, v.importe_total, v.cliente_nombre, v.cliente_tipo_documento,
                          v.cliente_nro_documento, v.creado_por AS usuario_creacion, ${ejecutivoSql('v.creado_por')} AS ejecutivo_atencion, vd.id AS detalle_id,
                          vd.precio_unitario, vd.cantidad, vd.total AS importe_detalle, pi.codigo AS codigo_producto,
@@ -122,7 +123,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                   AND ${ventaConComprobanteEmitidoSql('v.id')}
                   ORDER BY v.id, vd.id`, params),
         db.query(`SELECT f.id, f.operacion_id, f.venta_id, f.tipo_comprobante, f.serie, f.numero, f.nro_comprobante,
-                         f.fecha_documento, f.fecha_documento::text AS fecha_fiscal, f.fecha_creacion,
+                         ${fechaTextoSql('f.fecha_documento')} AS fecha_documento, f.fecha_documento::text AS fecha_fiscal, ${instanteSql('f.fecha_creacion')} AS fecha_creacion,
                          (f.fecha_documento IS NOT NULL
                           AND f.fecha_documento >= $4::date
                           AND f.fecha_documento <= $5::date) AS en_periodo_emision,
@@ -135,7 +136,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                          f.usuario_modificacion AS usuario_modificacion_comprobante,
                           f.certificado_id, cert.estado AS certificado_estado,
                           ${numeroOriginalSql('cert')} AS numero_certificado,
-                          cert.fecha_emision AS fecha_emision_certificado,
+                          ${fechaTextoSql('cert.fecha_emision')} AS fecha_emision_certificado,
                           ${columnaHoraCert} AS fecha_hora_emision,
                           ${columnaHoraCert} AS hora_emision_certificado,
                           ${columnaHoraCompFact} AS fecha_hora_emision_comprobante,
@@ -146,8 +147,11 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                           ${ejecutivoSql('COALESCE(cert.usuario_creacion, v.creado_por)')} AS ejecutivo_atencion,
                           -- Anulación / NC idéntico a la hoja Datos (por facturacion_id, LIFO).
                           an.codigo_unico AS documento_anulacion,
-                          an.fecha_creacion AS fecha_anulacion_solicitud,
-                          an.fecha_aceptacion AS fecha_anulacion_confirmacion,
+                          ${instanteSql('an.fecha_creacion')} AS fecha_anulacion_solicitud,
+                          ${instanteSql('an.fecha_aceptacion')} AS fecha_anulacion_confirmacion,
+                          cert.fecha_anulacion AS fecha_anulacion_certificado,
+                          cert.usuario_anulacion AS usuario_anulacion_certificado,
+                          cert.motivo_anulacion AS motivo_anulacion_certificado,
                           an.estado AS estado_solicitud_anulacion,
                           an.aceptada_sunat AS aceptada_anulacion_sunat,
                           an.ticket_sunat AS ticket_anulacion,
@@ -243,7 +247,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                                                          ELSE 'PARCIAL' END) AS tipo_afectacion_nota_credito
                        FROM fg_credito cr2
                        LEFT JOIN LATERAL (
-                           SELECT MIN(deo.fecha_creacion) AS fecha_emision
+                           SELECT ${instanteSql('MIN(deo.fecha_creacion)')} AS fecha_emision
                            FROM fg_documento_electronico_operacion deo
                            WHERE deo.credito_id = cr2.id
                              AND deo.operacion = 'EMITIR'
@@ -280,7 +284,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                            OR (v.creado_en >= $2::timestamptz AND v.creado_en < $3::timestamptz)
                            OR (cert.fecha_creacion >= $2::timestamptz AND cert.fecha_creacion < $3::timestamptz)) AS en_periodo_venta,
                          (op.fechacreacion >= $2::timestamptz AND op.fechacreacion < $3::timestamptz) AS en_periodo_orden,
-                         op.estado, op.fechacreacion, op.usuariocreacion_username
+                         op.estado, ${instanteSql('op.fechacreacion')} AS fechacreacion, op.usuariocreacion_username
                   FROM fg_orden_pago op
                   LEFT JOIN fg_operacion_comercial oc ON oc.id = op.operacion_id
                   LEFT JOIN fg_venta v ON v.id = op.venta_id
@@ -320,7 +324,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                     AND ${ordenConComprobanteEmitidoSql('op')}
                   ORDER BY p.id`, [plantas, inicioActual, finActual]),
         db.query(`SELECT dc.id, dc.orden_pago_id, dc.facturacion_id, dc.certificado_id, dc.importe_original,
-                         dc.importe_descuento, dc.importe_final, dc.estado, dc.fecha_aplicacion,
+                         dc.importe_descuento, dc.importe_final, dc.estado, ${instanteSql('dc.fecha_aplicacion')} AS fecha_aplicacion,
                          dcli.codigo, dc.descuento_id, dc.descuento_cliente_id,
                          d.tipo AS tipo_descuento, d.tipo_calculo, d.valor AS valor_descuento,
                          d.nombre AS nombre_descuento, COALESCE(NULLIF(BTRIM(ej.nombre), ''), NULLIF(BTRIM(d.ejecutivo), '')) AS ejecutivo,
@@ -349,7 +353,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                     AND ${descuentoConComprobanteEmitidoSql('dc')}
                   ORDER BY dc.id`, params),
         detalle(`SELECT 'NOTA DE CRÉDITO' AS tipo, cr.id, cr.facturacion_id, cr.serie, cr.numero,
-                         cr.nro_comprobante, cr.estado, cr.fecha_creacion, cr.base_imponible, cr.igv,
+                         cr.nro_comprobante, cr.estado, ${instanteSql('cr.fecha_creacion')} AS fecha_creacion, cr.base_imponible, cr.igv,
                          cr.importe_total, cr.aceptada_sunat, COALESCE(cr.ruc_emisor, f.ruc_emisor) AS ruc_emisor, f.razon_social_emisor,
                          f.operacion_id, f.venta_id, cr.planta_key
                   FROM fg_credito cr JOIN fg_facturacion f ON f.id = cr.facturacion_id
@@ -357,7 +361,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                     AND cr.fecha_creacion < $3::timestamptz AND cr.estado <> 'BORRADOR'
                   UNION ALL
                   SELECT 'ANULACIÓN' AS tipo, da.id, da.facturacion_id, NULL::varchar, NULL::bigint,
-                         NULL::varchar, da.estado, da.fecha_creacion, 0::numeric, 0::numeric,
+                         NULL::varchar, da.estado, ${instanteSql('da.fecha_creacion')}, 0::numeric, 0::numeric,
                          0::numeric, da.aceptada_sunat, f.ruc_emisor, f.razon_social_emisor,
                          f.operacion_id, f.venta_id, f.planta_key
                   FROM fg_documento_anulacion da JOIN fg_facturacion f ON f.id = da.facturacion_id
@@ -365,7 +369,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                     AND da.fecha_creacion < $3::timestamptz
                   UNION ALL
                   SELECT 'NOTA DE DÉBITO' AS tipo, nd.id, nd.facturacion_id, nd.serie, nd.numero,
-                         nd.nro_comprobante, nd.estado, nd.fecha_creacion, nd.base_imponible, nd.igv,
+                         nd.nro_comprobante, nd.estado, ${instanteSql('nd.fecha_creacion')}, nd.base_imponible, nd.igv,
                          nd.importe_total, nd.aceptada_sunat, COALESCE(nd.ruc_emisor, f.ruc_emisor) AS ruc_emisor, f.razon_social_emisor,
                          f.operacion_id, f.venta_id, nd.planta_key
                   FROM fg_debito nd JOIN fg_facturacion f ON f.id = nd.facturacion_id

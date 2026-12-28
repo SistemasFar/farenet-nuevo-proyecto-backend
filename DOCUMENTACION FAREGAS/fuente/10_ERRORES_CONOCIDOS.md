@@ -36,6 +36,12 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 | `NUBEFACT_DEMO_*` | El perfil DEMO no está completo o la sede no está autorizada | Revisar las variables DEMO |
 | `MOTOR_PDF_NO_DISPONIBLE` | No encuentra Chrome ni Edge | Instalarlo o definir `CHROME_BIN` |
 | `MEDIO_PAGO_RETIRADO` | Se usó Cuponidad o Pago Web | Elegir otro medio |
+| `CERTIFICADO_ANULADO_NO_IMPRIMIBLE` | Se quiso ver o imprimir un certificado anulado | No corresponde. Sus datos siguen en el expediente |
+| `CERTIFICADO_REEMPLAZADO` | Se quiso imprimir como vigente uno reemplazado por esquela | Imprimir el nuevo |
+| `PERFIL_SISTEMAS_RESTRINGIDO`, `CUENTA_SISTEMAS_PROTEGIDA` | Quien opera no tiene el perfil SISTEMAS | Pedirlo a alguien que lo tenga |
+| `PERFIL_PROPIO_NO_MODIFICABLE` | Se quiso cambiar el perfil de la propia cuenta | Pedirlo a otra persona autorizada |
+| `PRECIOS_INCONSISTENTES` | El precio sin IGV no corresponde al de venta | Volver a escribir el precio de venta |
+| `EXTERNO_NO_CONFIGURADO` | Falta `API_DNI_TOKEN` | Agregarlo a la configuración del servidor |
 
 ## Problemas ya resueltos
 
@@ -59,11 +65,13 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 | El teléfono de los comprobantes era siempre el mismo | Se tomaba de la empresa | Contacto por sede |
 | La caída de una conexión cerraba el backend | Evento de error sin atender | `config/database.js` |
 | El SQL maestro parecía distinto de una base igual | PostgreSQL escribe los `CHECK` de dos formas equivalentes | El inventario las unifica antes de comparar |
+| Una anulación del 28 salía con fecha 27 en el Excel | Una fecha sin hora se convertía a medianoche UTC y luego a Lima | `faregas-fecha-lima.sql.js` y `fecha-fiscal-dia.ts` |
+| La consulta de DNI y RUC nunca encontraba datos | El proveedor cambió los nombres de sus campos | `consulta-identidad.adapter.js` lee los dos formatos |
 
 ## Pendientes conocidos
 
 - `GET /api/faregas/dashboard/documentos-emitidos-extendido` sin fechas responde 500 en lugar de 400. La pantalla siempre las envía.
-- Las rutas de `/api/maestros` y `/api/externos` no exigen sesión. Ver [Seguridad](03_SEGURIDAD_Y_PERMISOS.md#puntos-que-conviene-revisar).
+- Las rutas de `/api/maestros` no exigen sesión. Ver [Seguridad](03_SEGURIDAD_Y_PERMISOS.md#puntos-que-conviene-revisar).
 - El tipo de documento del titular y del cliente admite 10 caracteres en la base. `CARNETEXTRANJERIA` no cabe. Ampliarlo requiere una migración.
 - Los datos de facturación escritos en el paso Vehículo se guardan desde el paso Pago. Si se recarga la página antes, hay que escribirlos otra vez. Los del propietario sí se conservan.
 - Pruebas desactualizadas: ver [Pruebas](09_PRUEBAS.md).

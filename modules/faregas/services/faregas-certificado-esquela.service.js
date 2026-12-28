@@ -735,11 +735,18 @@ const descargarAsociado = async (certificadoId, tipo, user) => {
             WHERE certificado_id=$1 AND numero_anterior=$2 LIMIT 1`, [id, reservado]);
         if (!version) throw noDisponible();
         const guardado = await require('./faregas-rectificaciones.service').descargarPdfVersionRectificacion(
-            id, version.version_anterior_id, user, { original: true });
-        return { nombre: guardado.filename, mime: 'application/pdf', contenido: await fs.readFile(guardado.pdfPath) };
+            id, version.version_anterior_id, user);
+        return { nombre: guardado.filename, mime: 'application/pdf', contenido: await fs.readFile(guardado.pdfPath).finally(() => guardado.limpiar?.()) };
     }
     if (certificado.estado !== 'EMITIDO') throw noDisponible();
-    const { html } = await require('./faregas-certificados.service').obtenerPrevisualizacion(id, user);
+    let { html } = await require('./faregas-certificados.service').obtenerPrevisualizacion(id, user);
+    const sucesor = await reemplazoVigente(db, id);
+    if (sucesor) {
+        // El anterior se conserva como antecedente, siempre marcado: el único documento válido es el nuevo.
+        const { rows: [emision] } = await db.query('SELECT COALESCE(fecha_hora_emision, fecha_emision::timestamptz) AS fecha FROM fg_certificado WHERE id = $1', [sucesor.certificadoId]);
+        html = require('./faregas-certificado-reemplazo.service').marcarReemplazado(html,
+            { numeroNuevo: sucesor.numero, tipo: 'ESQUELA', registradoEn: emision.fecha });
+    }
     const temporal = await require('./faregas-certificado-pdf.service').generarPdfTemporal({
         html, certificadoId: id, numeroCertificado: reservado
     });

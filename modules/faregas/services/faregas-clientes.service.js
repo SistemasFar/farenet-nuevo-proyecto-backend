@@ -2,7 +2,16 @@ const db = require('../../../config/database');
 const farenetReadAdapter = require('../integrations/farenet-read.adapter');
 const vehiculosService = require('./faregas-vehiculos.service');
 
-const APIS_NET_PE_BASE_URL = 'https://api.decolecta.com/v1';
+const consultaIdentidad = require('../integrations/consulta-identidad.adapter');
+
+const MENSAJES_CONSULTA = Object.freeze({
+    EXTERNO_NO_CONFIGURADO: 'La consulta externa de documentos no está configurada.',
+    EXTERNO_NO_AUTORIZADO: 'No fue posible autenticar la consulta externa.',
+    EXTERNO_LIMITE: 'Se alcanzó el límite de consultas del proveedor. Complete los datos manualmente.',
+    EXTERNO_TIMEOUT: 'El servicio de consulta no está disponible temporalmente.',
+    ERROR_EXTERNO: 'No fue posible consultar el documento. Puede completar los datos manualmente.',
+    NO_ENCONTRADO: 'No se encontraron datos para este documento.'
+});
 const TIPOS_DOCUMENTO_CONSULTA = Object.freeze({
     DNI: { longitud: 8, soloDigitos: true, proveedor: 'RENIEC' },
     RUC: { longitud: 11, soloDigitos: true, proveedor: 'SUNAT' },
@@ -537,206 +546,34 @@ exports.consultarDocumento = async (tipoDocumento, numeroDocumento, opciones = {
         };
     }
 
-    // 2. FALLBACK EXTERNO: SUNAT para RUC (11 dígitos) o RENIEC para DNI (8 dígitos)
-    const token = process.env.API_DNI_TOKEN;
-
-    if (!token) {
-        return {
-            encontrado: false,
-            origen: 'EXTERNO_NO_CONFIGURADO',
-            proveedor: regla.proveedor,
-            tipoDocumento: tipoNormalizado,
-            numeroDocumento: docNormalizado,
-            mensaje: 'La consulta externa de documentos no está configurada.',
-            data: null
-        };
-    }
-
+    // 2. Consulta externa: SUNAT para RUC y RENIEC para DNI.
     const inicioConsulta = Date.now();
-    try {
-        const axios = require('axios');
-        const configProveedor = {
-            headers: {
-                Accept: 'application/json',
-                Authorization: `Bearer ${token}`
-            },
-            timeout: 6000
-        };
-        if (tipoNormalizado === 'RUC') {
-            const response = await axios.get(
-                `${APIS_NET_PE_BASE_URL}/sunat/ruc?numero=${docNormalizado}`,
-                configProveedor
-            );
-            const nombreRazonSocial = response.data?.razonSocial || response.data?.nombre || '';
-            if (nombreRazonSocial) {
-                const clienteLocal = await exports.asegurarCliente({
-                    tipoDocumento: 'RUC',
-                    nroDocumento: docNormalizado,
-                    nombreRazonSocial,
-                    direccion: response.data.direccion || null
-                });
-                const cliente = {
-                    documento: docNormalizado,
-                    tipoDocumento: 'RUC',
-                    nombreRazonSocial,
-                    direccion: response.data.direccion || null,
-                    departamento: response.data.departamento || null,
-                    provincia: response.data.provincia || null,
-                    distrito: response.data.distrito || null,
-                    correo: null,
-                    telefono: null,
-                    clienteExistente: false,
-                    id: clienteLocal.id
-                };
-                return {
-                    encontrado: true,
-                    origen: 'SUNAT',
-                    proveedor: 'SUNAT',
-                    mensaje: 'Datos obtenidos de consulta RUC.',
-                    tipoDocumento: 'RUC',
-                    numeroDocumento: docNormalizado,
-                    httpStatus: response.status || 200,
-                    duracionMs: Date.now() - inicioConsulta,
-                    cliente,
-                    data: cliente
-                };
-            }
-            return {
-                encontrado: false,
-                origen: 'NO_ENCONTRADO',
-                proveedor: 'SUNAT',
-                mensaje: 'No se encontraron datos para este documento.',
-                tipoDocumento: 'RUC',
-                numeroDocumento: docNormalizado,
-                httpStatus: response.status || 200,
-                duracionMs: Date.now() - inicioConsulta,
-                data: null
-            };
-        } else if (tipoNormalizado === 'DNI') {
-            const response = await axios.get(
-                `${APIS_NET_PE_BASE_URL}/reniec/dni?numero=${docNormalizado}`,
-                configProveedor
-            );
-            if (response.data) {
-                const apellidos = `${response.data.apellidoPaterno || ''} ${response.data.apellidoMaterno || ''}`.trim();
-                const nombres = response.data.nombres || '';
-                const nombreCompleto = `${apellidos} ${nombres}`.trim() || response.data.nombre || nombres;
-                if (nombreCompleto) {
-                    const clienteLocal = await exports.asegurarCliente({
-                        tipoDocumento: 'DNI',
-                        nroDocumento: docNormalizado,
-                        nombreRazonSocial: nombreCompleto,
-                        direccion: response.data.direccion || null
-                    });
-                    const cliente = {
-                        documento: docNormalizado,
-                        tipoDocumento: 'DNI',
-                        nombreRazonSocial: nombreCompleto,
-                        nombres: nombres || null,
-                        apellidos: apellidos || null,
-                        direccion: response.data.direccion || null,
-                        correo: null,
-                        telefono: null,
-                        clienteExistente: false,
-                        id: clienteLocal.id
-                    };
-                    return {
-                        encontrado: true,
-                        origen: 'RENIEC',
-                        proveedor: 'RENIEC',
-                        mensaje: 'Datos obtenidos de consulta DNI.',
-                        tipoDocumento: 'DNI',
-                        numeroDocumento: docNormalizado,
-                        httpStatus: response.status || 200,
-                        duracionMs: Date.now() - inicioConsulta,
-                        cliente,
-                        data: cliente
-                    };
-                }
-            }
-            return {
-                encontrado: false,
-                origen: 'NO_ENCONTRADO',
-                proveedor: 'RENIEC',
-                mensaje: 'No se encontraron datos para este documento.',
-                tipoDocumento: 'DNI',
-                numeroDocumento: docNormalizado,
-                httpStatus: response.status || 200,
-                duracionMs: Date.now() - inicioConsulta,
-                data: null
-            };
-        }
-    } catch (externoErr) {
-        const httpStatus = externoErr.response?.status || null;
-        const esTimeout = externoErr.code === 'ECONNABORTED'
-            || externoErr.code === 'ETIMEDOUT'
-            || httpStatus === 408
-            || httpStatus === 504
-            || /timeout/i.test(externoErr.message || '');
-        console.warn('Consulta externa de documentos no disponible.', {
-            proveedor: regla.proveedor,
-            tipoDocumento: tipoNormalizado,
-            httpStatus,
-            codigo: externoErr.code || null,
-            mensaje: externoErr.message
-        });
-        if (httpStatus === 401 || httpStatus === 403) {
-            return {
-                encontrado: false,
-                origen: 'EXTERNO_NO_AUTORIZADO',
-                proveedor: regla.proveedor,
-                tipoDocumento: tipoNormalizado,
-                numeroDocumento: docNormalizado,
-                httpStatus,
-                duracionMs: Date.now() - inicioConsulta,
-                mensaje: 'No fue posible autenticar la consulta externa.',
-                data: null
-            };
-        }
-        if (httpStatus === 404) {
-            return {
-                encontrado: false,
-                origen: 'NO_ENCONTRADO',
-                proveedor: regla.proveedor,
-                tipoDocumento: tipoNormalizado,
-                numeroDocumento: docNormalizado,
-                httpStatus,
-                duracionMs: Date.now() - inicioConsulta,
-                mensaje: 'No se encontraron datos para este documento.',
-                data: null
-            };
-        }
-        if (esTimeout) {
-            return {
-                encontrado: false,
-                origen: 'EXTERNO_TIMEOUT',
-                proveedor: regla.proveedor,
-                tipoDocumento: tipoNormalizado,
-                numeroDocumento: docNormalizado,
-                httpStatus,
-                duracionMs: Date.now() - inicioConsulta,
-                mensaje: 'El servicio de consulta no está disponible temporalmente.',
-                data: null
-            };
-        }
-        return {
-            encontrado: false,
-            origen: 'ERROR_EXTERNO',
-            proveedor: regla.proveedor,
-            tipoDocumento: tipoNormalizado,
-            numeroDocumento: docNormalizado,
-            httpStatus,
-            duracionMs: Date.now() - inicioConsulta,
-            mensaje: 'No fue posible consultar el documento. Puede completar los datos manualmente.',
-            data: null
-        };
-    }
-
-    return {
-        encontrado: false,
-        origen: 'NO_ENCONTRADO',
+    const { datos, error, httpStatus } = await consultaIdentidad.consultarIdentidad(tipoNormalizado, docNormalizado);
+    const comun = {
         proveedor: regla.proveedor,
-        mensaje: 'No se encontraron datos para este documento. Puede continuar ingresando los datos manualmente.',
-        data: null
+        tipoDocumento: tipoNormalizado,
+        numeroDocumento: docNormalizado,
+        ...(httpStatus ? { httpStatus } : {}),
+        duracionMs: Date.now() - inicioConsulta
+    };
+    if (error) return { encontrado: false, origen: error, ...comun, mensaje: MENSAJES_CONSULTA[error], data: null };
+
+    // El maestro guarda al cliente para no volver a consultarlo; si no se puede guardar, los datos igual sirven.
+    let id = null;
+    if (opciones.registrarCliente !== false) {
+        try {
+            id = (await exports.asegurarCliente({ tipoDocumento: tipoNormalizado, nroDocumento: docNormalizado, ...datos })).id;
+        } catch (fallo) {
+            console.warn('No se pudo guardar el cliente consultado.', { tipoDocumento: tipoNormalizado, codigo: fallo.code || null });
+        }
+    }
+    const cliente = { documento: docNormalizado, tipoDocumento: tipoNormalizado, ...datos, correo: null, telefono: null, clienteExistente: false, id };
+    return {
+        encontrado: true,
+        origen: regla.proveedor,
+        ...comun,
+        mensaje: `Datos obtenidos de consulta ${tipoNormalizado}.`,
+        cliente,
+        data: cliente
     };
 };

@@ -77,6 +77,13 @@ Todo documento se descarga con su número real. El nombre lo arma el backend en 
 
 Los archivos guardados en el servidor conservan sus rutas: solo cambia el nombre con que se descargan.
 
+## Certificados anulados
+
+- Al ejecutarse la anulación, el certificado pasa a **ANULADO** en cuanto la baja queda registrada, sin esperar a SUNAT. El comprobante sigue aparte, como baja pendiente, hasta la respuesta. Si la baja se rechaza al enviarla, el certificado sigue emitido.
+- Un anulado se consulta, pero no se previsualiza, imprime ni descarga. El servidor responde `CERTIFICADO_ANULADO_NO_IMPRIMIBLE` y registra `IMPRESION_BLOQUEADA`. Los comprobantes no cambian.
+- Un certificado reemplazado por esquela, duplicado o rectificación no es un anulado. Solo se imprime el vigente. Los anteriores se entregan marcados.
+- Los que quedaron **Emitido** con la versión anterior no se corrigen solos. Se listan, sin cambiar nada, con `-Accion Diagnosticar -Sede SURCO`. Corregirlos necesita autorización.
+
 ## Qué certificados muestra el panel
 
 Inicio muestra **todos** los certificados de la sede activa en el período elegido, sin importar quién los creó. Solo filtra por sede, fechas, estado y texto buscado. La respuesta viene por páginas: el total está sobre la tabla.
@@ -91,6 +98,8 @@ Revise primero la sede activa y las fechas. Si la duda sigue, ejecute el diagnó
 ```
 .\Administrar-Actualizacion.ps1 -Accion Diagnosticar -Sede SURQUILLO -Desde 2026-12-01 -Hasta 2026-12-23
 ```
+
+Ese diagnóstico está en el paquete `FAREGAS_REDISENO_VISUAL_FINAL`.
 
 Compare el total de la sección 2 con el del panel. Si coinciden, el panel está bien y los que faltan no están en esa sede y período: las secciones siguientes muestran en qué sede, mes o estado están, y si hay huecos.
 

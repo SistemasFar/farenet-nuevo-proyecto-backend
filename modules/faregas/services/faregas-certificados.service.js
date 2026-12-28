@@ -1,5 +1,6 @@
 const { faregasFormatosService: formatosService } = require('./faregas-formatos.service');
 const db = require('../../../config/database');
+const { exigirNoAnulado } = require('./faregas-certificado-impresion.policy');
 const MENSAJE_BORRADOR_VENCIDO = 'Borrador vencido. No se permite emitir certificados ni comprobantes';
 // La columna sin zona se genera con CURRENT_TIMESTAMP en la zona de la sesión de PostgreSQL.
 const VENCIMIENTO_BORRADOR_SQL = "(EXTRACT(EPOCH FROM (c.fecha_creacion::timestamptz + INTERVAL '24 hours')) * 1000)::bigint";
@@ -599,6 +600,9 @@ exports.obtenerBorradores = async (page = 1, pageSize = 10, search = '', userCon
                 ORDER BY ra.orden) FROM fg_certificado_reemplazo ra WHERE ra.certificado_id = c.id) AS reemplazos,
             ${columnaEsquela}
             c.estado,
+            c.fecha_anulacion AS "fechaAnulacion",
+            c.motivo_anulacion AS "motivoAnulacion",
+            c.usuario_anulacion AS "usuarioAnulacion",
             c.paso_actual AS "pasoActual",
             v.placa,
             tit.nro_documento AS "clienteDocumento",
@@ -675,7 +679,7 @@ exports.obtenerBorradores = async (page = 1, pageSize = 10, search = '', userCon
             ) AS importe_final
         ) importe_final ON TRUE
         LEFT JOIN LATERAL (
-            SELECT MIN(COALESCE(fi.fecha_finalizacion, fi.fecha_creacion) AT TIME ZONE 'America/Lima') AS fecha_emision
+            SELECT MIN(COALESCE(fi.fecha_finalizacion, fi.fecha_creacion)::timestamptz) AS fecha_emision
             FROM fg_facturacion_intento fi
             WHERE fi.facturacion_id = f.id
               AND fi.estado IN ('ACEPTADO', 'PENDIENTE_SUNAT')
@@ -1053,6 +1057,9 @@ exports.obtenerBorradorCompleto = async (id, userContext) => {
         } : null,
         numeroCertificado: cert.numero_certificado,
         reemplazos,
+        fechaAnulacion: cert.fecha_anulacion || null,
+        motivoAnulacion: cert.motivo_anulacion || null,
+        usuarioAnulacion: cert.usuario_anulacion || null,
         fechaEmision: cert.fecha_emision,
         fechaHoraEmision: cert.fecha_hora_emision || null,
         observaciones: cert.observaciones,
@@ -3788,6 +3795,7 @@ exports.asegurarCentradoWeb = asegurarCentradoWeb;
 
 exports.obtenerPrevisualizacion = async (id, userContext) => {
     const borrador = await exports.obtenerBorradorCompleto(id, userContext);
+    exigirNoAnulado(borrador);
     if (borrador.estado === 'EMITIDO' && borrador.representacionHtmlEmitida) {
         return {
             html: asegurarCentradoWeb(borrador.representacionHtmlEmitida),

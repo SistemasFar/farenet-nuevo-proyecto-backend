@@ -35,6 +35,15 @@ En el editor de perfiles, las casillas **azules** son módulos y submódulos, y 
 
 La columna de acciones tiene dos botones: editar y eliminar. El botón de llave se retiró. Quien está autorizado a consultar la credencial asignada la encuentra en **Editar > Seguridad**, con las mismas reglas y la misma auditoría.
 
+### Jerarquía de SISTEMAS
+
+- Solo quien tiene el perfil `SISTEMAS` puede asignarlo.
+- Una cuenta con ese perfil solo la administra otra que también lo tenga: editar, activar, desactivar, eliminar, cambiar o consultar la contraseña y reiniciar el segundo factor.
+- Nadie más cambia el perfil de su propia cuenta, ni directamente ni eliminando su perfil con reasignación.
+- La regla está en el servidor (`faregas-jerarquia-perfiles.middleware.js`), que responde 403. La pantalla solo oculta lo que sería rechazado. Se decide por el perfil guardado en la base, nunca por el nombre de una persona.
+- Los rechazos quedan en Auditoría como `CAMBIO_PERFIL_DENEGADO`. Los cambios autorizados, como `PERFIL_USUARIO_CAMBIADO`, con el perfil anterior y el nuevo.
+- Al cambiar el perfil de una cuenta se cierran sus sesiones.
+
 ### Reglas al editar perfiles
 
 - Hace falta `MENU_USUARIOS`.
@@ -85,5 +94,5 @@ Cada notificación dice qué pasó, en qué documento y sede, y quién lo hizo. 
 
 Se encontraron al documentar. No se modificó nada.
 
-- **Las rutas de `/api/maestros` y `/api/externos` no piden sesión.** Son heredadas de FARENET. Entre ellas, `POST /api/maestros/agregar` intenta escribir en catálogos de FARENET. En una base con los privilegios del maestro esa escritura falla, porque la cuenta solo puede leerlos. Conviene exigir sesión.
+- **Las rutas de `/api/maestros` no piden sesión.** Son heredadas de FARENET. Entre ellas, `POST /api/maestros/agregar` intenta escribir en catálogos de FARENET. En una base con los privilegios del maestro esa escritura falla, porque la cuenta solo puede leerlos. Conviene exigir sesión.
 - Los repositorios de GitHub son públicos. Los instaladores guardados contienen nombres internos del servidor y de la base, sin contraseñas.

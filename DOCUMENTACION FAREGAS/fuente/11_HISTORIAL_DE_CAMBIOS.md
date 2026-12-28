@@ -112,6 +112,17 @@ Sin migraciones ni permisos nuevos. Ningún saldo ni certificado cambia.
 - Un borrador anterior conserva el documento de su dueño mientras no cambie el nombre. Si estaba incompleto, se retira al guardar.
 - Solo cambia el frontend. El servidor ya admitía al dueño principal sin documento, y a los copropietarios antiguos se les sigue exigiendo.
 
+## Correcciones integrales, 28/12/2026
+
+- En un borrador se puede quitar o cambiar el descuento, la cortesía, el crédito y el servicio mientras no haya un cobro vigente.
+- Los reportes solo suman comprobantes emitidos. Las anulaciones y notas de crédito confirmadas salen de la venta neta y se informan en su hoja.
+- Las fechas de anulación y los filtros usan el día de Lima.
+- El certificado queda anulado al registrarse la baja y ya no se imprime.
+- Solo SISTEMAS asigna SISTEMAS y administra esas cuentas.
+- Los precios del catálogo se calculan desde el precio de venta.
+- La consulta de DNI y RUC vuelve a funcionar, y la lupa está en más formularios. `/api/externos` ahora exige sesión.
+- Sin migraciones ni permisos nuevos.
+
 ## Cómo registrar el próximo cambio
 
 1. Trabaje en `test_final` y haga el commit con las rutas exactas de los archivos.

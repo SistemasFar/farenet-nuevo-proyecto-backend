@@ -758,7 +758,7 @@ async function consultarKpisDuplicadosPeriodo(plantas, inicio, fin, tipoDuplicad
 
 async function consultarSerieDuplicados(plantas, inicio, fin, tipoDuplicado) {
     const query = `
-        SELECT TO_CHAR(d.fecha_disponible AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS fecha,
+        SELECT TO_CHAR(d.fecha_disponible::timestamptz AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS fecha,
                COUNT(d.id) AS emitidos
         FROM fg_certificado_duplicado d
         JOIN fg_facturacion f ON f.operacion_id = d.operacion_id
@@ -768,7 +768,7 @@ async function consultarSerieDuplicados(plantas, inicio, fin, tipoDuplicado) {
           AND d.fecha_disponible >= $2::timestamptz
           AND d.fecha_disponible < $3::timestamptz
           AND ($4::varchar IS NULL OR ${sqlCategoriaDuplicado('d')} = $4::varchar)
-        GROUP BY TO_CHAR(d.fecha_disponible AT TIME ZONE 'America/Lima', 'YYYY-MM-DD')
+        GROUP BY TO_CHAR(d.fecha_disponible::timestamptz AT TIME ZONE 'America/Lima', 'YYYY-MM-DD')
         ORDER BY fecha ASC
     `;
     const result = await db.query(query, [plantas, inicio, fin, tipoDuplicado || null]);
@@ -1008,7 +1008,7 @@ async function consultarSerieDiaria(plantas, inicio, fin, productoId) {
     if (productoId) {
         const query = `
             SELECT 
-                TO_CHAR(oc.fecha_creacion AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS fecha,
+                TO_CHAR(oc.fecha_creacion::timestamptz AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS fecha,
                 COALESCE(SUM(od.importe_total), 0) AS venta,
                 COUNT(DISTINCT oc.id) AS operaciones
             FROM fg_operacion_comercial oc
@@ -1021,7 +1021,7 @@ async function consultarSerieDiaria(plantas, inicio, fin, productoId) {
                   WHERE f.operacion_id = oc.id
                     AND ${SQL_COMPROBANTE_EMITIDO_EXITOSAMENTE}
               )
-            GROUP BY TO_CHAR(oc.fecha_creacion AT TIME ZONE 'America/Lima', 'YYYY-MM-DD')
+            GROUP BY TO_CHAR(oc.fecha_creacion::timestamptz AT TIME ZONE 'America/Lima', 'YYYY-MM-DD')
             ORDER BY fecha ASC
         `;
         const res = await db.query(query, [plantas, inicio, fin, productoId]);
@@ -1034,7 +1034,7 @@ async function consultarSerieDiaria(plantas, inicio, fin, productoId) {
 
     const query = `
         SELECT 
-            TO_CHAR(oc.fecha_creacion AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS fecha,
+            TO_CHAR(oc.fecha_creacion::timestamptz AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS fecha,
             COALESCE(SUM(oc.importe_total), 0) AS venta,
             COUNT(oc.id) AS operaciones
         FROM fg_operacion_comercial oc
@@ -1046,7 +1046,7 @@ async function consultarSerieDiaria(plantas, inicio, fin, productoId) {
               WHERE f.operacion_id = oc.id
                 AND ${SQL_COMPROBANTE_EMITIDO_EXITOSAMENTE}
           )
-        GROUP BY TO_CHAR(oc.fecha_creacion AT TIME ZONE 'America/Lima', 'YYYY-MM-DD')
+        GROUP BY TO_CHAR(oc.fecha_creacion::timestamptz AT TIME ZONE 'America/Lima', 'YYYY-MM-DD')
         ORDER BY fecha ASC
     `;
     const res = await db.query(query, [plantas, inicio, fin]);
@@ -1060,7 +1060,7 @@ async function consultarSerieDiaria(plantas, inicio, fin, productoId) {
 async function consultarSerieCertificados(plantas, inicio, fin, tipoCertificado) {
     const query = `
         SELECT
-            TO_CHAR(c.fecha_creacion AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS fecha,
+            TO_CHAR(c.fecha_creacion::timestamptz AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS fecha,
             COUNT(c.id) AS total,
             COUNT(CASE WHEN c.estado = 'EMITIDO' THEN 1 END) AS emitidos,
             COUNT(CASE WHEN c.estado = 'BORRADOR' THEN 1 END) AS borradores,
@@ -1069,7 +1069,7 @@ async function consultarSerieCertificados(plantas, inicio, fin, tipoCertificado)
         WHERE c.planta_key = ANY($1::varchar[])
           AND c.fecha_creacion >= $2::timestamptz AND c.fecha_creacion < $3::timestamptz
           AND ($4::varchar IS NULL OR ${sqlCategoriaCertificado('c')} = $4::varchar)
-        GROUP BY TO_CHAR(c.fecha_creacion AT TIME ZONE 'America/Lima', 'YYYY-MM-DD')
+        GROUP BY TO_CHAR(c.fecha_creacion::timestamptz AT TIME ZONE 'America/Lima', 'YYYY-MM-DD')
         ORDER BY fecha ASC
     `;
     const res = await db.query(query, [plantas, inicio, fin, tipoCertificado || null]);
@@ -1539,7 +1539,7 @@ async function obtenerDetalleCertificados({ plantasAutorizadas, plantasFiltro, d
             c.planta_key,
             p.nombre AS planta_nombre,
             c.usuario_creacion,
-            c.fecha_creacion,
+            c.fecha_creacion::timestamptz AS fecha_creacion,
             ${columnaFechaHora}
             c.importe_total,
             v.placa,
@@ -1630,8 +1630,8 @@ async function obtenerDetalleDuplicados({
                    COALESCE(r.numero_anterior, d.numero_certificado_snapshot) AS numero_certificado_snapshot,
                    r.numero_nuevo AS numero_certificado_nuevo,
                    d.tipo_nombre_snapshot,
-                   d.fecha_emision_snapshot,
-                   d.fecha_disponible,
+                   d.fecha_emision_snapshot::text AS fecha_emision_snapshot,
+                   d.fecha_disponible::timestamptz AS fecha_disponible,
                    d.estado,
                    d.solicitado_por,
                    d.numero_duplicado,
@@ -1640,7 +1640,7 @@ async function obtenerDetalleDuplicados({
                    f.tipo_comprobante,
                    f.nro_comprobante,
                    f.estado AS facturacion_estado,
-                   f.fecha_documento
+                   f.fecha_documento::text AS fecha_documento
             FROM duplicados_con_ordinal d
             JOIN fg_operacion_comercial oc ON oc.id = d.operacion_id
             JOIN fg_facturacion f ON f.operacion_id = d.operacion_id
@@ -1824,8 +1824,8 @@ async function obtenerDetalleComprobantes({ plantasAutorizadas, plantasFiltro, d
             f.base_imponible,
             f.igv,
             f.importe_total,
-            f.fecha_documento,
-            f.fecha_creacion,
+            f.fecha_documento::text AS fecha_documento,
+            f.fecha_creacion::timestamptz AS fecha_creacion,
             COALESCE(cuotas.cantidad, 0) AS cuotas_cantidad,
             COALESCE(cuotas.importe_programado, 0) AS cuotas_importe_programado,
             cuotas.proximo_vencimiento,
@@ -1838,7 +1838,7 @@ async function obtenerDetalleComprobantes({ plantasAutorizadas, plantasFiltro, d
             SELECT
                 COUNT(*) AS cantidad,
                 SUM(fc.importe) AS importe_programado,
-                MIN(fc.fecha_pago) FILTER (WHERE fc.estado = 'PENDIENTE') AS proximo_vencimiento
+                (MIN(fc.fecha_pago) FILTER (WHERE fc.estado = 'PENDIENTE'))::text AS proximo_vencimiento
             FROM fg_facturacion_cuota fc
             WHERE fc.facturacion_id = f.id
         ) cuotas ON TRUE
@@ -2101,7 +2101,7 @@ async function obtenerDetalleUsuarios({ plantasAutorizadas, plantasFiltro, desde
                   AND od.producto_facturacion_id IS NOT NULL
                   AND ($4::bigint IS NULL OR od.producto_facturacion_id = $4::bigint)
             ), 0) AS productos_vendidos,
-            MAX(oc.fecha_creacion) AS ultima_operacion
+            MAX(oc.fecha_creacion)::timestamptz AS ultima_operacion
         FROM fg_operacion_comercial oc
         ${productoId ? `JOIN fg_operacion_detalle od ON od.operacion_id = oc.id AND od.tipo_item = 'PRODUCTO' AND od.producto_facturacion_id = $4::bigint` : `LEFT JOIN fg_operacion_detalle od ON od.operacion_id = oc.id`}
         LEFT JOIN fg_usuario u ON u.username = oc.usuario_creacion

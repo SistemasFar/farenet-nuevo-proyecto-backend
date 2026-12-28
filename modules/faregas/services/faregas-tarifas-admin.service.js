@@ -13,9 +13,8 @@ const serializarTarifa = (row) => ({
     categoria_id: row.categoria_id,
     categoria_codigo: row.categoria_codigo,
     categoria_nombre: row.categoria_nombre,
-    precio: row.producto_precio_unitario !== null && row.producto_precio_unitario !== undefined
-        ? Number(row.producto_precio_unitario)
-        : Number(row.precio), // Fallback legacy solo para vista incompleta
+    // El importe que paga el cliente es el precio de venta; precio_unitario va sin IGV.
+    precio: Number(row.producto_precio_referencia ?? row.producto_precio_unitario ?? row.precio),
     producto_facturacion_id: row.producto_facturacion_id,
     producto_sku: row.producto_sku,
     producto_descripcion: row.producto_descripcion,

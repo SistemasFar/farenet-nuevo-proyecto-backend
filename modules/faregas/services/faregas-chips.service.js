@@ -281,12 +281,12 @@ exports.listarVentas = async (plantaKey, user, filtros = {}) => {
     ];
     if (fechaDesde) {
         params.push(fechaDesde);
-        condiciones.push(`oc.fecha_creacion >= $${params.length}::date`);
+        condiciones.push(`oc.fecha_creacion >= $${params.length}::date::timestamp AT TIME ZONE 'America/Lima'`);
     }
     if (fechaHasta) {
         params.push(fechaHasta);
         // Forma robusta: incluye el dia completo sin depender de la hora.
-        condiciones.push(`oc.fecha_creacion < $${params.length}::date + INTERVAL '1 day'`);
+        condiciones.push(`oc.fecha_creacion < ($${params.length}::date + 1)::timestamp AT TIME ZONE 'America/Lima'`);
     }
     const where = condiciones.join(' AND ');
 

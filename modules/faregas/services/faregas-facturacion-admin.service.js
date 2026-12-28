@@ -57,11 +57,11 @@ const construirFiltros = (query, plantasPermitidas) => {
     }
     if (fechaDesde) {
         if (!FECHA_ISO.test(fechaDesde)) throw Object.assign(new Error('FECHA_INVALIDA'), { statusCode: 400 });
-        agregar('f.fecha_creacion >= ?::date', fechaDesde);
+        agregar('f.fecha_creacion >= ?::date::timestamp AT TIME ZONE \'America/Lima\'', fechaDesde);
     }
     if (fechaHasta) {
         if (!FECHA_ISO.test(fechaHasta)) throw Object.assign(new Error('FECHA_INVALIDA'), { statusCode: 400 });
-        agregar("f.fecha_creacion < (?::date + INTERVAL '1 day')", fechaHasta);
+        agregar("f.fecha_creacion < (?::date + 1)::timestamp AT TIME ZONE 'America/Lima'", fechaHasta);
     }
 
     return { where: condiciones.join(' AND '), valores };

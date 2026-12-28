@@ -13,6 +13,8 @@ const { abrirLaboratorio, sql, pasosDelEsquema, leer, BACKEND } = require('./ser
 
 const conMaestro = process.argv.includes('--maestro');
 const [bin, filtro = ''] = process.argv.slice(2).filter((a) => a !== '--maestro');
+// FG_LAB_PUERTO permite correr dos laboratorios a la vez.
+const PUERTO_BASE = Number(process.env.FG_LAB_PUERTO) || 65400;
 const PRUEBAS = path.join(BACKEND, 'modules/faregas/tests');
 
 // Las 13 tablas de FARENET que el esquema exige encontrar; aquí son sintéticas.
@@ -38,10 +40,10 @@ const LAB = { FAREGAS_KARDEX_LAB_DB: 'inspeccion', FAREGAS_ESQUELA_LAB_DB: 'insp
 const conPuerto = (puerto) => ({ ...LAB, FAREGAS_LAB_PORT: String(puerto) });
 // Puerto fijo solo donde la propia suite lo exige.
 const SUITES = [
-    ...['almacen-central-asignacion-pg17', 'almacen-central-http-pg17', 'anulacion-venta-demo-http-pg17',
+    ...['almacen-central-asignacion-pg17', 'almacen-central-http-pg17', 'anulacion-venta-demo-http-pg17', 'anulados-fechas-http-pg17',
         'certificacion-esquela-http-pg17', 'contacto-sede-http-pg17', 'correcciones-integrales-http-pg17',
         'correlativos-flujo-http-pg17', 'correlativos-kardex-pg17', 'correlativos-permisos-pg17',
-        'correlativos-reinicio-pg17', 'decisiones-reversibles-http-pg17', 'inventario-chips-sedes-http-pg17', 'panel-historico-pg17', 'propietario-sin-documento-pg17', 'rectificacion-correlativos-pg17',
+        'correlativos-reinicio-pg17', 'decisiones-reversibles-http-pg17', 'inventario-chips-sedes-http-pg17', 'jerarquia-perfiles-http-pg17', 'panel-historico-pg17', 'precio-catalogo-pg17', 'propietario-sin-documento-pg17', 'rectificacion-correlativos-pg17',
         'stock-solo-central-pg17']
         .map((nombre) => ({ nombre, env: conPuerto })),
     { nombre: 'correcciones-lab-pg17', base: 'lab', env: conPuerto },
@@ -61,7 +63,7 @@ const SUITES = [
 const lab = abrirLaboratorio(bin);
 
 async function prepararPlantilla() {
-    const puerto = 65400, datos = lab.crear('plantilla', puerto);
+    const puerto = PUERTO_BASE, datos = lab.crear('plantilla', puerto);
     await sql(puerto, 'postgres', [
         'CREATE ROLE faregas_sandbox SUPERUSER LOGIN', 'CREATE ROLE faregas_test SUPERUSER LOGIN',
         'CREATE ROLE chips_fixture SUPERUSER LOGIN', 'CREATE DATABASE inspeccion'
@@ -110,7 +112,7 @@ async function ejecutar(suite, plantilla, puerto) {
         console.log(`Laboratorio listo con ${conMaestro ? 'el SQL maestro y la semilla' : 'MIGRACION_SCRIPT.sql, 013 mínima y 015 a 022'}.`);
         // En paralelo, salvo las que comparten un puerto fijo.
         const pendientes = [...SUITES], ocupados = new Set();
-        let siguiente = 65401;
+        let siguiente = PUERTO_BASE + 1;
         await Promise.all(Array.from({ length: Math.min(4, os.cpus().length) }, async () => {
             while (pendientes.length) {
                 const i = pendientes.findIndex(({ puerto }) => !ocupados.has(puerto));

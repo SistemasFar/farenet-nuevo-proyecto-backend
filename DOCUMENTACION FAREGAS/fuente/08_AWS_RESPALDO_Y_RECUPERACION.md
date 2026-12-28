@@ -24,20 +24,20 @@ Se entrega un ZIP hecho desde estos repositorios, con solo los archivos que camb
 
 Los pasos 2 y 3 solo se hacen si el paquete trae SQL. Primero va la base y después el código. Cada instalador exige la versión exacta anterior, así que no se saltan entregas ni se repiten las antiguas. Los que ya se usaron están en `modules/faregas/instalacion/entregas/`, como registro.
 
-### Próxima entrega: rediseño visual
+### Próxima entrega: correcciones integrales
 
-En AWS está `FAREGAS_ACTUALIZACION_INTEGRAL_FINAL`, instalada el 23/12/2026 con las migraciones 018 a 022. El paquete siguiente es `FAREGAS_REDISENO_VISUAL_FINAL` y solo acepta esa versión. No trae migraciones. Después va `FAREGAS_DUENO_SOLO_NOMBRE_FINAL`, preparado el 28/12/2026: solo cambia el frontend, exige el rediseño instalado y no detiene ningún servicio.
+En AWS están `FAREGAS_REDISENO_VISUAL_FINAL` y `FAREGAS_DUENO_SOLO_NOMBRE_FINAL`, según la instalación `20261228-165445`. El paquete siguiente es `FAREGAS_CORRECCIONES_INTEGRALES_FINAL_20261228` y solo acepta esa versión. No trae migraciones.
 
 ```
 .\Administrar-Actualizacion.ps1 -Accion Prevalidar
 $id = Get-Date -Format yyyyMMdd-HHmmss
-.\Administrar-Actualizacion.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_REDISENO
+.\Administrar-Actualizacion.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_CORRECCIONES
 .\Administrar-Actualizacion.ps1 -Accion Verificar
 ```
 
-El paquete incluye también `-Accion Diagnosticar`, opcional y de solo lectura. Ver [Certificados](04_CERTIFICADOS.md#si-faltan-certificados).
+`-Accion Diagnosticar -Sede SURCO` lista, sin cambiar nada, los certificados que siguen emitidos con su comprobante ya anulado, y dice si falta configurar `API_DNI_TOKEN`.
 
-Para volver atrás: `-Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_REDISENO`. Devuelve los 15 archivos de backend y el índice, y no toca la base.
+Para volver atrás: `-Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_CORRECCIONES`. Devuelve los archivos de backend y el índice, y no toca la base.
 
 - El Node de FAREGAS se detiene unos segundos, porque cambian archivos de backend.
 - No repita la migración 021 después de la 022: volvería a la lista anterior de tipos de movimiento.

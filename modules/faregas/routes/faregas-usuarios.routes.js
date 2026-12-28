@@ -3,6 +3,7 @@ const router = express.Router();
 const controller = require('../controllers/faregas-usuarios.controller');
 const db = require('../../../config/database');
 const { authFaregasMiddleware } = require('../middlewares/faregas-auth.middleware');
+const { protegerCuentaObjetivo, protegerAsignacionPerfil, protegerPerfilSuperior } = require('../middlewares/faregas-jerarquia-perfiles.middleware');
 const { FAREGAS_PERMISO_ADMINISTRAR_PERFILES } = require('../services/faregas-permisos-sensibles.constants');
 
 const adminMiddleware = async (req, res, next) => {
@@ -34,6 +35,7 @@ const adminMiddleware = async (req, res, next) => {
 router.get('/nombres', authFaregasMiddleware, controller.obtenerNombres);
 
 router.use(authFaregasMiddleware, adminMiddleware);
+router.param('username', protegerCuentaObjetivo);
 
 // Listado paginado (máx. 10 por página). Es un catálogo maestro: sin filtro de
 // fecha. La ruta anterior se conserva para los consumidores que la usan.
@@ -56,8 +58,8 @@ router.post('/:username/revelar-credencial', (req, res, next) => {
 }, controller.revelarCredencialCustodiada);
 router.post('/:username/generar-credencial-temporal', controller.generarCredencialTemporal);
 router.get('/', controller.obtenerUsuarios);
-router.post('/', controller.crearUsuario);
-router.put('/:username', controller.actualizarUsuario);
+router.post('/', protegerAsignacionPerfil, controller.crearUsuario);
+router.put('/:username', protegerAsignacionPerfil, controller.actualizarUsuario);
 router.patch('/:username/password', controller.cambiarPassword);
 router.post('/:username/desactivar', controller.desactivarUsuario);
 router.post('/:username/activar', controller.activarUsuario);
@@ -67,9 +69,9 @@ router.get('/permisos', controller.obtenerPermisos);
 
 router.get('/perfiles', controller.obtenerPerfiles);
 router.get('/perfiles/:clave/usuarios', controller.obtenerUsuariosPorPerfil);
-router.post('/perfiles', controller.crearPerfil);
-router.put('/perfiles/:clave', controller.actualizarPerfil);
-router.delete('/perfiles/:clave', controller.eliminarPerfil);
+router.post('/perfiles', protegerPerfilSuperior, controller.crearPerfil);
+router.put('/perfiles/:clave', protegerPerfilSuperior, controller.actualizarPerfil);
+router.delete('/perfiles/:clave', protegerPerfilSuperior, controller.eliminarPerfil);
 
 router.get('/plantas', controller.obtenerPlantas);
 

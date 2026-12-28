@@ -1,41 +1,42 @@
 const db = require('../../../config/database');
 const { ordenIdConComprobanteEmitidoSql } = require('./faregas-comprobante-emitido.sql');
 
+// fecha_aceptacion es timestamp sin zona en la hora de la sesión que la escribió: ver faregas-fecha-lima.sql.js.
 const SQL_RESUMEN = `
 WITH documentos AS (
-    SELECT f.id, f.importe_total, (f.fecha_aceptacion AT TIME ZONE 'America/Lima') AS fecha,
+    SELECT f.id, f.importe_total, (f.fecha_aceptacion::timestamptz) AS fecha,
            f.operacion_id, f.venta_id, f.certificado_id
     FROM fg_facturacion f
     WHERE f.planta_key = ANY($1::varchar[])
       AND f.entorno_facturador = 'PRODUCCION'
       AND f.aceptada_sunat IS TRUE AND f.estado IN ('ACEPTADO','ANULADO')
-      AND f.fecha_aceptacion AT TIME ZONE 'America/Lima' < $3::timestamptz
+      AND f.fecha_aceptacion::timestamptz < $3::timestamptz
       AND NULLIF(btrim(f.nro_comprobante),'') IS NOT NULL
 ),
 bajas AS (
-    SELECT da.facturacion_id, da.credito_id, da.debito_id, min(da.fecha_aceptacion AT TIME ZONE 'America/Lima') AS fecha
+    SELECT da.facturacion_id, da.credito_id, da.debito_id, min(da.fecha_aceptacion::timestamptz) AS fecha
     FROM fg_documento_anulacion da
     WHERE da.estado = 'ACEPTADO' AND da.aceptada_sunat IS TRUE
-      AND da.fecha_aceptacion AT TIME ZONE 'America/Lima' < $3::timestamptz
+      AND da.fecha_aceptacion::timestamptz < $3::timestamptz
     GROUP BY da.facturacion_id, da.credito_id, da.debito_id
 ),
 notas AS (
-    SELECT n.id, n.facturacion_id, n.importe_total, GREATEST(n.fecha_aceptacion AT TIME ZONE 'America/Lima',f.fecha) AS fecha,
+    SELECT n.id, n.facturacion_id, n.importe_total, GREATEST(n.fecha_aceptacion::timestamptz,f.fecha) AS fecha,
            b.fecha AS fecha_baja
     FROM fg_credito n JOIN documentos f ON f.id = n.facturacion_id
     LEFT JOIN bajas b ON b.credito_id = n.id
     WHERE n.aceptada_sunat IS TRUE AND n.estado IN ('ACEPTADO','ANULADO')
-      AND n.fecha_aceptacion AT TIME ZONE 'America/Lima' < $3::timestamptz
+      AND n.fecha_aceptacion::timestamptz < $3::timestamptz
       AND NULLIF(btrim(n.nro_comprobante),'') IS NOT NULL
 ),
 debitos AS (
     SELECT n.facturacion_id, n.importe_total,
-           greatest(n.fecha_aceptacion AT TIME ZONE 'America/Lima',f.fecha) AS fecha,
+           greatest(n.fecha_aceptacion::timestamptz,f.fecha) AS fecha,
            b.fecha AS fecha_baja
     FROM fg_debito n JOIN documentos f ON f.id=n.facturacion_id
     LEFT JOIN bajas b ON b.debito_id=n.id
     WHERE n.aceptada_sunat IS TRUE AND n.estado IN ('ACEPTADO','ANULADO')
-      AND n.fecha_aceptacion AT TIME ZONE 'America/Lima' < $3::timestamptz
+      AND n.fecha_aceptacion::timestamptz < $3::timestamptz
       AND NULLIF(btrim(n.nro_comprobante),'') IS NOT NULL
 ),
 eventos AS (

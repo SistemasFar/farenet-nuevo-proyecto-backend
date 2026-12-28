@@ -100,7 +100,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | `FAREGAS_CONTINGENCIA_*` | Regularización de comprobantes en contingencia. No se activa en producción |
 | **Otros** | |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_SECURE` y sus variantes `FAREGAS_SMTP_*` | Correo |
-| `API_DNI_TOKEN` | Consulta de DNI y RUC |
+| `API_DNI_TOKEN` | Consulta de DNI y RUC con Decolecta. Solo en el servidor. Sin ella, los datos se escriben a mano |
 | `FAREGAS_COMPROBANTES_STORAGE_PATH`, `FAREGAS_FORMATOS_STORAGE_PATH`, `FAREGAS_RECTIFICACION_PDF_PATH` | Carpetas de archivos |
 
 Hay ejemplos sin credenciales en `modules/faregas/database/faregas-demo.env.example` y `faregas-aws.env.example`.

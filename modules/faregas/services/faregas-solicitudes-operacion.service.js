@@ -371,7 +371,7 @@ const consultaContextoCertificado = (bloquear = false, varios = false) => `
     ) f ON TRUE
     ${SQL_JOINS_IMPORTE_FINAL_CONTEXTO}
     LEFT JOIN LATERAL (
-        SELECT MIN(COALESCE(fi.fecha_finalizacion, fi.fecha_creacion) AT TIME ZONE 'America/Lima')
+        SELECT MIN(COALESCE(fi.fecha_finalizacion, fi.fecha_creacion)::timestamptz)
             AS fecha_emision_fiscal
         FROM fg_facturacion_intento fi
         WHERE fi.facturacion_id = f.id
@@ -1017,8 +1017,8 @@ const crearServicio = (database = db, config = {}) => {
             agregar('s.planta_key = ?', filtros.plantaKey);
         }
         if (filtros.usuarioSolicitante && alcance.puedeRevisar) agregar('s.usuario_solicitante ILIKE ?', `%${String(filtros.usuarioSolicitante).trim()}%`);
-        if (filtros.fechaDesde) agregar('s.fecha_solicitud >= ?::date', filtros.fechaDesde);
-        if (filtros.fechaHasta) agregar(`s.fecha_solicitud < ?::date + INTERVAL '1 day'`, filtros.fechaHasta);
+        if (filtros.fechaDesde) agregar("s.fecha_solicitud >= ?::date::timestamp AT TIME ZONE 'America/Lima'", filtros.fechaDesde);
+        if (filtros.fechaHasta) agregar(`s.fecha_solicitud < (?::date + 1)::timestamp AT TIME ZONE 'America/Lima'`, filtros.fechaHasta);
         const page = Math.max(1, Number(filtros.page) || 1);
         const pageSize = Math.min(50, Math.max(1, Number(filtros.pageSize) || 10));
         const where = condiciones.join(' AND ');
@@ -2798,6 +2798,13 @@ const crearServicio = (database = db, config = {}) => {
         }
         let resultadoTecnico = null;
         const habilitadoTecnico = esTipoPermitidoParaAnulacionLocal(certInfo.tipo_certificado_clave);
+        // Certificado y comprobante son estados distintos. Con la baja ya enviada y registrada, el certificado queda ANULADO
+        // aunque SUNAT demore en confirmar: la espera se ve en el comprobante ("Baja pendiente") y en la solicitud. La
+        // reconciliación automática no lo hace: los certificados anteriores solo cambian con una acción autorizada.
+        const bajaEnviada = habilitadoTecnico && resultadoFiscal?.estado === 'BAJA_FISCAL_PENDIENTE'
+            && resultadoFiscal.tipoOperacion === 'COMUNICACION_BAJA' && Number(resultadoFiscal.anulacionId) > 0
+            && entrada?.origenEjecucion !== 'RECONCILIACION_AUTOMATICA';
+        const yaAnuladoAqui = certInfo.estado === 'ANULADO' && Number(certInfo.solicitud_anulacion_id) === Number(solPrevia.id);
 
         if (anulacionImporteCero) {
             resultadoTecnico = {
@@ -2809,13 +2816,13 @@ const crearServicio = (database = db, config = {}) => {
                 numeroCertificado: certInfo.numero_certificado,
                 estadoCertificado: certInfo.estado
             };
-        } else if (resultadoFiscal?.resuelto !== true) {
-            // Una espera fiscal normal no es una intervención técnica. El
-            // certificado permanece EMITIDO hasta la confirmación de la baja.
+        } else if (resultadoFiscal?.resuelto !== true && !bajaEnviada && !yaAnuladoAqui) {
+            // Sin una baja registrada (comprobante sin verificar, nota en trámite,
+            // rechazo o error) el certificado permanece EMITIDO.
             resultadoTecnico = {
                 resuelto: false,
                 estado: 'BLOQUEADO_POR_FISCAL',
-                motivo: 'La anulación técnica queda en espera hasta que la baja fiscal tenga un resultado definitivo.',
+                motivo: 'La anulación del certificado queda en espera hasta que la operación fiscal se registre o tenga un resultado definitivo.',
                 tipoCertificado: certInfo.tipo_certificado_clave,
                 numeroCertificado: certInfo.numero_certificado,
                 estadoCertificado: certInfo.estado,
@@ -2913,6 +2920,8 @@ const crearServicio = (database = db, config = {}) => {
                 username: usuario.username,
                 comentario: ambosResueltos
                     ? 'Anulación total completada satisfactoriamente.'
+                    : fiscalPendiente && resultadoTecnico?.resuelto === true
+                        ? 'Certificado anulado. Baja fiscal pendiente de confirmación de NubeFact/SUNAT; no requiere intervención manual.'
                     : fiscalPendiente
                         ? 'Baja fiscal pendiente de confirmación. No requiere intervención manual mientras NubeFact/SUNAT procesa la operación.'
                         : fiscalRechazadoOError
@@ -2977,6 +2986,7 @@ const crearServicio = (database = db, config = {}) => {
                    s.usuario_solicitante,
                    s.autorizacion_autoejecucion,
                    COALESCE(s.usuario_ejecucion, s.usuario_decision) AS usuario_reconciliacion,
+                   (SELECT u.perfil_id FROM fg_usuario u WHERE u.username = COALESCE(s.usuario_ejecucion, s.usuario_decision)) AS perfil_reconciliacion,
                    c.tipo_certificado_clave,
                    baja.id AS anulacion_id,
                    baja.estado AS estado_anulacion
@@ -3024,7 +3034,7 @@ const crearServicio = (database = db, config = {}) => {
                         origenEjecucion: 'RECONCILIACION_AUTOMATICA',
                         identidadProceso: 'faregas:reconciliacion-anulaciones-existentes'
                     },
-                    { username: fila.usuario_reconciliacion }
+                    { username: fila.usuario_reconciliacion, perfil_id: fila.perfil_reconciliacion }
                 );
                 resumen.procesados += 1;
                 const estadoSolicitud = String(resultado?.solicitud?.estado || '').toUpperCase();

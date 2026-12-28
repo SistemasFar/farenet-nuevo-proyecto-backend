@@ -6,6 +6,7 @@ const db = require('../../../config/database');
 const auditoriaService = require('../services/faregas-auditoria.service');
 const certificadoPdfService = require('../services/faregas-certificado-pdf.service');
 const { prepararDescarga } = require('../services/faregas-nombre-archivo.service');
+const { exigirNoAnulado, exigirSinReemplazoPorEsquela, esBloqueoImpresion } = require('../services/faregas-certificado-impresion.policy');
 
 const auditarCertificado = (req, detalle) => auditoriaService.registrarEventoCertificado(
     auditoriaService.contextoRequest(req, {
@@ -13,6 +14,16 @@ const auditarCertificado = (req, detalle) => auditoriaService.registrarEventoCer
         ...detalle
     })
 );
+
+/** El intento de imprimir un certificado sin validez se rechaza y queda registrado. */
+const responderBloqueoImpresion = async (req, res, error) => {
+    await auditarCertificado(req, {
+        certificado_id: Number(req.params.id),
+        evento: 'IMPRESION_BLOQUEADA',
+        mensaje: error.message
+    });
+    return res.status(error.statusCode).json({ ok: false, codigo: error.code, message: error.message });
+};
 
 const auditarConfiguracion = (req, detalle) => auditoriaService.registrarEvento(
     auditoriaService.contextoRequest(req, {
@@ -761,6 +772,7 @@ exports.obtenerPrevisualizacion = async (req, res) => {
     try {
         const id = parseInt(req.params.id);
         const result = await service.obtenerPrevisualizacion(id, req.user);
+        await exigirSinReemplazoPorEsquela(db, id);
         await auditarCertificado(req, {
             certificado_id: id,
             evento: 'PREVISUALIZACION_CONSULTADA',
@@ -771,6 +783,7 @@ exports.obtenerPrevisualizacion = async (req, res) => {
         if (['NO_EXISTE_RANGO_ACTIVO', 'RANGO_AGOTADO', 'FORMATO_NUMERO_NO_CONFIGURADO'].includes(error.message)) {
             return res.status(400).json({ ok: false, codigo: error.message, message: error.message });
         }
+        if (esBloqueoImpresion(error)) return responderBloqueoImpresion(req, res, error);
         if (error.message === 'FORMATO_PREVIEW_PENDIENTE') {
             return res.status(400).json({
                 ok: false,
@@ -790,6 +803,8 @@ exports.descargarPdfCertificado = async (req, res) => {
     try {
         const id = Number(req.params.id);
         const borrador = await service.obtenerBorradorCompleto(id, req.user);
+        exigirNoAnulado(borrador);
+        await exigirSinReemplazoPorEsquela(db, id);
         if (borrador.estado !== 'EMITIDO') {
             const error = new Error('CERTIFICADO_NO_EMITIDO');
             error.statusCode = 409;
@@ -815,6 +830,7 @@ exports.descargarPdfCertificado = async (req, res) => {
         });
     } catch (error) {
         pdfTemporal?.limpiar();
+        if (esBloqueoImpresion(error)) return responderBloqueoImpresion(req, res, error);
         if (error.message === 'CERTIFICADO_NOT_FOUND' || error.message === 'PLANTA_NO_AUTORIZADA') {
             return res.status(403).json({ ok: false, message: 'No autorizado o no encontrado' });
         }

@@ -297,11 +297,11 @@ const armarFiltrosAuditoria = async (filtros) => {
     let paramIndex = 1;
 
     // Filtro por rango de fechas (máximo 1 mes garantizado)
-    whereSql += ` AND a.fecha_evento >= $${paramIndex}::date`;
+    whereSql += ` AND a.fecha_evento >= $${paramIndex}::date::timestamp AT TIME ZONE 'America/Lima'`;
     params.push(rango.fechaDesde);
     paramIndex++;
 
-    whereSql += ` AND a.fecha_evento < $${paramIndex}::date + INTERVAL '1 day'`;
+    whereSql += ` AND a.fecha_evento < ($${paramIndex}::date + 1)::timestamp AT TIME ZONE 'America/Lima'`;
     params.push(rango.fechaHasta);
     paramIndex++;
 

@@ -9,6 +9,7 @@
  */
 const crypto = require('crypto');
 const db = require('../../../config/database');
+const { exigirNoAnulado, exigirSinReemplazoPorEsquela } = require('./faregas-certificado-impresion.policy');
 const certificadosService = require('./faregas-certificados.service');
 const pdfVersionService = require('./faregas-rectificacion-pdf.service');
 const accesoSedesService = require('./faregas-acceso-sedes.service');
@@ -1516,23 +1517,35 @@ const ejecutarRectificacionSolicitud = async (solicitudId, entrada, userContext)
  * PDF de una versión. El de un certificado reemplazado se entrega marcado como anulado, para que no se confunda con
  * el vigente; con `original` se obtiene el archivo histórico, que nunca se modifica.
  */
-const descargarPdfVersionRectificacion = async (certificadoId, versionId, userContext, { original = false } = {}) => {
+const descargarPdfVersionRectificacion = async (certificadoId, versionId, userContext) => {
     const cid = enteroPositivo(certificadoId, 'CERTIFICADO_ID_INVALIDO');
     const vid = enteroPositivo(versionId, 'VERSION_ID_INVALIDO');
     const usuario = await obtenerUsuarioActual(db, userContext);
     const certRes = await db.query(consultaCertificadoBase(false), [cid]);
     if (certRes.rowCount === 0) throw errorNegocio('CERTIFICADO_NO_ENCONTRADO', 404);
     await validarAccesoPlanta(db, usuario, certRes.rows[0].planta_key, userContext.planta_key);
+    exigirNoAnulado(certRes.rows[0]);
+    await exigirSinReemplazoPorEsquela(db, cid);
     const versionRes = await db.query(`
-        SELECT *
+        SELECT *, snapshot_datos #>> '{formatoDatosSnapshot,__representacion_html_emitida}' AS html_emitido
         FROM fg_certificado_version
         WHERE id = $1 AND certificado_id = $2
         LIMIT 1
     `, [vid, cid]);
     if (versionRes.rowCount === 0) throw errorNegocio('VERSION_CERTIFICADO_NO_ENCONTRADA', 404);
     const version = versionRes.rows[0];
-    const reemplazo = await reemplazos.porVersionAnterior(vid);
-    if (reemplazo && !original) {
+    // Solo el documento vigente se entrega limpio: cualquier versión anterior sale marcada como sin validez.
+    let reemplazo = await reemplazos.porVersionAnterior(vid);
+    if (!reemplazo && !version.es_vigente) {
+        const siguiente = (await reemplazos.historial(cid)).find((r) => r.versionAnteriorId >= vid);
+        if (!version.html_emitido) throw errorNegocio('VERSION_NO_VIGENTE', 409);
+        reemplazo = {
+            html_anterior: version.html_emitido, numero_anterior: siguiente?.numeroAnterior || certRes.rows[0].numero_certificado,
+            numero_nuevo: siguiente?.numeroNuevo || certRes.rows[0].numero_certificado, tipo: siguiente?.tipo || 'RECTIFICACION',
+            registrado_en: siguiente?.registradoEn || version.fecha_version
+        };
+    }
+    if (reemplazo) {
         const temporal = await certificadoPdfService.generarPdfTemporal({
             html: reemplazos.documentoReemplazado(reemplazo), certificadoId: cid, numeroCertificado: reemplazo.numero_anterior
         });
@@ -1543,9 +1556,7 @@ const descargarPdfVersionRectificacion = async (certificadoId, versionId, userCo
             version: mapearVersion(version)
         };
     }
-    const posterior = version.es_vigente ? null : (await reemplazos.historial(cid))
-        .find((r) => r.versionAnteriorId >= vid);
-    const numero = posterior?.numeroAnterior || certRes.rows[0].numero_certificado || cid;
+    const numero = certRes.rows[0].numero_certificado || cid;
     const enlace = version.enlace_pdf_version || version.enlace_pdf_original;
     const pdfPath = pdfVersionService.resolverRutaAlmacenada(enlace);
     if (!pdfVersionService.existePdf(pdfPath)) {
@@ -1554,7 +1565,7 @@ const descargarPdfVersionRectificacion = async (certificadoId, versionId, userCo
     return {
         pdfPath,
         filename: nombreCertificado(numero, {
-            detalle: `Version_${version.numero_version}${version.es_vigente ? '' : '_No_vigente'}`
+            detalle: `Version_${version.numero_version}`
         }),
         version: mapearVersion(version)
     };

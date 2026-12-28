@@ -165,8 +165,10 @@ exports.consultarDocumento = async (req, res) => {
     try {
         const tipoDocumento = req.query.tipoDocumento || req.query.tipo;
         const numeroDocumento = req.query.numeroDocumento || req.query.numero || req.params.documento;
+        // registrar=0: sólo se consulta (usuarios, empresas); no se crea un cliente.
+        const opciones = { registrarCliente: req.query.registrar !== '0' };
         const resultado = tipoDocumento
-            ? await clientesService.consultarDocumento(tipoDocumento, numeroDocumento)
+            ? await clientesService.consultarDocumento(tipoDocumento, numeroDocumento, opciones)
             : await clientesService.consultarDocumento(numeroDocumento);
         return res.status(200).json({ ok: true, ...resultado });
     } catch (e) {

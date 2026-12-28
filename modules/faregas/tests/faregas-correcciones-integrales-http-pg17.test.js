@@ -298,12 +298,12 @@ test('correcciones integrales: reemplazo de certificados y chips de códigos lar
         assert.deepEqual(historial.versiones.map((v) => [v.numeroVersion, v.numeroCertificado, v.reemplazadoPor?.numero ?? null, v.esVigente]),
             [[1, 'DG-39-000001', 'DG-39-000002', false], [2, 'DG-39-000002', 'DG-39-000003', false], [3, 'DG-39-000003', 'DG-39-000004', false],
                 [4, 'DG-39-000004', null, true]]);
-        // El PDF reemplazado sale marcado; el original se conserva y sigue disponible.
+        // El PDF reemplazado sale siempre marcado: pedir el original por la API ya no entrega una copia que parezca vigente.
         const marcado = await pedir('operador', 'GET', `/${id}/rectificacion/versiones/${historial.versiones[0].id}/pdf`);
         assert.match(marcado.archivo, /Certificado_DG-39-000001_Anulado_por_reemplazo\.pdf/);
         const original = await pedir('operador', 'GET', `/${id}/rectificacion/versiones/${historial.versiones[0].id}/pdf?original=1`);
         for (const p of [marcado, original]) assert.equal(p.body.subarray(0, 5).toString(), '%PDF-');
-        assert.match(original.archivo, /Certificado_DG-39-000001_Version_1_No_vigente\.pdf/);
+        assert.equal(original.archivo, marcado.archivo);
         const lista = await pedir('operador', 'GET', '/borradores?search=DG-39-000001');
         assert.deepEqual(lista.body.data.map((f) => [f.numeroCertificado, f.reemplazos.length]), [['DG-39-000004', 3]]);
     });
