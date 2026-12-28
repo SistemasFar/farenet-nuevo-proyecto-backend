@@ -2,6 +2,9 @@ const db = require('../../../config/database');
 const { numeroOriginalSql, numeroDuplicadoSql, numeroVigenteSql } = require('./faregas-certificado-numero.sql');
 const { calcularVentasEmitidas } = require('./faregas-ventas-emitidas.service');
 const { calcularIntervaloFechas } = require('./faregas-dashboard.service');
+const {
+    ordenConComprobanteEmitidoSql, operacionConComprobanteEmitidoSql, ventaConComprobanteEmitidoSql, descuentoConComprobanteEmitidoSql
+} = require('./faregas-comprobante-emitido.sql');
 
 /**
  * Nombre del ejecutivo comercial vinculado al usuario que atendió la venta, o NULL si ese usuario no está registrado como
@@ -47,6 +50,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                   FROM fg_operacion_comercial oc LEFT JOIN fg_planta pl ON pl.key = oc.planta_key
                   WHERE ${sqlPlantas('oc.planta_key')} AND ((oc.fecha_creacion >= $2::timestamptz AND oc.fecha_creacion < $3::timestamptz)
                   OR EXISTS (SELECT 1 FROM fg_facturacion f WHERE f.operacion_id = oc.id AND ${filtroEmision}))
+                  AND ${operacionConComprobanteEmitidoSql('oc.id')}
                   ORDER BY oc.id`, params),
         db.query(`SELECT od.id, od.operacion_id, od.tipo_item, od.servicio_id, od.certificado_id,
                          od.producto_facturacion_id, od.cantidad, od.codigo_sku_snapshot, od.descripcion_snapshot,
@@ -98,6 +102,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                   ) chips ON TRUE
                   WHERE ${sqlPlantas('oc.planta_key')} AND ((oc.fecha_creacion >= $2::timestamptz AND oc.fecha_creacion < $3::timestamptz)
                   OR EXISTS (SELECT 1 FROM fg_facturacion f WHERE f.operacion_id = oc.id AND ${filtroEmision}))
+                  AND ${operacionConComprobanteEmitidoSql('oc.id')}
                   ORDER BY od.operacion_id, od.orden, od.id`, params),
         db.query(`SELECT v.id, v.planta_key, pl.nombre AS planta_nombre, v.creado_en AS fecha_creacion, v.estado,
                          v.base_imponible, v.igv, v.importe_total, v.cliente_nombre, v.cliente_tipo_documento,
@@ -114,6 +119,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                   LEFT JOIN fg_chip chip ON chip.id = vd.chip_id
                   WHERE ${sqlPlantas('v.planta_key')} AND ((v.creado_en >= $2::timestamptz AND v.creado_en < $3::timestamptz)
                   OR EXISTS (SELECT 1 FROM fg_facturacion f WHERE f.venta_id = v.id AND ${filtroEmision}))
+                  AND ${ventaConComprobanteEmitidoSql('v.id')}
                   ORDER BY v.id, vd.id`, params),
         db.query(`SELECT f.id, f.operacion_id, f.venta_id, f.tipo_comprobante, f.serie, f.numero, f.nro_comprobante,
                          f.fecha_documento, f.fecha_documento::text AS fecha_fiscal, f.fecha_creacion,
@@ -291,6 +297,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                      ${soloVentas ? '' : `OR EXISTS (SELECT 1 FROM (SELECT * FROM fg_pago_caja WHERE estado IS DISTINCT FROM 'REV') pago_periodo WHERE pago_periodo.orden_pago_id = op.id
                                 AND pago_periodo.fecha_efectiva >= $2::timestamptz AND pago_periodo.fecha_efectiva < $3::timestamptz
                                 AND (oc.planta_key = ANY($1::varchar[]) OR v.planta_key = ANY($1::varchar[]) OR cert.planta_key = ANY($1::varchar[])))`})
+                  AND ${ordenConComprobanteEmitidoSql('op')}
                   ORDER BY op.id`, params),
         detalle(`SELECT p.id, p.orden_pago_id, p.fecha_efectiva AS fechacreacion, p.importe_confirmado AS importe, p.estado, p.tipocontado_key,
                          COALESCE(p.entidad_bancaria_nombre_snapshot, ef.nombre, p.entidadfinanciera_key) AS entidad_financiera,
@@ -310,6 +317,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                       OR (oc.fecha_creacion >= $2::timestamptz AND oc.fecha_creacion < $3::timestamptz)
                       OR (cert.fecha_creacion >= $2::timestamptz AND cert.fecha_creacion < $3::timestamptz)
                       OR (v.creado_en >= $2::timestamptz AND v.creado_en < $3::timestamptz))
+                    AND ${ordenConComprobanteEmitidoSql('op')}
                   ORDER BY p.id`, [plantas, inicioActual, finActual]),
         db.query(`SELECT dc.id, dc.orden_pago_id, dc.facturacion_id, dc.certificado_id, dc.importe_original,
                          dc.importe_descuento, dc.importe_final, dc.estado, dc.fecha_aplicacion,
@@ -338,6 +346,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                            OR (op.venta_id IS NOT NULL AND f.venta_id = op.venta_id)
                            OR (dc.certificado_id IS NOT NULL AND f.certificado_id = dc.certificado_id))
                          AND ${filtroEmision}))
+                    AND ${descuentoConComprobanteEmitidoSql('dc')}
                   ORDER BY dc.id`, params),
         detalle(`SELECT 'NOTA DE CRÉDITO' AS tipo, cr.id, cr.facturacion_id, cr.serie, cr.numero,
                          cr.nro_comprobante, cr.estado, cr.fecha_creacion, cr.base_imponible, cr.igv,

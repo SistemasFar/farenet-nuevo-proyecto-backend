@@ -3,6 +3,7 @@ const { obtenerResumenCaja } = require('./faregas-caja-resumen.service');
 const usuarioPerfilRepository = require('./faregas-usuario-perfil.repository');
 const { esDocumentoBaseOperable } = require('./faregas-documento-tributario-policy');
 const { validarRangoFechasDashboard } = require('./faregas-dashboard-fechas.service');
+const { ordenConComprobanteEmitidoSql, descuentoConComprobanteEmitidoSql } = require('./faregas-comprobante-emitido.sql');
 
 // Equivalente SQL de esDocumentoBaseOperable. En PRODUCCION exige aceptación
 // SUNAT; en DEMO acepta la generación completa de NubeFact con identidad y
@@ -291,13 +292,13 @@ async function obtenerResumenDashboard({ plantasAutorizadas, plantasFiltro, desd
                 actual: caja.cobrosBrutos,
                 anterior: cajaAnterior.cobrosBrutos,
                 ...calcularVariacion(caja.cobrosBrutos, cajaAnterior.cobrosBrutos),
-                tooltip: 'Dinero recibido con confirmación registrada en el período.'
+                tooltip: 'Dinero confirmado en el período de ventas con comprobante emitido. Los borradores no suman.'
             },
             saldoPendiente: {
                 actual: kpisActual.saldoPendiente,
                 anterior: kpisAnterior.saldoPendiente,
                 ...calcularVariacion(kpisActual.saldoPendiente, kpisAnterior.saldoPendiente),
-                tooltip: 'Saldo pendiente por cobrar en órdenes vigentes no anuladas.'
+                tooltip: 'Saldo por cobrar de ventas con comprobante emitido. Los borradores no suman.'
             },
             cantidadOperaciones: {
                 actual: kpisActual.cantidadOperaciones,
@@ -374,13 +375,13 @@ async function obtenerResumenDashboard({ plantasAutorizadas, plantasFiltro, desd
                 actual: kpisDuplicadosActual.totalCobrado,
                 anterior: kpisDuplicadosAnterior.totalCobrado,
                 ...calcularVariacion(kpisDuplicadosActual.totalCobrado, kpisDuplicadosAnterior.totalCobrado),
-                tooltip: 'Suma de pagos CAN asociados a operaciones de duplicado. Los pagos mixtos se suman, pero no multiplican la cantidad de duplicados.'
+                tooltip: 'Dinero confirmado de duplicados con comprobante emitido. Los pagos mixtos se suman, pero no multiplican la cantidad de duplicados.'
             },
             saldoPendienteDuplicados: {
                 actual: kpisDuplicadosActual.saldoPendiente,
                 anterior: kpisDuplicadosAnterior.saldoPendiente,
                 ...calcularVariacion(kpisDuplicadosActual.saldoPendiente, kpisDuplicadosAnterior.saldoPendiente),
-                tooltip: 'Saldo almacenado en órdenes de pago no anuladas correspondientes a operaciones de duplicado.'
+                tooltip: 'Saldo por cobrar de duplicados con comprobante emitido.'
             },
             ticketPromedioDuplicados: {
                 actual: kpisDuplicadosActual.ticketPromedio,
@@ -720,6 +721,7 @@ async function consultarKpisDuplicadosPeriodo(plantas, inicio, fin, tipoDuplicad
             WHERE p.planta_caja_key = ANY($1::varchar[])
               AND p.fecha_efectiva >= $2::timestamptz
               AND p.fecha_efectiva < $3::timestamptz
+              AND ${ordenConComprobanteEmitidoSql('op')}
         ),
         saldos AS (
             SELECT COALESCE(SUM(op.saldo_pendiente), 0) AS total
@@ -729,6 +731,7 @@ async function consultarKpisDuplicadosPeriodo(plantas, inicio, fin, tipoDuplicad
               AND op.saldo_pendiente > 0
               AND op.fechacreacion >= $2::timestamptz
               AND op.fechacreacion < $3::timestamptz
+              AND ${ordenConComprobanteEmitidoSql('op')}
         )
         SELECT e.cantidad AS duplicados_emitidos,
                v.total AS venta,
@@ -884,6 +887,7 @@ async function consultarKpisPeriodo(plantas, inicio, fin, tipoCertificado) {
             )
             AND p.planta_caja_key = ANY($1::varchar[])
             AND p.fecha_efectiva >= $2::timestamptz AND p.fecha_efectiva < $3::timestamptz
+            AND ${ordenConComprobanteEmitidoSql('op')}
         ),
         saldos AS (
             SELECT 
@@ -896,6 +900,7 @@ async function consultarKpisPeriodo(plantas, inicio, fin, tipoCertificado) {
             AND op.estado <> 'ANULADO'
             AND op.saldo_pendiente > 0
             AND op.fechacreacion >= $2::timestamptz AND op.fechacreacion < $3::timestamptz
+            AND ${ordenConComprobanteEmitidoSql('op')}
         ),
         certs AS (
             SELECT 
@@ -1095,7 +1100,7 @@ async function consultarDistribucionCertificados(plantas, inicio, fin) {
             COUNT(CASE WHEN c.estado = 'EMITIDO' THEN 1 END) AS emitidos,
             COUNT(CASE WHEN c.estado = 'BORRADOR' THEN 1 END) AS pendientes,
             COUNT(CASE WHEN c.estado = 'ANULADO' THEN 1 END) AS anulados,
-            COALESCE(SUM(c.importe_total), 0) AS total_soles
+            COALESCE(SUM(c.importe_total) FILTER (WHERE c.estado = 'EMITIDO'), 0) AS total_soles
         FROM fg_categoria_servicio categoria
         LEFT JOIN certificados_clasificados c ON c.categoria = categoria.codigo
         WHERE categoria.activo IS TRUE
@@ -1173,6 +1178,7 @@ async function consultarDistribucionPagos(plantas, inicio, fin) {
         JOIN fg_orden_pago op ON op.id = p.orden_pago_id
         WHERE p.planta_caja_key = ANY($1::varchar[])
         AND p.fecha_efectiva >= $2::timestamptz AND p.fecha_efectiva < $3::timestamptz
+        AND ${ordenConComprobanteEmitidoSql('op')}
         GROUP BY p.tipocontado_key
         ORDER BY total DESC
     `;
@@ -1209,6 +1215,7 @@ async function consultarAlertas(plantas, inicio, fin) {
         AND op.estado = 'PAGADO'
         AND op.saldo_pendiente > 0.01
         AND op.fechacreacion >= $2::timestamptz AND op.fechacreacion < $3::timestamptz
+        AND ${ordenConComprobanteEmitidoSql('op')}
         LIMIT 10
     `;
     const res = await db.query(query, [plantas, inicio, fin]);
@@ -1326,6 +1333,7 @@ async function obtenerDetalleSedes({ plantasAutorizadas, desde, hasta, tipoCerti
             LEFT JOIN fg_operacion_comercial oc ON oc.id = op.operacion_id
             WHERE pg.planta_caja_key = ANY($1::varchar[])
               AND pg.fecha_efectiva >= $2::timestamptz AND pg.fecha_efectiva < $3::timestamptz
+              AND ${ordenConComprobanteEmitidoSql('op')}
               AND (
                   ($5::bigint IS NULL AND $4::varchar IS NULL)
                   OR ($5::bigint IS NOT NULL AND EXISTS (
@@ -1367,6 +1375,7 @@ async function obtenerDetalleSedes({ plantasAutorizadas, desde, hasta, tipoCerti
             LEFT JOIN fg_operacion_comercial oc ON oc.id = op.operacion_id
             WHERE op.estado <> 'ANULADO' AND op.saldo_pendiente > 0
               AND op.fechacreacion >= $2::timestamptz AND op.fechacreacion < $3::timestamptz
+              AND ${ordenConComprobanteEmitidoSql('op')}
               AND (
                   ($5::bigint IS NULL AND $4::varchar IS NULL)
                   OR ($5::bigint IS NOT NULL AND EXISTS (
@@ -1422,6 +1431,7 @@ async function obtenerDetalleSedes({ plantasAutorizadas, desde, hasta, tipoCerti
             WHERE pg.planta_caja_key = ANY($1::varchar[])
               AND pg.fecha_efectiva >= $2::timestamptz
               AND pg.fecha_efectiva < $3::timestamptz
+              AND ${ordenConComprobanteEmitidoSql('op')}
               AND ($6::varchar IS NULL OR ${sqlCategoriaDuplicado('d')} = $6::varchar)
             GROUP BY d.planta_key
         ) cobros_duplicados ON cobros_duplicados.planta_key = p.key
@@ -1433,6 +1443,7 @@ async function obtenerDetalleSedes({ plantasAutorizadas, desde, hasta, tipoCerti
               AND op.saldo_pendiente > 0
               AND op.fechacreacion >= $2::timestamptz
               AND op.fechacreacion < $3::timestamptz
+              AND ${ordenConComprobanteEmitidoSql('op')}
               AND ($6::varchar IS NULL OR ${sqlCategoriaDuplicado('d')} = $6::varchar)
             GROUP BY d.planta_key
         ) saldos_duplicados ON saldos_duplicados.planta_key = p.key
@@ -1492,6 +1503,9 @@ async function obtenerDetalleCertificados({ plantasAutorizadas, plantasFiltro, d
     if (estado) {
         params.push(estado);
         whereExtra += ` AND c.estado = $${params.length}`;
+    } else {
+        // Un borrador no forma parte del reporte; sólo se lista cuando se filtra expresamente por ese estado.
+        whereExtra += ` AND c.estado <> 'BORRADOR'`;
     }
     if (tipoCertificado) {
         params.push(tipoCertificado);
@@ -1898,6 +1912,7 @@ async function obtenerDetallePagos({ plantasAutorizadas, plantasFiltro, desde, h
         LEFT JOIN fg_operacion_comercial oc ON oc.id = op.operacion_id
         WHERE p.planta_caja_key = ANY($1::varchar[])
         AND p.fecha_efectiva >= $2::timestamptz AND p.fecha_efectiva < $3::timestamptz
+        AND ${ordenConComprobanteEmitidoSql('op')}
         ${whereExtra}
     `;
     const countRes = await db.query(countQuery, params);
@@ -1924,6 +1939,7 @@ async function obtenerDetallePagos({ plantasAutorizadas, plantasFiltro, desde, h
         LEFT JOIN fg_planta pl ON pl.key = p.planta_caja_key
         WHERE p.planta_caja_key = ANY($1::varchar[])
         AND p.fecha_efectiva >= $2::timestamptz AND p.fecha_efectiva < $3::timestamptz
+        AND ${ordenConComprobanteEmitidoSql('op')}
         ${whereExtra}
         ORDER BY p.id DESC
         LIMIT $${params.length + 1} OFFSET $${params.length + 2}
@@ -1977,6 +1993,7 @@ async function obtenerDetalleDescuentos({ plantasAutorizadas, plantasFiltro, des
             OR (dcli.planta_key IS NOT NULL AND dcli.planta_key = ANY($1::varchar[]))
         )
         AND dc.fecha_aplicacion >= $2::timestamptz AND dc.fecha_aplicacion < $3::timestamptz
+        AND ${descuentoConComprobanteEmitidoSql('dc')}
     `;
     const countRes = await db.query(countQuery, [plantas, inicioActual, finActual]);
     const total = Number(countRes.rows[0]?.total || 0);
@@ -2010,6 +2027,7 @@ async function obtenerDetalleDescuentos({ plantasAutorizadas, plantasFiltro, des
             OR (dcli.planta_key IS NOT NULL AND dcli.planta_key = ANY($1::varchar[]))
         )
         AND dc.fecha_aplicacion >= $2::timestamptz AND dc.fecha_aplicacion < $3::timestamptz
+        AND ${descuentoConComprobanteEmitidoSql('dc')}
         ORDER BY dc.id DESC
         LIMIT $4 OFFSET $5
     `;

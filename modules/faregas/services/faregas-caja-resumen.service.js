@@ -1,4 +1,5 @@
 const db = require('../../../config/database');
+const { ordenIdConComprobanteEmitidoSql } = require('./faregas-comprobante-emitido.sql');
 
 const SQL_RESUMEN = `
 WITH documentos AS (
@@ -87,13 +88,16 @@ historicos AS (
     FROM fg_pago_historico_pendiente h
     WHERE h.planta_key=ANY($1::varchar[])
       AND h.fecha_registro >= $2::timestamptz AND h.fecha_registro < $3::timestamptz
+      AND ${ordenIdConComprobanteEmitidoSql('h.orden_pago_id')}
 )
 SELECT
     coalesce((SELECT sum(c.importe) FROM fg_pago_confirmacion c JOIN fg_pago p ON p.id=c.pago_id
         WHERE c.planta_key=ANY($1::varchar[]) AND c.fecha_efectiva >= $2 AND c.fecha_efectiva < $3
-          AND p.estado IS DISTINCT FROM 'REV'),0) AS brutos,
-    coalesce((SELECT sum(importe) FROM fg_pago_devolucion
-        WHERE planta_key=ANY($1::varchar[]) AND fecha_efectiva >= $2 AND fecha_efectiva < $3),0) AS devoluciones,
+          AND p.estado IS DISTINCT FROM 'REV'
+          AND ${ordenIdConComprobanteEmitidoSql('p.orden_pago_id')}),0) AS brutos,
+    coalesce((SELECT sum(d.importe) FROM fg_pago_devolucion d
+        WHERE d.planta_key=ANY($1::varchar[]) AND d.fecha_efectiva >= $2 AND d.fecha_efectiva < $3
+          AND ${ordenIdConComprobanteEmitidoSql('d.orden_pago_id')}),0) AS devoluciones,
     coalesce((SELECT sum(importe) FROM variaciones WHERE fecha >= $2 AND fecha < $3),0) AS ventas_netas,
     coalesce((SELECT sum(importe) FROM saldos),0) AS saldo_a_favor,
     (SELECT importe FROM historicos) AS historicos_pendientes,
@@ -120,6 +124,7 @@ async function listarDevoluciones(plantas, inicio, fin) {
         FROM fg_pago_devolucion d JOIN fg_pago_devolucion_detalle l ON l.devolucion_id = d.id
         WHERE d.planta_key = ANY($1::varchar[]) AND d.fecha_efectiva >= $2::timestamptz
           AND d.fecha_efectiva < $3::timestamptz
+          AND ${ordenIdConComprobanteEmitidoSql('d.orden_pago_id')}
         ORDER BY d.fecha_efectiva, d.id, l.pago_id
     `, [plantas, inicio, fin]);
     return rows;
@@ -128,8 +133,9 @@ async function listarDevoluciones(plantas, inicio, fin) {
 async function listarHistoricosPendientes(plantas, inicio, fin) {
     const { rows } = await db.query(`
         SELECT pago_id, orden_pago_id, planta_key, fecha_registro, importe, medio_pago
-        FROM fg_pago_historico_pendiente WHERE planta_key=ANY($1::varchar[])
+        FROM fg_pago_historico_pendiente h WHERE planta_key=ANY($1::varchar[])
           AND fecha_registro >= $2::timestamptz AND fecha_registro < $3::timestamptz
+          AND ${ordenIdConComprobanteEmitidoSql('h.orden_pago_id')}
         ORDER BY fecha_registro, pago_id
     `, [plantas, inicio, fin]);
     return rows;

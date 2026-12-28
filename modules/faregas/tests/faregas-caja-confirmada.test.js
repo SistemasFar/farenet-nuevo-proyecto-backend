@@ -457,7 +457,7 @@ DB_PASSWORD=ficticia
         }],[conservado.id]);
         assert.equal(Number(banco.orden.importe_pagado),80);
         const cajaDespuesBanco = (await dashboard.obtenerResumenDashboard(filtrosHoy)).caja;
-        assert.equal(cajaDespuesBanco.cobrosBrutos - cajaAntesBanco.cobrosBrutos,50);
+        assert.equal(cajaDespuesBanco.cobrosBrutos,cajaAntesBanco.cobrosBrutos,'un borrador cobrado no suma hasta emitir su comprobante');
         assert.equal(cajaDespuesBanco.devoluciones,cajaAntesBanco.devoluciones);
         assert.deepEqual((await reporte.obtenerReporteFinanciero(filtrosHoy)).caja,cajaDespuesBanco);
         const movimientos = (await pool.query(`SELECT p.estado,p.tipocontado_key,p.importe
@@ -468,6 +468,11 @@ DB_PASSWORD=ficticia
         assert.equal((await pool.query("SELECT count(*) FROM fg_auditoria_acceso WHERE certificado_id=11 AND evento='PAGO_BORRADOR_REVERTIDO'")).rows[0].count,'2');
         assert.equal((await pool.query('SELECT count(*) FROM fg_pago_devolucion WHERE orden_pago_id=$1',[banco.orden.id])).rows[0].count,'0');
         assert.equal((await pool.query('SELECT count(*) FROM fg_facturacion WHERE certificado_id=11')).rows[0].count,'0');
+        await pool.query(`INSERT INTO fg_facturacion(id,planta_key,certificado_id,tipo_comprobante,tipo_documento_cliente,nro_documento,
+                nombre_razon_social,direccion,base_imponible,igv,importe_total,entorno_facturador,estado,nro_comprobante,usuario_creacion)
+            VALUES (11,'QA',11,'BOLETA','DNI','44556677','Sintético','QA',67.80,12.20,80,'PRODUCCION','PENDIENTE_SUNAT','QA-11','operador')`);
+        const cajaEmitida = (await dashboard.obtenerResumenDashboard(filtrosHoy)).caja;
+        assert.equal(cajaEmitida.cobrosBrutos - cajaDespuesBanco.cobrosBrutos,80);
     } finally {
         if (server) await new Promise(resolve => server.close(resolve));
         await app.end();

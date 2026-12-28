@@ -1,4 +1,5 @@
 // Decisiones reversibles del borrador por HTTP: quitar, cambiar y volver a poner el descuento, la cortesía, el crédito y el servicio.
+// También comprueba que los reportes sólo toman comprobantes emitidos: un borrador, aunque esté cobrado, no suma en ninguno.
 // Sólo se ejecuta con FAREGAS_LAB_PORT y FAREGAS_KARDEX_LAB_DB=inspeccion contra un PostgreSQL 17 local y aislado.
 // NubeFact se sustituye en la red: ninguna petición sale del equipo.
 const puerto = process.env.FAREGAS_LAB_PORT;
@@ -292,5 +293,86 @@ test('las decisiones del borrador se pueden revertir sin tocar cobros vigentes',
         bien(await poner(id, diez));
         const despues = await pagos(id);
         assert.deepEqual([despues.pagos, Number(despues.orden.saldo_pendiente)], [antes.pagos, 40]);
+    });
+
+    await t.test('los reportes sólo toman comprobantes emitidos y restan descuentos, notas de crédito y anulaciones', async () => {
+        await admin.query(`INSERT INTO fg_perfil_permiso (perfil_clave, permiso_clave)
+            VALUES ('OPERADOR', 'MENU_DASHBOARD'), ('OPERADOR', 'DASHBOARD_EXPORTAR') ON CONFLICT DO NOTHING`);
+        const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Lima' });
+        const reporte = async (ruta) => bien(await pedir('GET', `/dashboard/${ruta}?desde=${hoy}&hasta=${hoy}&limite=500`));
+        const reportes = async () => {
+            const [resumen, sedes, pagosDetalle, descuentosDetalle, certificadosDetalle, productos, usuarios, ventas, financiero, extendido, excel] = await Promise.all([
+                'resumen', 'sedes', 'detalle/pagos', 'detalle/descuentos', 'detalle/certificados', 'detalle/productos', 'detalle/usuarios',
+                'ventas-emitidas', 'exportacion-financiera', 'documentos-emitidos-extendido', 'exportacion'].map(reporte));
+            const kpis = Object.fromEntries(Object.entries(resumen.kpis).map(([clave, { actual }]) => [clave, actual]));
+            delete kpis.certificadosPendientes; // Conteo de borradores: informa lo que falta emitir, no es una venta.
+            const { operaciones, lineas, comprobantes, ordenes, pagos: cobros, descuentos, caja } = financiero;
+            return {
+                kpis, caja, medios: resumen.distribucionPagos, productos, usuarios,
+                sedes: sedes.map(({ certificadosPendientes, ...sede }) => sede),
+                totales: ventas.totales,
+                detalle: [pagosDetalle, descuentosDetalle, certificadosDetalle].map((d) => d.total),
+                financiero: [operaciones, lineas, comprobantes, ordenes, cobros, descuentos].map((filas) => filas.length),
+                extendido: [extendido.cabeceras.length, extendido.lineas.length],
+                excel: ['certificados', 'comprobantes', 'pagos', 'descuentos'].map((hoja) => excel.hojas[hoja].length)
+            };
+        };
+        const facturaDe = (id) => uno('SELECT id, importe_total FROM fg_facturacion WHERE certificado_id = $1', [id]);
+        // SUNAT acepta el comprobante: la prueba lo registra directamente porque el envío real está sustituido.
+        const enBase = async (sql, args) => {
+            const cliente = await admin.connect();
+            try {
+                await cliente.query('SET session_replication_role = replica');
+                await cliente.query(sql, args);
+            } finally { await cliente.query('RESET session_replication_role'); cliente.release(); }
+        };
+        const aceptar = (factura) => enBase(`UPDATE fg_facturacion SET entorno_facturador = 'PRODUCCION', estado = 'ACEPTADO', aceptada_sunat = TRUE,
+            fecha_aceptacion = now() AT TIME ZONE 'America/Lima' WHERE id = $1`, [factura]);
+
+        const inicial = await reportes();
+        const conDescuento = await crear();
+        bien(await poner(conDescuento, mitad));
+        bien(await cobrar(conDescuento, efectivo(40)));
+        const otro = await crear();
+        bien(await cobrar(otro, efectivo(80)));
+        const parcial = await crear();
+        bien(await cobrar(parcial, efectivo(30)));
+        const credito = await crear();
+        bien(await condicion(credito, 'CREDITO'));
+        assert.deepEqual(await reportes(), inicial, 'ningún borrador, cobrado o no, cambia un reporte');
+
+        await emitir(conDescuento);
+        const f1 = await facturaDe(conDescuento);
+        await aceptar(f1.id);
+        const emitido = await reportes();
+        const cambio = (despues, antes, claves) => claves.map((c) => Math.round((despues[c] - antes[c]) * 100) / 100);
+        const sumas = ['bruto', 'descuentos', 'ajustes', 'neto', 'cobrado', 'comprobantes'];
+        assert.deepEqual(cambio(emitido.totales, inicial.totales, sumas), [80, 40, 0, 40, 40, 1]);
+        assert.deepEqual(cambio(emitido.caja, inicial.caja, ['cobrosBrutos', 'ventasNetas']), [40, 40]);
+        assert.deepEqual(cambio(emitido.kpis, inicial.kpis, ['totalCobrado', 'ventaNeta', 'montoDescontado']), [40, 40, 40]);
+        assert.deepEqual(cambio(emitido.detalle, inicial.detalle, [0, 1, 2]), [1, 1, 1]);
+        assert.deepEqual(cambio(emitido.financiero, inicial.financiero, [0, 1, 2, 3, 4, 5]), [1, 1, 1, 1, 1, 1]);
+        assert.deepEqual(cambio(emitido.excel, inicial.excel, [0, 1, 2, 3]), [1, 1, 1, 1]);
+
+        await enBase(`INSERT INTO fg_credito(facturacion_id, planta_key, serie, numero, nro_comprobante, motivo_codigo, importe_total, estado, aceptada_sunat,
+                fecha_aceptacion, usuario_creacion)
+            VALUES ($1, '98', 'BBN1', 1, 'BBN1-00000001', '01', $2, 'ACEPTADO', TRUE, now() AT TIME ZONE 'America/Lima', 'r_caja')`, [f1.id, f1.importe_total]);
+        const conNota = await reportes();
+        assert.deepEqual(cambio(conNota.totales, emitido.totales, sumas.slice(0, 4)), [0, 0, 40, -40]);
+        assert.deepEqual(cambio(conNota.caja, emitido.caja, ['cobrosBrutos', 'ventasNetas']), [0, -40]);
+        assert.deepEqual(cambio(conNota.kpis, emitido.kpis, ['ventaNeta']), [-40]);
+
+        await emitir(otro);
+        const f2 = await facturaDe(otro);
+        await aceptar(f2.id);
+        const segundo = await reportes();
+        assert.deepEqual(cambio(segundo.totales, conNota.totales, ['neto']), [80]);
+        await enBase(`INSERT INTO fg_documento_anulacion(facturacion_id, motivo, codigo_unico, estado, aceptada_sunat, fecha_aceptacion, usuario_creacion)
+            VALUES ($1, 'Baja', 'BAJA-LAB-1', 'ACEPTADO', TRUE, now() AT TIME ZONE 'America/Lima', 'r_caja')`, [f2.id]);
+        await enBase("UPDATE fg_facturacion SET estado = 'ANULADO' WHERE id = $1", [f2.id]);
+        const anulado = await reportes();
+        assert.deepEqual(cambio(anulado.totales, segundo.totales, ['ajustes', 'neto']), [80, -80]);
+        assert.deepEqual(cambio(anulado.caja, segundo.caja, ['cobrosBrutos', 'ventasNetas']), [0, -80]);
+        assert.deepEqual(cambio(anulado.kpis, segundo.kpis, ['ventaNeta']), [-80]);
     });
 });
