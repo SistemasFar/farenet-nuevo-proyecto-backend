@@ -292,7 +292,7 @@ exports.actualizarBorrador = async (req, res) => {
         if (e.message === 'CORRELATIVO_YA_RESERVADO') return res.status(409).json({
             ok: false, codigo: e.message, message: 'El borrador ya tiene un correlativo reservado.'
         });
-        if (e.message === 'DATOS_PREVIOS_NO_EDITABLES') return res.status(409).json({ ok: false, message: 'No se pueden modificar servicio o datos técnicos después de confirmar el pago o la facturación.' });
+        if (e.message === 'DATOS_PREVIOS_NO_EDITABLES') return res.status(409).json({ ok: false, message: 'Para cambiar el servicio, primero corrija el cobro confirmado o retire la cortesía en el paso Pago. Si el comprobante ya se envió, el servicio no se puede cambiar.' });
         if (e.message === 'TARIFA_REQUERIDA') return res.status(400).json({ ok: false, message: 'tarifaCodigo es obligatorio' });
         if (e.message === 'TARIFA_NO_CONFIGURADA') return res.status(400).json({ ok: false, message: 'Tarifa no configurada para la sede actual' });
         if (e.message === 'SERVICIO_NO_CERTIFICACION') return res.status(409).json({ ok: false, message: 'El servicio seleccionado no pertenece al flujo de certificación.' });

@@ -42,24 +42,12 @@ const obtenerCertificado = async (queryable, certificadoId, userContext, bloquea
     return certificado;
 };
 
-const asegurarOperacionComercial = async (client, certificado, orden, username) => {
-    if (orden.operacion_id) return Number(orden.operacion_id);
-    const existente = await client.query(`
-        SELECT operacion_id FROM fg_operacion_detalle
-        WHERE certificado_id = $1 LIMIT 1
-    `, [certificado.id]);
-    if (existente.rowCount > 0) {
-        const operacionId = Number(existente.rows[0].operacion_id);
-        await client.query('UPDATE fg_orden_pago SET operacion_id = $2 WHERE id = $1', [orden.id, operacionId]);
-        orden.operacion_id = operacionId;
-        return operacionId;
-    }
-
+/** Producto fiscal y textos de cada línea, según la tarifa vigente del certificado. */
+const prepararLineasOperacion = async (client, certificado, username) => {
     const tarifa = tarifasService.validarTarifaCertificacion(
         await tarifasService.obtenerTarifaOperativaPorCodigo(certificado.planta_key, certificado.tarifa_codigo, client)
     );
     const snapshot = construirSnapshotProducto(tarifa, certificado);
-    const vehiculo = await client.query('SELECT placa FROM fg_certificado_vehiculo WHERE certificado_id = $1', [certificado.id]);
 
     const requiereChip = Boolean(certificado.producto_chip_id);
     let chipFiscal = requiereChip ? await client.query(`
@@ -103,19 +91,10 @@ const asegurarOperacionComercial = async (client, certificado, orden, username) 
         error.detalles = { productoChipId: Number(certificado.producto_chip_id) };
         throw error;
     }
+    return { tarifa, snapshot, requiereChip, chipData };
+};
 
-    const operacion = await client.query(`
-        INSERT INTO fg_operacion_comercial (
-            planta_key, cliente_id, placa, moneda_key, base_imponible, igv,
-            importe_total, estado, usuario_creacion
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id
-    `, [
-        certificado.planta_key, certificado.cliente_id || null, vehiculo.rows[0]?.placa || null,
-        orden.moneda_key, orden.baseimponible, orden.igv, orden.importe_total,
-        orden.estado === 'PAGADO' ? 'PAGADO' : 'PENDIENTE_PAGO', username
-    ]);
-    const operacionId = Number(operacion.rows[0].id);
-
+const insertarLineasOperacion = async (client, certificado, orden, operacionId, { tarifa, snapshot, requiereChip, chipData }) => {
     // Detalle certificado
     const chipImporteTotal = requiereChip ? redondear(certificado.precio_chip) : 0;
     const certImporteTotal = redondear(Number(orden.importe_total) - chipImporteTotal);
@@ -157,10 +136,69 @@ const asegurarOperacionComercial = async (client, certificado, orden, username) 
             chipBase, chipPrecio, chipIgv
         ]);
     }
+};
+
+const asegurarOperacionComercial = async (client, certificado, orden, username) => {
+    if (orden.operacion_id) return Number(orden.operacion_id);
+    const existente = await client.query(`
+        SELECT operacion_id FROM fg_operacion_detalle
+        WHERE certificado_id = $1 LIMIT 1
+    `, [certificado.id]);
+    if (existente.rowCount > 0) {
+        const operacionId = Number(existente.rows[0].operacion_id);
+        await client.query('UPDATE fg_orden_pago SET operacion_id = $2 WHERE id = $1', [orden.id, operacionId]);
+        orden.operacion_id = operacionId;
+        return operacionId;
+    }
+
+    const lineas = await prepararLineasOperacion(client, certificado, username);
+    const vehiculo = await client.query('SELECT placa FROM fg_certificado_vehiculo WHERE certificado_id = $1', [certificado.id]);
+
+    const operacion = await client.query(`
+        INSERT INTO fg_operacion_comercial (
+            planta_key, cliente_id, placa, moneda_key, base_imponible, igv,
+            importe_total, estado, usuario_creacion
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id
+    `, [
+        certificado.planta_key, certificado.cliente_id || null, vehiculo.rows[0]?.placa || null,
+        orden.moneda_key, orden.baseimponible, orden.igv, orden.importe_total,
+        orden.estado === 'PAGADO' ? 'PAGADO' : 'PENDIENTE_PAGO', username
+    ]);
+    const operacionId = Number(operacion.rows[0].id);
+
+    await insertarLineasOperacion(client, certificado, orden, operacionId, lineas);
 
     await client.query('UPDATE fg_orden_pago SET operacion_id = $2 WHERE id = $1', [orden.id, operacionId]);
     orden.operacion_id = operacionId;
     return operacionId;
+};
+
+/**
+ * El servicio cambió y la orden no tiene cobros vigentes: se recalculan sus importes y líneas. Los cobros corregidos
+ * (REV) y su auditoría no se tocan.
+ */
+exports.recalcularOrdenPorCambioServicio = async (client, certificadoId, userContext) => {
+    const { rows: [orden] } = await client.query('SELECT * FROM fg_orden_pago WHERE certificado_id = $1 FOR UPDATE', [certificadoId]);
+    if (!orden) return;
+    const certificado = await obtenerCertificado(client, certificadoId, userContext, true);
+    const total = redondear(Number(certificado.precio_certificado) + (certificado.producto_chip_id ? Number(certificado.precio_chip) : 0));
+    const base = redondear(total / 1.18);
+    const igv = redondear(total - base);
+    await client.query(`
+        UPDATE fg_orden_pago SET importe_total = $2, baseimponible = $3, igv = $4, importe_pagado = 0, saldo_pendiente = $2,
+            estado = 'PENDIENTE', fechmodi = CURRENT_TIMESTAMP, usuariomodi_username = $5 WHERE id = $1
+    `, [orden.id, total, base, igv, userContext.username]);
+    if (orden.operacion_id) {
+        const lineas = await prepararLineasOperacion(client, certificado, userContext.username);
+        await client.query('DELETE FROM fg_operacion_detalle WHERE operacion_id = $1', [orden.operacion_id]);
+        await insertarLineasOperacion(client, certificado, { ...orden, importe_total: total }, orden.operacion_id, lineas);
+        await client.query(`
+            UPDATE fg_operacion_comercial SET base_imponible = $2, igv = $3, importe_total = $4, estado = 'PENDIENTE_PAGO',
+                usuario_modificacion = $5, fecha_modificacion = CURRENT_TIMESTAMP WHERE id = $1
+        `, [orden.operacion_id, base, igv, total, userContext.username]);
+    }
+    // Un crédito aparta el correlativo del tipo anterior; al volver a guardar el pago se aparta el que corresponde.
+    await kardexService.liberarSiCorresponde(client, certificadoId, 'SERVICIO_MODIFICADO', userContext.username);
 };
 
 const validarReferenciaPago = async (client, pago) => {
@@ -969,6 +1007,7 @@ exports.revertirCobroBorrador = async (certificadoId, pagoId, data, userContext)
             `, [userContext.username, certificado.planta_key, pagoId, certificadoId,
                 JSON.stringify({ motivo, ordenId: orden.id, importe, medio: pago.tipocontado_key, pagado, saldo })]);
         }
+        await descuentosService.restaurarReservaSiOrdenPendiente(client, certificadoId, userContext);
         await kardexService.liberarSiCorresponde(client, certificadoId, 'COBRO_REVERTIDO', userContext.username);
         const resultado = await consultarPagosCertificado(client, certificado);
         await client.query('COMMIT');

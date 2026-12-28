@@ -1603,6 +1603,7 @@ exports.actualizarBorrador = async (id, data, userContext) => {
         const campos = [];
         const values = [];
         let idx = 1;
+        let recalcularOrden = false;
 
         if (data.clienteId !== undefined) {
             campos.push(`cliente_id = $${idx++}`);
@@ -1629,22 +1630,20 @@ exports.actualizarBorrador = async (id, data, userContext) => {
             const cambioTarifa = data.tarifaCodigo !== cert.tarifa_codigo;
             const chipEsperado = tarifa.requiere_chip === true ? tarifa.producto_chip_id : null;
             const cambiaChip = String(cert.producto_chip_id ?? '') !== String(chipEsperado ?? '');
-            const actualizarImportesChip = (cambioTarifa || cambiaChip)
-                && Boolean(cert.producto_chip_id || tarifa.requiere_chip === true);
-            if (cambioTarifa || actualizarImportesChip) {
+            const actualizarImportes = cambioTarifa || cambiaChip;
+            if (actualizarImportes) {
                 if (cert.numero_certificado) throw new Error('CORRELATIVO_YA_RESERVADO');
                 const evidencia = await client.query(`
                     SELECT 1 FROM fg_orden_pago o
                     LEFT JOIN fg_pago p ON p.orden_pago_id = o.id AND p.estado = 'CAN'
-                    WHERE o.certificado_id = $1 AND (o.estado = 'PAGADO' OR ($2::boolean AND p.id IS NOT NULL))
+                    WHERE o.certificado_id = $1 AND (o.estado = 'PAGADO' OR p.id IS NOT NULL)
                     UNION ALL
                     SELECT 1 FROM fg_facturacion
                     WHERE certificado_id = $1 AND estado IN ('PENDIENTE', 'PENDIENTE_SUNAT', 'ACEPTADO', 'ERROR')
                     LIMIT 1
-                `, [id, actualizarImportesChip]);
+                `, [id]);
                 if (evidencia.rowCount) throw new Error('DATOS_PREVIOS_NO_EDITABLES');
-            }
-            if (actualizarImportesChip) {
+                recalcularOrden = true;
                 const importes = construirImportesBorrador(tarifa);
                 if (cambiaChip && cert.producto_chip_id) {
                     const asociacion = await client.query(`
@@ -1691,6 +1690,10 @@ exports.actualizarBorrador = async (id, data, userContext) => {
             values.push(id);
             const qUpd = `UPDATE fg_certificado SET ${campos.join(', ')} WHERE id = $${idx}`;
             await client.query(qUpd, values);
+        }
+        if (recalcularOrden) {
+            await require('./faregas-descuentos.service').liberarReservaPorCambioServicio(client, id, userContext.username);
+            await require('./faregas-pagos.service').recalcularOrdenPorCambioServicio(client, id, userContext);
         }
 
         await client.query('COMMIT');

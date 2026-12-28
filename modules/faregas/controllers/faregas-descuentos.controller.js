@@ -11,7 +11,7 @@ const MENSAJES = {
     ORDEN_PAGO_EXISTENTE: 'No se puede cambiar el descuento porque ya existe una orden de pago.',
     DESCUENTO_OPERACION_NO_EDITABLE: 'No se puede cambiar el descuento porque la operación ya tiene una emisión iniciada o un estado irreversible.',
     DESCUENTO_TOTAL_MENOR_A_PAGOS: 'El nuevo total sería menor que el importe ya pagado. Los pagos se conservaron y no se aplicó el cambio.',
-    DESCUENTO_APLICADO_NO_MODIFICABLE: 'El descuento ya fue consumido por un pago confirmado y no se puede retirar desde el borrador.',
+    DESCUENTO_APLICADO_NO_MODIFICABLE: 'Este borrador ya tiene un cobro confirmado con ese descuento. Corrija primero el cobro en «Pagos registrados» y después podrá quitar o cambiar el descuento.',
     DESCUENTO_DETALLE_AMBIGUO: 'No se pudo actualizar el borrador porque tiene más de una línea de servicio asociada.',
     DESCUENTO_RESERVAS_INCONSISTENTES: 'El borrador tiene más de una reserva activa de descuento. Regularice la operación antes de continuar.',
     PAGOS_INCONSISTENTES: 'El resumen de pagos no coincide con sus registros. Se conservó la información y el descuento no se modificó.',

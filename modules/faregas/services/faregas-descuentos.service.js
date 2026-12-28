@@ -5,6 +5,7 @@ const tarifasService = require('./faregas-tarifas.service');
 const configService = require('./faregas-config.service');
 const auditoriaService = require('./faregas-auditoria.service');
 const descuentosImpactoService = require('./faregas-descuentos-impacto.service');
+const kardexService = require('./faregas-correlativos-kardex.service');
 const {
     claveServicioCanonica,
     esDescuentoEspecialCortesia,
@@ -339,6 +340,43 @@ const obtenerReservaActivaBloqueada = async (client, certificadoId) => {
     return result.rows[0] || null;
 };
 
+/**
+ * Un descuento queda APLICADO cuando la orden se completa. Si la orden dejó de estar pagada (cobro corregido) o nunca
+ * tuvo dinero (cortesía), vuelve a RESERVADO para que el borrador pueda quitarlo o cambiarlo, y el código recupera su uso.
+ */
+const devolverDescuentoAReserva = async (client, reserva, username) => {
+    if (reserva.descuento_cliente_id) {
+        await client.query(
+            `UPDATE fg_descuentocliente
+             SET usos_realizados = GREATEST(0, usos_realizados - 1), usuario_modificacion = $2, fecha_modificacion = CURRENT_TIMESTAMP
+             WHERE id = $1`,
+            [reserva.descuento_cliente_id, username]
+        );
+    }
+    const { rows } = await client.query(
+        `UPDATE fg_descuentocomprobante
+         SET estado = 'RESERVADO', fecha_aplicacion = NULL, facturacion_id = NULL,
+             reservado_hasta = GREATEST(reservado_hasta, CURRENT_TIMESTAMP + INTERVAL '30 days'),
+             usuario_modificacion = $2, fecha_modificacion = CURRENT_TIMESTAMP
+         WHERE id = $1 AND estado = 'APLICADO' RETURNING *`,
+        [reserva.id, username]
+    );
+    return rows[0];
+};
+
+/** Reserva del borrador lista para editarse. Un cobro vigente que completa la orden protege el descuento. */
+const obtenerReservaEditable = async (client, contexto, userContext) => {
+    const certificadoId = contexto.certificado.id;
+    const reserva = await obtenerReservaActivaBloqueada(client, certificadoId);
+    if (reserva?.estado !== 'APLICADO') return reserva;
+    if (!contexto.orden || (contexto.orden.estado === 'PAGADO' && contexto.pagosEfectivos > 0)) {
+        throw errorNegocio('DESCUENTO_APLICADO_NO_MODIFICABLE', 409);
+    }
+    // La cortesía aparta un correlativo sin que exista cobro; al retirarla ese cupo vuelve a la sede.
+    await kardexService.liberarSiCorresponde(client, certificadoId, 'DESCUENTO_MODIFICADO', userContext.username);
+    return devolverDescuentoAReserva(client, reserva, userContext.username);
+};
+
 const guardarReservaDescuento = async (client, calculo, reservaActual, orden, userContext) => {
     const mismaReserva = reservaActual
         && reservaActual.estado === 'RESERVADO'
@@ -552,7 +590,7 @@ const consultarDescuentoCore = async (client, codigo, certificadoId, userContext
     };
 };
 
-const consultarDescuentoDirectoCore = async (client, descuentoId, certificadoId, userContext, isReserva = false) => {
+const consultarDescuentoDirectoCore = async (client, descuentoId, certificadoId, userContext, isReserva = false, permitirReemplazo = false) => {
     const certificado = await obtenerCertificado(client, certificadoId, userContext);
     
     if (!certificado.tarifa_codigo) {
@@ -666,7 +704,9 @@ const consultarDescuentoDirectoCore = async (client, descuentoId, certificadoId,
         WHERE cmp.certificado_id = $1 AND cmp.estado IN ('RESERVADO', 'APLICADO')
         AND (cmp.descuento_id IS NOT NULL AND cmp.descuento_id != $2)
     `;
-    const resReservaActiva = await client.query(sqlRes, [certificadoId, ds.descuento_id]);
+    const resReservaActiva = permitirReemplazo
+        ? { rowCount: 0 }
+        : await client.query(sqlRes, [certificadoId, ds.descuento_id]);
     if (resReservaActiva.rowCount > 0) {
         throw errorNegocio('DESCUENTO_YA_RESERVADO', 409);
     }
@@ -857,9 +897,8 @@ exports.aplicarDescuentoDirectoBorrador = async (certificadoId, descuentoId, use
     try {
         await client.query('BEGIN');
         const contexto = await obtenerContextoEdicionDescuento(client, certificadoId, userContext);
-        const reservaActual = await obtenerReservaActivaBloqueada(client, certificadoId);
-        if (reservaActual?.estado === 'APLICADO') throw errorNegocio('DESCUENTO_APLICADO_NO_MODIFICABLE', 409);
-        const calculo = await consultarDescuentoDirectoCore(client, descuentoId, certificadoId, userContext, true);
+        const reservaActual = await obtenerReservaEditable(client, contexto, userContext);
+        const calculo = await consultarDescuentoDirectoCore(client, descuentoId, certificadoId, userContext, true, true);
         const importeServicioActual = reservaActual
             ? redondearMoneda(reservaActual.importe_final)
             : calculo.tarifaOriginal;
@@ -885,8 +924,7 @@ exports.aplicarDescuentoBorrador = async (certificadoId, codigo, userContext) =>
     try {
         await client.query('BEGIN');
         const contexto = await obtenerContextoEdicionDescuento(client, certificadoId, userContext);
-        const reservaActual = await obtenerReservaActivaBloqueada(client, certificadoId);
-        if (reservaActual?.estado === 'APLICADO') throw errorNegocio('DESCUENTO_APLICADO_NO_MODIFICABLE', 409);
+        const reservaActual = await obtenerReservaEditable(client, contexto, userContext);
         const calculo = await consultarDescuentoCore(client, codigo, certificadoId, userContext, true, true);
         const importeServicioActual = reservaActual
             ? redondearMoneda(reservaActual.importe_final)
@@ -913,8 +951,7 @@ exports.quitarDescuentoBorrador = async (certificadoId, userContext) => {
     try {
         await client.query('BEGIN');
         const contexto = await obtenerContextoEdicionDescuento(client, certificadoId, userContext);
-        const reservaActual = await obtenerReservaActivaBloqueada(client, certificadoId);
-        if (reservaActual?.estado === 'APLICADO') throw errorNegocio('DESCUENTO_APLICADO_NO_MODIFICABLE', 409);
+        const reservaActual = await obtenerReservaEditable(client, contexto, userContext);
 
         if (reservaActual) {
             const tarifaOriginal = await obtenerPrecioOriginalServicio(client, contexto.certificado, reservaActual.importe_original);
@@ -1045,6 +1082,28 @@ exports.obtenerResumenDescuentoCertificado = async (queryable, certificado) => {
         totalFinal: Number(reserva.importe_final),
         reserva
     };
+};
+
+/** Al corregir un cobro la orden vuelve a PENDIENTE: el descuento deja de estar consumido, pero sigue puesto. */
+exports.restaurarReservaSiOrdenPendiente = async (client, certificadoId, userContext) => {
+    const { rows } = await client.query(
+        `SELECT cmp.* FROM fg_descuentocomprobante cmp
+         JOIN fg_orden_pago o ON o.certificado_id = cmp.certificado_id
+         WHERE cmp.certificado_id = $1 AND cmp.estado = 'APLICADO' AND o.estado = 'PENDIENTE'
+         FOR UPDATE OF cmp`,
+        [certificadoId]
+    );
+    for (const reserva of rows) await devolverDescuentoAReserva(client, reserva, userContext.username);
+};
+
+/** El descuento se calculó sobre el servicio anterior: al cambiarlo se retira y se vuelve a elegir en el paso Pago. */
+exports.liberarReservaPorCambioServicio = async (client, certificadoId, username) => {
+    await client.query(
+        `UPDATE fg_descuentocomprobante
+         SET estado = 'LIBERADO', usuario_modificacion = $2, fecha_modificacion = CURRENT_TIMESTAMP
+         WHERE certificado_id = $1 AND estado = 'RESERVADO'`,
+        [certificadoId, username]
+    );
 };
 
 exports.consumirDescuentoSiExiste = async (queryable, certificadoId, ordenPagoId, userContext) => {
