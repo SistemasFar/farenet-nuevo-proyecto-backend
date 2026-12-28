@@ -36,6 +36,12 @@ node "DOCUMENTACION FAREGAS/SQL/herramientas/generar-sql.cjs" "C:\ruta\PostgreSQ
 node "DOCUMENTACION FAREGAS/SQL/herramientas/probar-arranque.cjs" "C:\ruta\PostgreSQL17\bin"
 ```
 
+## Dueño principal solo con nombre, 28/12/2026
+
+- Frontend: 950 aprobadas y 4 fallidas, las mismas de antes.
+- PostgreSQL 17: `propietario-sin-documento-pg17` y `certificacion-esquela-http-pg17`, esta última con el dueño sin documento, completas.
+- En el navegador, contra una base temporal y con NubeFact simulado, de principio a fin: GLP con boleta al dueño, GLP con boleta a un tercero y Conformidad con factura al dueño. Los tres certificados se emitieron con el dueño sin documento.
+
 ## Rediseño visual, 23/12/2026
 
 | Grupo | Aprobadas | Fallidas |

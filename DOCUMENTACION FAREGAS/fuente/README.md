@@ -1,6 +1,6 @@
 # Documentación de FAREGAS
 
-Con estos documentos, los dos repositorios y los scripts de esta carpeta se puede instalar, mantener y continuar FAREGAS. Actualizada el 23/12/2026, rama `test_final`.
+Con estos documentos, los dos repositorios y los scripts de esta carpeta se puede instalar, mantener y continuar FAREGAS. Actualizada el 28/12/2026, rama `test_final`.
 
 ## Por dónde empezar
 

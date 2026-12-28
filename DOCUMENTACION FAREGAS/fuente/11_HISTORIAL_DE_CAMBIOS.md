@@ -16,6 +16,7 @@ El detalle está en Git: `git log test_final`. Las migraciones se explican en [S
 | 23 de diciembre | Diseño nuevo, nombres completos de usuarios, notificaciones e historial, y descarga del Kardex central | Commits "actualización integral" de `test_final` y `test` en ambos repositorios |
 | 22 de diciembre | Rectificar correlativos (022), nombres de los archivos descargados y retiro del botón de llave | Commits "rectificación" de `test_final` y `test` en ambos repositorios |
 | 23 de diciembre | Rediseño según la imagen aprobada, nombres DG, panel histórico y certificados numerados protegidos | Commits "rediseño" y "panel histórico" de `test_final` y `test` |
+| 28 de diciembre | Dueño principal solo con nombre | Commits "dueño principal" de `test_final` y `test` en ambos repositorios |
 
 ## Recuperado el 22/12/2026
 
@@ -102,6 +103,14 @@ Sin migraciones ni permisos nuevos. Ningún saldo cambia. Rutas nuevas, solo de 
 | Certificados históricos | No faltaba ninguno: la consulta era de otra sede. Se conservan dos correcciones preventivas: no se borran certificados con número y los borradores nocturnos cuentan en su día |
 
 Sin migraciones ni permisos nuevos. Ningún saldo ni certificado cambia.
+
+## Dueño principal solo con nombre, 28/12/2026
+
+- «Dueño 1 (PRINCIPAL)» muestra solo **Nombre completo** en todos los certificados. El DNI o RUC se escribe en «Datos para facturación».
+- **Facturar al dueño principal** copia solo el nombre. Cambiar entre boleta y factura ya no desmarca la casilla ni borra el nombre.
+- La validación del dueño es una sola y pide solo el nombre. Un documento de facturación faltante se marca en facturación.
+- Un borrador anterior conserva el documento de su dueño mientras no cambie el nombre. Si estaba incompleto, se retira al guardar.
+- Solo cambia el frontend. El servidor ya admitía al dueño principal sin documento, y a los copropietarios antiguos se les sigue exigiendo.
 
 ## Cómo registrar el próximo cambio
 

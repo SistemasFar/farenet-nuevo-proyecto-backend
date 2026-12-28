@@ -1,0 +1,254 @@
+{
+  "codigo": {
+    "farenetFrontend": "c79019a"
+  },
+  "version": "fg-dueno-nombre-v1",
+  "namespace": "fg-dueno-nombre-v1",
+  "requiere": "FAREGAS_REDISENO_VISUAL_FINAL",
+  "entrada": {
+    "ruta": "index-Dda021MK.js",
+    "sha256": "D59DFEBDB5B2A5D3AB436DBB693A6BDAAD14A538D4D9D27D1E1C47A5EA7E9239"
+  },
+  "estilos": {
+    "ruta": "index-BOZBFX36.css",
+    "sha256": "878FC7430DE0B6341693F1E5609151E2695ED35C05736A0BDE9717A64B4CA583"
+  },
+  "formulario": {
+    "ruta": "NuevoCertificadoView-Da19jPYA.js",
+    "sha256": "C021D07151CFE2CE3773CC40A04846FD17E952B6BD51DC984B2DAE3F47B75B1B"
+  },
+  "index": {
+    "base": "0D6C10EA0BD82871511826DECBA733274F4FA5A3C496E62549EC6D0BCEE8BCBB",
+    "nuevo": "D8D1063E044C4174A7C2835337944372A4C76D56E164369509411198D2035816"
+  },
+  "activos": [
+    {
+      "ruta": "AuditoriaView-F64leNBt.js",
+      "sha256": "90DC62F5D92AFDF1F5030EC1B6747FDB4E5CCCC9A5A5C553C6B7A7491D717ABF"
+    },
+    {
+      "ruta": "ChipsView-jSgKdD2I.js",
+      "sha256": "F211A8DE4EC4B1D92580EE73CC3C36D8B7A714DD0C6B4F05B862F5EDD61CE27F"
+    },
+    {
+      "ruta": "DescuentosView-DWB2keBN.js",
+      "sha256": "AC51BC821891E453D4EC90BEE68BA5FC484F9E256120202E34E754D39FDC74F2"
+    },
+    {
+      "ruta": "DocumentosAsociadosEsquela-CGk-t25L.js",
+      "sha256": "49AB5D661FC5E3FD6F7C9919D80B13258F06A42CFE48117FC1D14DC08705E7EA"
+    },
+    {
+      "ruta": "FaregasConfiguracionView-Bq6-yW0S.js",
+      "sha256": "B4AA6D4D5459FD186A40C9676697511E5DF40AFD94D2750DF3B8CEF046DEBABF"
+    },
+    {
+      "ruta": "FaregasDashboardView-DD91O5Wd.js",
+      "sha256": "884260CEBC5C018DFDC44F74FE5303660111DD95D329CC5D8169B34D925B37AA"
+    },
+    {
+      "ruta": "FaregasFacturacionView-V2LVocW1.js",
+      "sha256": "ABDADC2238EAD84BF86CC9E416ECE71186804FD7B7B283F6E6C4E043D0A5F08D"
+    },
+    {
+      "ruta": "FaregasTypography-1YWMBrjK.js",
+      "sha256": "20674369D43AA017A6614D459CCAC1D8B8170EF0BAAB2D36190782AC33D3DD58"
+    },
+    {
+      "ruta": "FilterBar-lggDkF3X.js",
+      "sha256": "FB5FB4C5198DC1D5315145FAF1C2071C40C9E2B19559383FAACD11B2A3B2B586"
+    },
+    {
+      "ruta": "FormatoHtmlVariablesEditor-FxVjoMLz.js",
+      "sha256": "3F77D4278ADB882C006E169438E2540AD83C60C52E7551EDC6312FE4C86C90CC"
+    },
+    {
+      "ruta": "FormatoHtmlVariablesEditor-LNJ5G4nR.css",
+      "sha256": "4EC314A49B2D274A2D7DED638CC8FE0B7AC193BBFFC991B6C2DE424BD62FE0F4"
+    },
+    {
+      "ruta": "IconButton-szyqL1B6.js",
+      "sha256": "B9B6A3E11F3A5848E46134D15B8F533D54E1C0952C2B8B3EF3B1DAF7150EBDC8"
+    },
+    {
+      "ruta": "InicioView-CMkk6Omj.js",
+      "sha256": "E794A517C4E3E9F88157B3A3CA223B20CADA5648A5967373DB2F08A233CBFC73"
+    },
+    {
+      "ruta": "NuevoCertificadoView-Da19jPYA.js",
+      "sha256": "C021D07151CFE2CE3773CC40A04846FD17E952B6BD51DC984B2DAE3F47B75B1B"
+    },
+    {
+      "ruta": "PageHeader-FIZzysG7.js",
+      "sha256": "A890E528BABA56A5E2A16E36E34DE546C284A8FD2B7B10ED596EDF38601187EB"
+    },
+    {
+      "ruta": "Paginacion-DZLoCAc4.js",
+      "sha256": "BB5C1428DAD7513C7923D9AD313620566CEF65DBFB2D0FD1351E8189E3D7F0C2"
+    },
+    {
+      "ruta": "PagoStep-Gp3dPYHx.js",
+      "sha256": "17C59D5727504F373BDF5998A9228ABC84A5DFE1189BBE93D924B77BB28EF477"
+    },
+    {
+      "ruta": "ReportesFinancierosView-BOvjCTTS.js",
+      "sha256": "4845639B65BDA11B540F973FD38EC38CB6E57572A4C739D308872540B266E360"
+    },
+    {
+      "ruta": "SolicitudesOperacionView-DqngA9Oi.js",
+      "sha256": "A081B600392D171D7E690EF36DE138CC2B01800C455E87D3F92B735A023307E4"
+    },
+    {
+      "ruta": "StatusBadge-3xnKZ4Wb.js",
+      "sha256": "A16C367F4AAFC4F43236A64C30686EAF8E4C3F4074AC8C26370488652FB17586"
+    },
+    {
+      "ruta": "Tabs-BxSvKG-N.js",
+      "sha256": "99EFD7F3CCE8F9DFAF02E266DA55DA3FA841B77F6AF36AB28ADB2712929D2D8B"
+    },
+    {
+      "ruta": "UserDisplayName-Byufbyn8.js",
+      "sha256": "061C992E37DFEE07ED11507D811A7E31DE44C64DCF4ACC0FC6C139F16C97D37A"
+    },
+    {
+      "ruta": "UsuariosView-pJZ5-YF-.js",
+      "sha256": "78206B8406B4B50F411ABCA5DD642592653986F0473CBC26E3BD5CFB78623D55"
+    },
+    {
+      "ruta": "circle-play-AYNmUYsV.js",
+      "sha256": "ADFF4415B1C4CBC22E37E589D58A1A432273899D8D3DA262E57A057E4188ECE9"
+    },
+    {
+      "ruta": "external-link-BLx9bAJj.js",
+      "sha256": "A58F23EF3D6F50FA6C6525C8C2505D3565DB9899E2F188BCFC83F1BD5F42AAE7"
+    },
+    {
+      "ruta": "faregas-certificados.api-DsUkh3w5.js",
+      "sha256": "FB1BB5BD2FF30F4B1AEBC756AA84C7D40072DA3018A28AAE5E9B5B7FBD659E96"
+    },
+    {
+      "ruta": "faregas-chips.api-T9CwSGh3.js",
+      "sha256": "AEA9AAE9C0F2BEDBE5FD6B5C91B5AB9B2A885ABB4EFFB96EB5BD07185C3270FB"
+    },
+    {
+      "ruta": "faregas-clientes.api-BNsSfifz.js",
+      "sha256": "2DBB51D3FE2B0BC571757F1A9D552C9541607ACC9F55FD2D52812D9600A92FB5"
+    },
+    {
+      "ruta": "faregas-comprobante-visor.service-GHdNPpBO.js",
+      "sha256": "03863A2B4DB0AD527ED3D9A582A20580D4BEB59D4C4A1F397BBC511F14B55515"
+    },
+    {
+      "ruta": "faregas-correlativos-sede.api-C2woARMD.js",
+      "sha256": "DFA14C6EEB239BE5AA16DBF352516F9A32EAFCC325885B978FF0071D0786C14B"
+    },
+    {
+      "ruta": "faregas-dashboard-fechas-BhOpYZGS.js",
+      "sha256": "97705AF10B58D2A703A4F1868949634FCE218A1B06F15A7264085830A5CCFF3B"
+    },
+    {
+      "ruta": "faregas-descuentos.api-B9rrqgd1.js",
+      "sha256": "98A271F18CB3CF4E51A076F881F50B7B38C808EAF23ED34A4EC545272CE51038"
+    },
+    {
+      "ruta": "faregas-formatos.api-DZkasGO8.js",
+      "sha256": "D20BB93E27468EF502160FBB241C83F7A620EAAAD01027218482756FAA5E9946"
+    },
+    {
+      "ruta": "faregas-pagos.api-CnJA3IIS.js",
+      "sha256": "0442C4DE42B204E61ABC7460C7BF1838A4479347BCAF834F38E976CFB574FE91"
+    },
+    {
+      "ruta": "faregas-rectificaciones.api-BAyeXvIj.js",
+      "sha256": "305A34A49B1E72478FB25BC29F8AA227DF7961307FD78A38C367F77AB5668A73"
+    },
+    {
+      "ruta": "faregas-solicitudes-operacion.api-Bt0hdZgm.js",
+      "sha256": "FA1872F289D61CA09B3B0AD1CC36740B1AEB93F3367C7C012E56C64A26C43151"
+    },
+    {
+      "ruta": "faregas_logo-CJ3VMS-e.png",
+      "sha256": "1B12466CC4E921BFA793EE465B2E71AF7A00D0EB3BC94DD5BBEF62098BCC0F33"
+    },
+    {
+      "ruta": "faregas_logo_transparente-DRHUSHki.png",
+      "sha256": "DF5DECB924129CCE013BDB45AA79587014CC95E9486FFE649FC5B61A96091E74"
+    },
+    {
+      "ruta": "farenet1-DGbpV-KB.webp",
+      "sha256": "82E0BC73DF974875F9F39237B115236DBD1E8EFDE52F20BFE3EB20B09D8A7B46"
+    },
+    {
+      "ruta": "favicon.svg",
+      "sha256": "61BC9A161DE58248288E6905425D7180F0624C2865007B97D763FDAC12043A66"
+    },
+    {
+      "ruta": "fecha-fiscal-dia-D-bT4D43.js",
+      "sha256": "F6714E4BFEDCE1F4F4810EBCC0827BA8A23067DDBDEA46C887D2A441513A4CA9"
+    },
+    {
+      "ruta": "file-up-BnRh9yPh.js",
+      "sha256": "3A1FE497E5F216E9AB61889D792AA0C6241C10C8784C57DA4791EE1A23A04B3E"
+    },
+    {
+      "ruta": "icons.svg",
+      "sha256": "B45FA506195CFCDEF406BA9F0C77B36DDC1A7C224040926EC70ABC2FDEA7B93A"
+    },
+    {
+      "ruta": "img\\fondo_cert2.png",
+      "sha256": "432C4C242A2EFA27FAE911C8E70287315D34499349A631F2B355EA584528ECF9"
+    },
+    {
+      "ruta": "img\\fondocert_U.png",
+      "sha256": "117803685BDCEAF6AE3F68EE3222CE9897B57966C7FF6CC91917C16985BF1058"
+    },
+    {
+      "ruta": "index-BOZBFX36.css",
+      "sha256": "878FC7430DE0B6341693F1E5609151E2695ED35C05736A0BDE9717A64B4CA583"
+    },
+    {
+      "ruta": "index-Dda021MK.js",
+      "sha256": "D59DFEBDB5B2A5D3AB436DBB693A6BDAAD14A538D4D9D27D1E1C47A5EA7E9239"
+    },
+    {
+      "ruta": "inter-latin-B-_oQOMI.woff2",
+      "sha256": "7607354F1C7C3AFFAA83D5EFBC70B35528D5F4A9D2976F5537C21A5FFC9CAA90"
+    },
+    {
+      "ruta": "jsx-runtime-B7bHh5c1.js",
+      "sha256": "E4DA41A4CE47128E61A7849065ADDA7583C8DE8E0872709A107AEC14FE7F7A33"
+    },
+    {
+      "ruta": "pencil-line-CUpsiw9E.js",
+      "sha256": "9C925A64CBC3D40220DA4266E188E66F0271D99AE86242F2FC3683966556CBBD"
+    },
+    {
+      "ruta": "robots.txt",
+      "sha256": "331EA9090DB0C9F6F597BD9840FD5B171830F6E0B3BA1CB24DFA91F0C95AEDC1"
+    },
+    {
+      "ruta": "rotate-ccw-CRhQ3t61.js",
+      "sha256": "949AD62C98EBB9F89DCB9309B7A3DA709715A9A8B6FD057DD99E80DC84252D42"
+    },
+    {
+      "ruta": "shield-alert-BMFhwV-e.js",
+      "sha256": "29EC55D4B55ACFAEC0406BC4B19D6CF53FE5417FA12841B5C9B3D0DDB492C4BC"
+    },
+    {
+      "ruta": "shield-check-DNx22joA.js",
+      "sha256": "2C12E6C76E206AE98C1623734368E9D252313828922985D6B6324EF954974A5B"
+    },
+    {
+      "ruta": "trash-2-D4kZ7EMK.js",
+      "sha256": "8F1B2A72F496710D3975F68249D8D7837119D7F47E33CDDB6E78CEFDAFB46222"
+    },
+    {
+      "ruta": "usuariosValidacion-DGDEQn8M.js",
+      "sha256": "9D605B446219B48EC005807F03ADE2E0BE9DFFA37A353F42DFFAB683073F225C"
+    },
+    {
+      "ruta": "web.config",
+      "sha256": "409B1335008F37E8A1CB0E914249736827DE56FBFBCCC6D9A4A61B52000FAB5A"
+    }
+  ]
+}

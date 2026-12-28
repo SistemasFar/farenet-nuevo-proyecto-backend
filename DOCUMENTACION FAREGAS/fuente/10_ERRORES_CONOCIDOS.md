@@ -45,7 +45,7 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 | Eliminar un producto podía borrar certificados emitidos | La limpieza del conjunto los incluía si no tenían comprobante aceptado | Se rechaza con `CERTIFICADOS_EMITIDOS_PROTEGIDOS` |
 | El 23/12/2026 parecían faltar certificados de SURQUILLO en AWS | La consulta se hizo en otra sede. No se confirmó ninguna pérdida | Ninguna. Revise primero la sede activa en el encabezado |
 | El aviso de una notificación cerraba la ventana abierta | Las dos usaban la misma ventana emergente | El aviso espera |
-| «Faltan 2 datos para continuar» pedía el documento del dueño sin mostrar dónde escribirlo | La pantalla lo había ocultado y dado por opcional, pero una segunda validación lo seguía exigiendo en GLP y Conformidad | Los campos vuelven a mostrarse y hay una sola regla |
+| «Faltan 2 datos para continuar» pedía el documento del dueño sin mostrar dónde escribirlo | La pantalla lo había ocultado y dado por opcional, pero una segunda validación lo seguía exigiendo en GLP y Conformidad | Desde el 28/12/2026 el documento del dueño no se pide en ningún certificado y ninguna validación lo exige. Solo se escribe en facturación |
 | Un pago guardado contaba como cobrado | El autoguardado registraba ingresos | Migración 015: preparar y confirmar son pasos distintos |
 | Una sede sumó 999 chips que nadie le entregó | La recepción de sede no miraba ni descontaba el almacén central | Migración 021: todo ingreso sale del central |
 | Una solicitud de anulación quedaba en error aunque todo estaba anulado | SUNAT aceptaba al instante y el certificado se anulaba antes de cerrar la solicitud | La ejecución reconoce esa anulación, la enlaza y la registra en el Kardex |

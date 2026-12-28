@@ -27,7 +27,7 @@ Reglas:
 - El número definitivo se asigna al emitir, no al cobrar. La reserva solo asegura que habrá uno.
 - El certificado, su chip, la hoja y el sticker se descuentan en la misma transacción. Si algo falla, no se descuenta nada.
 - Si el comprobante fue aceptado y el certificado falló, se reintenta solo el certificado. No se cobra ni se factura otra vez.
-- **Propietario.** GLP y Conformidad piden nombre y DNI o RUC del dueño principal, y muestran siempre esos campos. GNV no pide propietario. La certificación por esquela, y los certificados antiguos, admiten el dueño solo con nombre.
+- **Propietario.** Del dueño principal solo se pide el nombre completo, en todos los certificados. Su DNI o RUC no se muestra ni se exige: el documento se escribe únicamente en «Datos para facturación». GNV no pide propietario. El documento que ya tenga un borrador anterior se conserva mientras no se cambie el nombre.
 - El dueño principal se corrige, no se elimina (`TITULAR_PRINCIPAL_PROTEGIDO`). Ya no se agregan copropietarios. Los que tenga un borrador anterior se conservan, se muestran y se pueden quitar.
 - La pantalla nunca exige un campo que no muestra. Si falta algo, el aviso dice qué es y al cerrarlo el cursor queda en ese campo.
 

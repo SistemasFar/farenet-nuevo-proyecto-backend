@@ -1,0 +1,23 @@
+FAREGAS_DUENO_SOLO_NOMBRE_FINAL
+Informe de pruebas, 28/12/2026
+Laboratorio: PostgreSQL 17 local y Chromium. No se usaron datos de produccion ni se emitio ningun comprobante real.
+
+PRUEBAS AUTOMATICAS
+- Frontend: 950 aprobadas, 4 fallidas. Las 4 fallaban antes de este cambio: sesion, 13 columnas del reporte extendido y dos de cortesia.
+- PostgreSQL 17: dueno sin documento, y emision completa con el dueno sin documento.
+
+NAVEGADOR, DE PRINCIPIO A FIN Y CON EL DUENO SIN DOCUMENTO
+- GLP con boleta al dueno (DNI): certificado emitido.
+- GLP con boleta a un tercero (DNI): certificado emitido.
+- Conformidad con factura al dueno (RUC): certificado emitido.
+- El comprobante lleva el documento escrito en facturacion. Sin ese documento, la pantalla no avanza y lo senala en facturacion.
+
+INSTALADOR (simulado en Linux con PowerShell 7)
+- Instala, verifica y revierte dejando el index identico al de partida.
+- Se niega sin autorizacion, con el paquete alterado, con otra version o si ya esta instalado.
+
+LIMITES
+- El instalador no se ejecuto en Windows PowerShell 5.1 ni en la EC2.
+- La emision real con NubeFact no se probo: el proveedor se simulo.
+- Los datos de facturacion se guardan al pasar de Pago a Facturacion y Emision, igual que antes. Si se recarga la pagina antes, hay que
+  escribirlos otra vez.

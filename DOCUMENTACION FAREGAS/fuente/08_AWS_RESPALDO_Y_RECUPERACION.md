@@ -26,7 +26,7 @@ Los pasos 2 y 3 solo se hacen si el paquete trae SQL. Primero va la base y despu
 
 ### Próxima entrega: rediseño visual
 
-En AWS está `FAREGAS_ACTUALIZACION_INTEGRAL_FINAL`, instalada el 23/12/2026 con las migraciones 018 a 022. El paquete siguiente es `FAREGAS_REDISENO_VISUAL_FINAL` y solo acepta esa versión. No trae migraciones.
+En AWS está `FAREGAS_ACTUALIZACION_INTEGRAL_FINAL`, instalada el 23/12/2026 con las migraciones 018 a 022. El paquete siguiente es `FAREGAS_REDISENO_VISUAL_FINAL` y solo acepta esa versión. No trae migraciones. Después va `FAREGAS_DUENO_SOLO_NOMBRE_FINAL`, preparado el 28/12/2026: solo cambia el frontend, exige el rediseño instalado y no detiene ningún servicio.
 
 ```
 .\Administrar-Actualizacion.ps1 -Accion Prevalidar
