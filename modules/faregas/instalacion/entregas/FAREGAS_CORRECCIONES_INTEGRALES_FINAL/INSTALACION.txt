@@ -1,0 +1,57 @@
+FAREGAS_CORRECCIONES_INTEGRALES_FINAL_20261228
+Se instala sobre FAREGAS_REDISENO_VISUAL_FINAL + FAREGAS_DUENO_SOLO_NOMBRE_FINAL (instalacion 20261228-165445).
+Con otra version, o con un archivo que no se reconoce, se detiene sin cambiar nada.
+
+QUE CAMBIA
+- Fechas: los reportes y Excel muestran el dia de Lima. "Anulados" separa emision, operacion y anulacion.
+- Certificados: al registrarse la baja o la nota de credito total, el certificado pasa a ANULADO aunque la baja siga pendiente.
+- Impresion: un certificado anulado o reemplazado no se ve, imprime ni descarga, tampoco llamando directo al sistema.
+- Usuarios: solo SISTEMAS puede asignar o administrar SISTEMAS. Lo demas responde 403 y queda en auditoria.
+- Productos: se escribe el precio de venta. El precio sin IGV y el IGV se calculan segun la afectacion.
+- DNI y RUC: el boton de consulta trae los datos y esta en los formularios que los piden.
+- Formularios: se puede quitar un descuento y volver atras las decisiones mientras no se emita.
+- Reportes: los borradores no suman. Lo anulado y las notas de credito salen de la venta neta. El Excel muestra los descuentos.
+- Backend: 40 archivos. Frontend: carpeta nueva fg-correcciones-v1.
+
+QUE NO CAMBIA
+- No trae migraciones ni escribe en la base. No corrige documentos, precios ni tarifas ya registrados.
+- NubeFact, credenciales, series, archivos .env, IIS, FARENET, FARECOM y la instancia.
+
+REINICIO
+Hay archivos de backend, y Node solo los lee al arrancar. El instalador detiene y arranca unicamente el Node de FAREGAS
+(puerto 3001) con su tarea FAREGAS-Prevalidacion. Tiempo estimado: menos de un minuto. Espera como maximo 2 minutos a que
+FAREGAS responda; si no responde, restaura solo la version anterior. No reinicia IIS ni la instancia.
+
+ANTES DE INSTALAR: CONSULTA DE DNI Y RUC (opcional)
+La consulta usa el proveedor Decolecta, que FAREGAS ya tenia previsto. Este ZIP no trae ninguna clave.
+1. Abra C:\FAREGAS\CONFIG\prevalidacion.env como administrador.
+2. Si no existe la linea API_DNI_TOKEN=, agreguela con la clave de su cuenta de Decolecta. No la envie por chat ni la suba a Git.
+3. El servidor debe poder salir por HTTPS a api.decolecta.com.
+Hagalo antes del paso 4 y no hara falta otro reinicio. Sin la clave, FAREGAS funciona igual y solo busca en sus registros.
+La consulta externa de placa no esta incluida: falta recibir la API. La placa se busca en los registros de FAREGAS y FARENET.
+
+PASOS (PowerShell como administrador en la EC2, en la carpeta donde copio el ZIP)
+1. Comparar la huella con la del archivo .sha256 entregado:
+   (Get-FileHash .\FAREGAS_CORRECCIONES_INTEGRALES_FINAL_20261228.zip -Algorithm SHA256).Hash
+2. Extraer y entrar en la carpeta:
+   Expand-Archive .\FAREGAS_CORRECCIONES_INTEGRALES_FINAL_20261228.zip -DestinationPath C:\FAREGAS\INSTALL\CORRECCIONES
+   Set-Location C:\FAREGAS\INSTALL\CORRECCIONES
+   Get-ChildItem -Recurse | Unblock-File
+3. Prevalidar (solo lectura). Debe terminar en PREVALIDACION_APROBADA 40:
+   .\Administrar-Actualizacion.ps1 -Accion Prevalidar
+   Si muestra NO_COINCIDE o FALTA, no continue: envie esa salida completa. No se modifico nada.
+4. Instalar, sin nadie emitiendo. El respaldo queda en C:\FAREGAS\INSTALL\CORRECCIONES_RESPALDOS\<Id>:
+   $id = Get-Date -Format yyyyMMdd-HHmmss
+   .\Administrar-Actualizacion.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_CORRECCIONES
+5. Verificar. Debe mostrar FAREGAS_CORRECCIONES_VERIFICADO 40/40:
+   .\Administrar-Actualizacion.ps1 -Accion Verificar
+6. En cada computadora, Ctrl+F5.
+
+ROLLBACK (con el mismo Id)
+   .\Administrar-Actualizacion.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_CORRECCIONES
+   Vuelve a la version anterior. La base no se toca.
+
+CERTIFICADOS HISTORICOS QUE SIGUEN "EMITIDO" (solo lectura, antes o despues de instalar)
+   .\Administrar-Actualizacion.ps1 -Accion Diagnosticar -Sede SURCO
+Lista los casos como DG-41-017846 y DG-41-017849 y dice si falta API_DNI_TOKEN. No corrige nada. Para corregirlos, envie la
+salida y autorice la lista.

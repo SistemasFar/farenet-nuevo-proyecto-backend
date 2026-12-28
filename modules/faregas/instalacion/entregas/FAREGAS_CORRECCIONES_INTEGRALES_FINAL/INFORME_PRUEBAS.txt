@@ -1,0 +1,37 @@
+FAREGAS_CORRECCIONES_INTEGRALES_FINAL_20261228
+Informe de pruebas, 28/12/2026
+Laboratorio: PostgreSQL 17 local. No se usaron datos de produccion.
+NubeFact, SUNAT, RENIEC y Decolecta fueron SIMULADOS. No se emitio ni consulto nada real.
+
+RESULTADO
+- PostgreSQL 17 por HTTP: 23 suites aprobadas. 5 fallan igual en la version anterior: cortesia-transaccion, spot-cierre,
+  perfiles-dashboard, usuarios-integridad y contingencia.
+- Backend: 451 aprobadas, 4 fallidas, 34 omitidas. Las 4 fallaban antes: cambio de contrasena, contingencia de laboratorio y dos
+  que necesitan la clave de la boveda.
+- Frontend: 968 aprobadas, 4 fallidas. Las 4 fallaban antes: sesion, 13 columnas del reporte extendido y dos de cortesia.
+- TypeScript sin errores y compilacion correcta.
+- Tres pruebas fallaron durante el trabajo (una por una prueba desactualizada, dos por un import faltante). Se corrigieron y se
+  repitieron solo esas. Los totales de arriba ya las cuentan.
+
+QUE SE COMPROBO EN CADA PUNTO
+- Fechas: una anulacion de noche queda en el dia de Lima en pantalla, filtros y Excel. Emision, operacion y anulacion van separadas.
+- Anulados: el certificado pasa a ANULADO con la baja pendiente, y guarda motivo, fecha, usuario e historial.
+- Impresion: pantalla, descarga y llamadas directas rechazan anulados y reemplazados. El vigente se imprime. Queda en auditoria.
+- Perfiles: una cuenta que no es SISTEMAS recibe 403 al asignar, crear, editar, desactivar o ver credenciales de SISTEMAS.
+- Precios: 40.00 con 18 % da 33.90 + 6.10. Tambien otras afectaciones, y rechazo de importes que no cuadran.
+- DNI y RUC: nombres de campos segun la documentacion publica de Decolecta, con respuestas simuladas; permiso y limite de consultas.
+
+INSTALADOR (simulado en Linux con PowerShell 7)
+- Se simulo sobre dos servidores: uno armado con los paquetes ya entregados y otro igual al repositorio del 23/12.
+- En los dos instala, verifica y revierte. Al revertir, el backend y el index quedan identicos a los de partida.
+- Se niega sin autorizacion, con el paquete alterado, con otra version, con un archivo distinto o si ya esta instalado.
+- Si FAREGAS no arranca despues del cambio, restaura solo la version anterior.
+- La simulacion encontro un error en la reversion de archivos ya conocidos. Se corrigio y se repitio todo.
+
+LIMITES
+- El instalador no se ejecuto en Windows PowerShell 5.1 ni en la EC2, y no se leyo el servidor.
+- De 14 archivos no hay constancia de que version exacta tiene AWS, porque ningun paquete entregado los incluia. El instalador acepta
+  la actual o una anterior del repositorio. Si el servidor tiene otra, Prevalidar se detiene y muestra cual.
+- La consulta real de DNI y RUC no se probo: necesita la clave en el servidor. La de placa externa no esta incluida.
+- Una cuenta que no es SISTEMAS y administra usuarios todavia puede asignar los demas perfiles.
+- Las rutas /api/maestros no exigen sesion. Ya era asi y no se cambio.

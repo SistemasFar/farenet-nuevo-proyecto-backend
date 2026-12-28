@@ -55,7 +55,7 @@ npx vite build --base=/assets/<version>/ --assetsDir=. --outDir=<salida>
 
 Use un nombre de versión nuevo cada vez, para que el navegador no mezcle archivos.
 
-Si un paquete incluye `faregas-reporte-financiero.service.js`, debe incluir también `faregas-ventas-emitidas.service.js`. AWS tiene ese cálculo en el primer archivo y nunca recibió el segundo.
+Si un paquete incluye `faregas-reporte-financiero.service.js`, debe incluir también `faregas-ventas-emitidas.service.js`. Hasta las correcciones integrales, AWS tenía ese cálculo en el primer archivo y no el segundo. Ese paquete lleva los dos.
 
 ## Fuera de Git a propósito
 
