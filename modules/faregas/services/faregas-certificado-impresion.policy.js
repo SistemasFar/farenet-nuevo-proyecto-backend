@@ -21,6 +21,38 @@ const exigirSinReemplazoPorEsquela = async (queryable, certificadoId) => {
     }
 };
 
-const esBloqueoImpresion = (error) => ['CERTIFICADO_ANULADO_NO_IMPRIMIBLE', 'CERTIFICADO_REEMPLAZADO'].includes(error?.code);
+/**
+ * Nota de crédito autorizada que deja sin efecto todo el comprobante del certificado: motivo 01 o 02 por el importe completo.
+ * Las pendientes, rechazadas, parciales y de corrección (03) no cuentan. En DEMO NubeFact nunca informa aceptación de
+ * SUNAT, así que, igual que con los comprobantes, vale la nota ya generada con número y archivo.
+ */
+const NOTA_CREDITO_TOTAL_SQL = (certificadoId) => `
+    SELECT nct.id, nct.nro_comprobante AS numero, NOT (nct.estado = 'ACEPTADO' AND nct.aceptada_sunat IS TRUE) AS demo
+    FROM fg_credito nct JOIN fg_facturacion fnc ON fnc.id = nct.facturacion_id
+    WHERE fnc.certificado_id = ${certificadoId}
+      AND LPAD(nct.motivo_codigo, 2, '0') IN ('01', '02')
+      AND fnc.importe_total > 0 AND ABS(nct.importe_total - fnc.importe_total) <= 0.02
+      AND ((nct.estado = 'ACEPTADO' AND nct.aceptada_sunat IS TRUE)
+        OR (UPPER(fnc.entorno_facturador) = 'DEMO' AND nct.estado IN ('PENDIENTE', 'ACEPTADO')
+            AND NULLIF(BTRIM(nct.nro_comprobante), '') IS NOT NULL
+            AND COALESCE(NULLIF(BTRIM(nct.enlace_pdf), ''), NULLIF(BTRIM(nct.enlace_xml), '')) IS NOT NULL))
+    ORDER BY nct.id DESC LIMIT 1`;
 
-module.exports = { exigirNoAnulado, exigirSinReemplazoPorEsquela, esBloqueoImpresion };
+const notaCreditoTotal = async (queryable, certificadoId) => {
+    const { rows: [nota] } = await queryable.query(NOTA_CREDITO_TOTAL_SQL('$1'), [certificadoId]);
+    return nota ? { id: Number(nota.id), numero: nota.numero, demo: nota.demo } : null;
+};
+
+const exigirSinNotaCreditoTotal = async (queryable, certificadoId) => {
+    const nota = await notaCreditoTotal(queryable, certificadoId);
+    if (!nota) return;
+    const { rows: [fila] } = await queryable.query('SELECT numero_certificado AS numero FROM fg_certificado WHERE id = $1', [certificadoId]);
+    throw bloqueo('CERTIFICADO_CON_NOTA_CREDITO',
+        `El certificado${fila?.numero ? ` ${fila.numero}` : ''} tiene una nota de crédito autorizada N.º ${nota.numero}${nota.demo ? ' (DEMO)' : ''}.`);
+};
+
+const esBloqueoImpresion = (error) => ['CERTIFICADO_ANULADO_NO_IMPRIMIBLE', 'CERTIFICADO_REEMPLAZADO', 'CERTIFICADO_CON_NOTA_CREDITO'].includes(error?.code);
+
+module.exports = {
+    exigirNoAnulado, exigirSinReemplazoPorEsquela, exigirSinNotaCreditoTotal, notaCreditoTotal, NOTA_CREDITO_TOTAL_SQL, esBloqueoImpresion
+};

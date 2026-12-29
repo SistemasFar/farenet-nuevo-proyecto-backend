@@ -1118,6 +1118,7 @@ exports.guardarFacturacionOperacion = async (operacionId, data, userContext, tra
         const opRes = await client.query('SELECT * FROM fg_operacion_comercial WHERE id=$1 FOR UPDATE', [operacionId]);
         if(!opRes.rowCount) throw errorNegocio('OPERACION_NOT_FOUND', 404);
         const op = opRes.rows[0];
+        if (op.estado === 'ANULADO') throw errorNegocio('OPERACION_NO_EDITABLE', 409);
         if (userContext?.perfil_id) {
             const acceso = await validarAccesoPlanta(userContext.username, userContext.perfil_id, op.planta_key);
             if (!acceso) throw errorNegocio('PLANTA_NO_AUTORIZADA', 403);
@@ -1286,6 +1287,7 @@ const reservarEmisionOperacion = async (operacionId, userContext, opciones = {},
         const opRes = await client.query('SELECT * FROM fg_operacion_comercial WHERE id=$1 FOR UPDATE', [operacionId]);
         if(!opRes.rowCount) throw errorNegocio('OPERACION_NOT_FOUND', 404);
         const op = opRes.rows[0];
+        if (op.estado === 'ANULADO') throw errorNegocio('OPERACION_NO_EDITABLE', 409);
         if (userContext.perfil_id) {
             const acceso = await validarAccesoPlanta(userContext.username, userContext.perfil_id, op.planta_key);
             if (!acceso) throw errorNegocio('PLANTA_NO_AUTORIZADA', 403);

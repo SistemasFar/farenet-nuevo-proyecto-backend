@@ -12,6 +12,9 @@ const rutasAutorizadasDemoCompartido = [
     { method: 'POST', pattern: /^\/certificados\/borradores\/[1-9]\d*\/facturacion\/anulaciones$/ },
     { method: 'POST', pattern: /^\/certificados\/borradores\/[1-9]\d*\/facturacion\/anulaciones\/[1-9]\d*\/consultar$/ },
     { method: 'POST', pattern: /^\/certificados\/borradores\/[1-9]\d*\/facturacion\/regenerar-pdf$/ },
+    // Anular un borrador solo cambia registros internos y nunca llama a NubeFact. El servicio comprueba con el
+    // registro bloqueado la sede del usuario y que no exista comprobante, número de certificado ni cobro vigente.
+    { method: 'PATCH', pattern: /^\/certificados\/borradores\/[1-9]\d*\/anular$/ },
     { method: 'POST', pattern: /^\/duplicados\/?$/ },
     { method: 'POST', pattern: /^\/duplicados\/[1-9]\d*\/procesar$/ },
     { method: 'POST', pattern: /^\/chips\/productos\/?$/ },

@@ -1,6 +1,6 @@
 const { faregasFormatosService: formatosService } = require('./faregas-formatos.service');
 const db = require('../../../config/database');
-const { exigirNoAnulado } = require('./faregas-certificado-impresion.policy');
+const { exigirNoAnulado, exigirSinNotaCreditoTotal, notaCreditoTotal, NOTA_CREDITO_TOTAL_SQL } = require('./faregas-certificado-impresion.policy');
 const MENSAJE_BORRADOR_VENCIDO = 'Borrador vencido. No se permite emitir certificados ni comprobantes';
 // La columna sin zona se genera con CURRENT_TIMESTAMP en la zona de la sesión de PostgreSQL.
 const VENCIMIENTO_BORRADOR_SQL = "(EXTRACT(EPOCH FROM (c.fecha_creacion::timestamptz + INTERVAL '24 hours')) * 1000)::bigint";
@@ -470,12 +470,6 @@ const PASOS_BORRADOR = Object.freeze([
     'FACTURACION',
     'VERIFICACION_EMISION'
 ]);
-const PASOS_ANULABLES = new Set([
-    'DATOS_INICIALES',
-    'PAGO',
-    'VEHICULO',
-    'PREVISUALIZACION'
-]);
 
 // Función helper para validar si el usuario puede acceder a la planta del certificado
 const validarAccesoCertificado = async (username, perfilId, plantaKey) => {
@@ -642,6 +636,10 @@ exports.obtenerBorradores = async (page = 1, pageSize = 10, search = '', userCon
             nota_credito.id AS "notaCreditoId",
             nota_credito.estado AS "estadoNotaCredito",
             nota_credito.nro_comprobante AS "nroNotaCredito",
+            nota_credito.tipo AS "tipoNotaCredito",
+            nota_total.numero AS "nroNotaCreditoTotal",
+            nota_total.id AS "notaCreditoTotalId",
+            nota_total.demo AS "notaCreditoTotalDemo",
             (nota_credito.enlace_pdf IS NOT NULL AND BTRIM(nota_credito.enlace_pdf) <> '') AS "notaCreditoPdfDisponible",
             solicitud."solicitudOperacionId" AS "solicitudOperacionId",
             solicitud."solicitudOperacionEstado" AS "solicitudOperacionEstado",
@@ -692,12 +690,16 @@ exports.obtenerBorradores = async (page = 1, pageSize = 10, search = '', userCon
             LIMIT 1
         ) anulacion ON TRUE
         LEFT JOIN LATERAL (
-            SELECT nc.id, nc.estado, nc.nro_comprobante, nc.enlace_pdf
+            SELECT nc.id, nc.estado, nc.nro_comprobante, nc.enlace_pdf,
+                CASE WHEN LPAD(nc.motivo_codigo, 2, '0') = '03' THEN 'CORRECCION'
+                     WHEN LPAD(nc.motivo_codigo, 2, '0') IN ('01', '02') AND ABS(nc.importe_total - f.importe_total) <= 0.02 THEN 'TOTAL'
+                     ELSE 'PARCIAL' END AS tipo
             FROM fg_credito nc
             WHERE nc.facturacion_id = f.id
             ORDER BY nc.id DESC
             LIMIT 1
         ) nota_credito ON TRUE
+        LEFT JOIN LATERAL (${NOTA_CREDITO_TOTAL_SQL('c.id')}) nota_total ON TRUE
         LEFT JOIN LATERAL (
             SELECT s.id AS "solicitudOperacionId", s.estado AS "solicitudOperacionEstado",
                    s.tipo_operacion AS "solicitudOperacionTipo", s.motivo AS "solicitudOperacionMotivo",
@@ -1060,6 +1062,7 @@ exports.obtenerBorradorCompleto = async (id, userContext) => {
         fechaAnulacion: cert.fecha_anulacion || null,
         motivoAnulacion: cert.motivo_anulacion || null,
         usuarioAnulacion: cert.usuario_anulacion || null,
+        notaCreditoTotal: cert.estado === 'BORRADOR' ? null : await notaCreditoTotal(db, cert.id),
         fechaEmision: cert.fecha_emision,
         fechaHoraEmision: cert.fecha_hora_emision || null,
         observaciones: cert.observaciones,
@@ -1203,21 +1206,48 @@ exports.anularBorrador = async (id, userContext) => {
 
         const certificado = result.rows[0];
         await validarAccesoCertificado(userContext.username, userContext.perfil_id, certificado.planta_key);
+        if (certificado.estado === 'ANULADO') throw new Error('BORRADOR_YA_ANULADO');
         if (certificado.estado !== 'BORRADOR') throw new Error('CERTIFICADO_NO_EDITABLE');
-        if (!PASOS_ANULABLES.has(certificado.paso_actual || 'DATOS_INICIALES')) {
-            throw new Error('NO_ANULABLE_EN_ESTE_PASO');
+        if (certificado.numero_certificado) throw new Error('BORRADOR_CON_CERTIFICADO');
+
+        const { rows: [orden] } = await client.query(
+            'SELECT id, operacion_id FROM fg_orden_pago WHERE certificado_id = $1 FOR UPDATE', [id]
+        );
+        // Una facturación guardada pero nunca enviada no tiene serie ni número: solo son los datos del formulario.
+        const { rows: documentos } = await client.query(
+            `SELECT estado, numero, nro_comprobante, aceptada_sunat FROM fg_facturacion
+             WHERE certificado_id = $1 OR operacion_id = $2 FOR UPDATE`,
+            [id, orden?.operacion_id || null]
+        );
+        if (documentos.some((f) => f.estado !== 'BORRADOR' || Number(f.numero) > 0 || f.nro_comprobante?.trim() || f.aceptada_sunat)) {
+            throw new Error('FACTURACION_YA_INICIADA');
+        }
+        // El dinero recibido nunca se revierte por anular el borrador: primero se corrige o devuelve el cobro.
+        const { rows: [cobros] } = await client.query(`
+            SELECT COALESCE((SELECT SUM(importe) FROM fg_pago WHERE orden_pago_id = $1 AND estado = 'CAN'), 0)
+                 - COALESCE((SELECT SUM(importe) FROM fg_pago_devolucion WHERE orden_pago_id = $1), 0) AS vigente`, [orden?.id || null]);
+        if (Number(cobros.vigente) > 0.009) {
+            throw Object.assign(new Error('BORRADOR_CON_COBROS'), { importe: Number(cobros.vigente) });
         }
 
-        const facturacion = await client.query(
-            'SELECT 1 FROM fg_facturacion WHERE certificado_id = $1 LIMIT 1',
-            [id]
-        );
-        if (facturacion.rowCount > 0) throw new Error('FACTURACION_YA_INICIADA');
-
         await client.query(
-            "UPDATE fg_certificado SET estado = 'ANULADO', usuario_modificacion = $2, fecha_modificacion = CURRENT_TIMESTAMP WHERE id = $1",
+            `UPDATE fg_certificado SET estado = 'ANULADO', fecha_anulacion = CURRENT_TIMESTAMP, usuario_anulacion = $2,
+                motivo_anulacion = 'Borrador anulado por el usuario', usuario_modificacion = $2, fecha_modificacion = CURRENT_TIMESTAMP
+             WHERE id = $1`,
             [id, userContext.username]
         );
+        await chipCertificadoService.liberarPorBorradorAnulado(client, { certificadoId: id, operacionId: orden?.operacion_id, username: userContext.username });
+        await require('./faregas-descuentos.service').liberarPorBorradorAnulado(client, id, userContext.username);
+        if (orden) {
+            await client.query(
+                "UPDATE fg_orden_pago SET estado = 'ANULADO', usuariomodi_username = $2, fechmodi = CURRENT_TIMESTAMP WHERE id = $1",
+                [orden.id, userContext.username]
+            );
+            await client.query(
+                "UPDATE fg_operacion_comercial SET estado = 'ANULADO', usuario_modificacion = $2, fecha_modificacion = CURRENT_TIMESTAMP WHERE id = $1",
+                [orden.operacion_id, userContext.username]
+            );
+        }
         // Un borrador de certificación por esquela que se anula deja libre la operación original para otra esquela.
         if (await require('./faregas-certificado-esquela.service').tablasInstaladas(client)) {
             await client.query(`UPDATE fg_certificado_esquela SET estado = 'ANULADO', usuario_cierre = $2, fecha_cierre = clock_timestamp(),
@@ -3795,6 +3825,7 @@ exports.asegurarCentradoWeb = asegurarCentradoWeb;
 
 exports.obtenerPrevisualizacion = async (id, userContext) => {
     const borrador = await exports.obtenerBorradorCompleto(id, userContext);
+    await exigirSinNotaCreditoTotal(db, id);
     exigirNoAnulado(borrador);
     if (borrador.estado === 'EMITIDO' && borrador.representacionHtmlEmitida) {
         return {
@@ -3824,6 +3855,7 @@ exports.previsualizarRectificacion = async (id, datosPropuestos, userContext, { 
         tipoEspecifico
     } = require('./faregas-rectificacion-datos');
     const borradorBase = await exports.obtenerBorradorCompleto(id, userContext);
+    await exigirSinNotaCreditoTotal(db, id);
     const tipo = tipoEspecifico(borradorBase.tipo?.clave);
     let datosEspecificos = null;
     let especifico = null;

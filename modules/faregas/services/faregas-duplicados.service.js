@@ -1,5 +1,5 @@
 const db = require('../../../config/database');
-const { exigirNoAnulado } = require('./faregas-certificado-impresion.policy');
+const { exigirNoAnulado, exigirSinNotaCreditoTotal } = require('./faregas-certificado-impresion.policy');
 const authService = require('./faregas-auth.service');
 const certificadosService = require('./faregas-certificados.service');
 const clientesService = require('./faregas-clientes.service');
@@ -814,6 +814,7 @@ const htmlDelDuplicado = async (duplicado) => {
 
 exports.obtenerDocumento = async (duplicadoId, userContext) => {
     const duplicado = await obtenerDuplicadoAutorizado(duplicadoId, userContext);
+    await exigirSinNotaCreditoTotal(db, duplicado.certificado_original_id);
     exigirNoAnulado({ estado: duplicado.certificado_estado, numeroCertificado: duplicado.numero_certificado });
     if (duplicado.estado !== 'DISPONIBLE' || !facturacionOperable(duplicado)) {
         throw errorNegocio('DUPLICADO_NO_DISPONIBLE', 409);
@@ -835,6 +836,7 @@ exports.obtenerDocumento = async (duplicadoId, userContext) => {
 
 exports.obtenerVista = async (duplicadoId, userContext) => {
     const duplicado = await obtenerDuplicadoAutorizado(duplicadoId, userContext);
+    await exigirSinNotaCreditoTotal(db, duplicado.certificado_original_id);
     exigirNoAnulado({ estado: duplicado.certificado_estado, numeroCertificado: duplicado.numero_certificado });
     if (duplicado.estado !== 'DISPONIBLE' || !facturacionOperable(duplicado)) {
         throw errorNegocio('DUPLICADO_NO_DISPONIBLE', 409);

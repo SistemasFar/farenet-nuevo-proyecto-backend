@@ -1,0 +1,40 @@
+FAREGAS_CORRECCION_BORRADORES_NOTAS_CREDITO_20261229
+Informe de pruebas, 29/12/2026
+Laboratorio: PostgreSQL 17 local. No se usaron datos de produccion.
+NubeFact y SUNAT fueron SIMULADOS. No se emitio ni consulto nada real.
+
+CAUSA DEL HTTP 409
+La lista de rutas permitidas en DEMO no incluia la de anular borradores. Se autorizo solo esa ruta y ese metodo. Las demas
+restricciones de DEMO siguen iguales.
+
+RESULTADO
+- Prueba nueva por HTTP con PostgreSQL 17: 12 aprobadas, 0 fallidas.
+- Suites relacionadas con PostgreSQL 17 (decisiones reversibles, correlativos, kardex, inventario, rectificacion, anulaciones,
+  esquela, precios, reportes): todas aprobadas.
+- Backend: 453 aprobadas, 4 fallidas, 8 omitidas. Las 4 fallaban antes: cambio de contrasena, contingencia y dos de alta de usuarios.
+- Frontend: 978 aprobadas, 4 fallidas. Las 4 fallaban antes: sesion, 13 columnas del reporte extendido y dos de cortesia.
+  Una prueba nueva fallo por un dato simulado incompleto; se corrigio y se repitio solo ese archivo. El total ya la cuenta.
+- TypeScript sin errores y compilacion correcta. Con el mismo metodo se reprodujo identica la pagina instalada el 28/12.
+
+QUE SE COMPROBO
+- Anulacion de borradores GNV, GLP y Conformidad en los seis pasos del formulario, con el modo DEMO activo.
+- Queda ANULADO con fecha y usuario. No se borra, no suma en ventas y no gasta correlativo, comprobante ni certificado.
+- Un borrador anulado no se puede editar, cobrar, facturar, emitir ni volver a anular.
+- No se anula con cobro confirmado, comprobante iniciado, certificado emitido ni desde una sede ajena.
+- El chip vuelve al inventario y el descuento queda disponible.
+- Solicitudes administrativas: no esta el boton amarillo; siguen Actualizar, filtros, historial y detalle.
+- Nota de credito total autorizada: el sistema rechaza ver, imprimir, descargar, duplicar y rectificar, tambien llamando directo.
+- Nota pendiente, rechazada, con error, parcial o motivo 03: no bloquea ni cambia el estado del certificado.
+- El archivo de la nota de credito se abre con el certificado bloqueado.
+
+INSTALADOR (simulado en Linux con PowerShell 7)
+- Se armo un servidor con los paquetes entregados hasta el 29/12. Instala, verifica y revierte. Al revertir queda identico.
+- Se niega sin autorizacion, con el paquete alterado, con otra version, con un archivo distinto, si falta la entrega de direccion
+  fiscal o si ya esta instalado.
+- Si FAREGAS no arranca despues del cambio, restaura solo la version anterior.
+
+LIMITES
+- El instalador no se ejecuto en Windows PowerShell 5.1 ni en la EC2, y no se leyo el servidor.
+- En DEMO, SUNAT nunca acepta la nota. Alli se bloquea con la nota total ya generada y el aviso dice (DEMO).
+- Un borrador con cobro confirmado no se anula hasta corregir o devolver ese cobro.
+- Un certificado que ya se descargo antes no se puede retirar de la computadora de quien lo tiene.

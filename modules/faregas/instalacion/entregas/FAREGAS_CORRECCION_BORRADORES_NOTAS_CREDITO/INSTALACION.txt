@@ -1,0 +1,49 @@
+FAREGAS_CORRECCION_BORRADORES_NOTAS_CREDITO_20261229
+Se instala sobre lo ya instalado hasta el 29/12/2026 (ultima instalacion verificada: 20261229-161717):
+FAREGAS_CORRECCIONES_INTEGRALES_FINAL_20261228, FAREGAS_CONSULTA_DNI_RUC_FARENET_20261229 y FAREGAS_DIRECCION_FISCAL_RUC_20261229.
+Si falta alguna, o un archivo no se reconoce, se detiene sin cambiar nada.
+
+QUE CAMBIA
+- Anular borrador funciona en DEMO y en cualquier paso, mientras no haya comprobante ni certificado emitido. El registro queda
+  ANULADO con fecha y usuario, vuelve al panel y avisa "Borrador N.o [numero] anulado correctamente".
+- Al anular se liberan el chip y el descuento reservados. No se usa ningun correlativo, comprobante ni certificado.
+- Si el borrador tiene un cobro confirmado, no se anula: primero se corrige o devuelve ese cobro en el paso Pago.
+- Solicitudes administrativas ya no muestra el boton "Solicitar rectificacion de certificado".
+- Un certificado con nota de credito total autorizada no se ve, imprime ni descarga. Sale el aviso con los dos numeros.
+  La nota de credito se sigue abriendo con el boton naranja.
+- Backend: 10 archivos. Frontend: carpeta nueva fg-borradores-v1.
+
+CUANDO BLOQUEA UNA NOTA DE CREDITO
+- Bloquea: motivo 01 o 02 por el importe completo y aceptada por SUNAT.
+- En DEMO, SUNAT nunca responde. Alli bloquea la nota total que ya tiene numero y archivo, y el aviso dice (DEMO).
+- No bloquea: parcial, motivo 03, pendiente sin archivo, rechazada o con error.
+
+QUE NO CAMBIA
+- No trae migraciones, claves ni cambios en archivos .env. No corrige registros anteriores.
+- NubeFact, API de FARENET, series, EUREKA, Web Tablet, FARENET, FARECOM, IIS y la instancia.
+
+REINICIO
+Node solo lee los archivos al arrancar. El instalador detiene y arranca unicamente el Node de FAREGAS (puerto 3001) con su tarea
+FAREGAS-Prevalidacion. Tiempo estimado: menos de un minuto. Espera como maximo 2 minutos; si FAREGAS no responde, restaura solo la
+version anterior.
+
+PASOS (PowerShell como administrador en la EC2 de FAREGAS, en la carpeta donde copio el ZIP)
+1. Comparar la huella con la del archivo .sha256 entregado:
+   (Get-FileHash .\FAREGAS_CORRECCION_BORRADORES_NOTAS_CREDITO_20261229.zip -Algorithm SHA256).Hash
+2. Extraer y entrar en la carpeta:
+   Expand-Archive .\FAREGAS_CORRECCION_BORRADORES_NOTAS_CREDITO_20261229.zip -DestinationPath C:\FAREGAS\INSTALL\BORRADORES
+   Set-Location C:\FAREGAS\INSTALL\BORRADORES
+   Get-ChildItem -Recurse | Unblock-File
+3. Prevalidar (solo lectura). Debe terminar en PREVALIDACION_APROBADA 10:
+   .\Administrar-Actualizacion.ps1 -Accion Prevalidar
+   Si se detiene, no continue: envie esa salida completa. No se modifico nada.
+4. Instalar, sin nadie emitiendo. El respaldo queda en C:\FAREGAS\INSTALL\BORRADORES_RESPALDOS\<Id>:
+   $id = Get-Date -Format yyyyMMdd-HHmmss
+   .\Administrar-Actualizacion.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_BORRADORES
+5. Verificar. Debe mostrar FAREGAS_BORRADORES_VERIFICADO 10/10:
+   .\Administrar-Actualizacion.ps1 -Accion Verificar
+6. En cada computadora, Ctrl+F5.
+
+ROLLBACK (con el mismo Id)
+   .\Administrar-Actualizacion.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_BORRADORES
+   Vuelve a la version del 29/12 anterior. Los borradores ya anulados siguen anulados.

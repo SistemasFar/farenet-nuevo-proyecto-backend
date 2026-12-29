@@ -197,4 +197,23 @@ exports.consumirEnFacturacion = async (client, { certificadoId, operacionId, use
     return respuesta(certificado, { ...chip, estado: 'VENDIDO' });
 };
 
+/** El borrador se anula: el chip vuelve a estar disponible para otro certificado. El movimiento conserva la relación. */
+exports.liberarPorBorradorAnulado = async (client, { certificadoId, operacionId, username }) => {
+    const chip = await obtenerAsociacion(client, certificadoId, true);
+    if (!chip) return;
+    if (chip.estado === 'VENDIDO') throw new Error('BORRADOR_CON_CHIP_VENDIDO');
+    if (chip.estado === 'RESERVADO') {
+        const { rowCount } = await client.query(`
+            UPDATE fg_chip SET estado = 'DISPONIBLE', operacion_reserva_id = NULL, reservado_en = NULL, actualizado_por = $2, actualizado_en = CURRENT_TIMESTAMP
+            WHERE id = $1 AND estado = 'RESERVADO' AND (operacion_reserva_id IS NULL OR operacion_reserva_id = $3)
+        `, [chip.id, username, operacionId || null]);
+        if (rowCount !== 1) throw new Error('CHIP_NO_DISPONIBLE');
+        await client.query(`
+            INSERT INTO fg_chip_movimiento (chip_id, tipo_movimiento, planta_origen_key, usuario, certificado_id, referencia, detalles)
+            VALUES ($1, 'LIBERACION', $2, $3, $4, 'BORRADOR_ANULADO', $5)
+        `, [chip.id, chip.planta_actual_key, username, certificadoId, JSON.stringify({ nota: 'Reserva liberada al anular el borrador' })]);
+    }
+    await client.query('DELETE FROM fg_certificado_chip WHERE certificado_id = $1 AND chip_id = $2', [certificadoId, chip.id]);
+};
+
 exports._private = { obtenerCertificado, obtenerAsociacion, seleccionarDentroTransaccion };

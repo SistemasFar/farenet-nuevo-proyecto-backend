@@ -9,7 +9,7 @@
  */
 const crypto = require('crypto');
 const db = require('../../../config/database');
-const { exigirNoAnulado, exigirSinReemplazoPorEsquela } = require('./faregas-certificado-impresion.policy');
+const { exigirNoAnulado, exigirSinNotaCreditoTotal, exigirSinReemplazoPorEsquela } = require('./faregas-certificado-impresion.policy');
 const certificadosService = require('./faregas-certificados.service');
 const pdfVersionService = require('./faregas-rectificacion-pdf.service');
 const accesoSedesService = require('./faregas-acceso-sedes.service');
@@ -1524,6 +1524,7 @@ const descargarPdfVersionRectificacion = async (certificadoId, versionId, userCo
     const certRes = await db.query(consultaCertificadoBase(false), [cid]);
     if (certRes.rowCount === 0) throw errorNegocio('CERTIFICADO_NO_ENCONTRADO', 404);
     await validarAccesoPlanta(db, usuario, certRes.rows[0].planta_key, userContext.planta_key);
+    await exigirSinNotaCreditoTotal(db, cid);
     exigirNoAnulado(certRes.rows[0]);
     await exigirSinReemplazoPorEsquela(db, cid);
     const versionRes = await db.query(`

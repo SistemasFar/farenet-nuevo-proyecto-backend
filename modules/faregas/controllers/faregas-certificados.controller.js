@@ -6,7 +6,7 @@ const db = require('../../../config/database');
 const auditoriaService = require('../services/faregas-auditoria.service');
 const certificadoPdfService = require('../services/faregas-certificado-pdf.service');
 const { prepararDescarga } = require('../services/faregas-nombre-archivo.service');
-const { exigirNoAnulado, exigirSinReemplazoPorEsquela, esBloqueoImpresion } = require('../services/faregas-certificado-impresion.policy');
+const { exigirNoAnulado, exigirSinNotaCreditoTotal, exigirSinReemplazoPorEsquela, esBloqueoImpresion } = require('../services/faregas-certificado-impresion.policy');
 
 const auditarCertificado = (req, detalle) => auditoriaService.registrarEventoCertificado(
     auditoriaService.contextoRequest(req, {
@@ -555,9 +555,16 @@ exports.anularBorrador = async (req, res) => {
     } catch (e) {
         if (e.message === 'CERTIFICADO_NOT_FOUND') return res.status(404).json({ ok: false, message: 'El certificado indicado no existe.' });
         if (e.message === 'PLANTA_NO_AUTORIZADA') return res.status(403).json({ ok: false, message: 'No tiene acceso a la planta de este certificado.' });
-        if (e.message === 'CERTIFICADO_NO_EDITABLE') return res.status(409).json({ ok: false, message: 'Solo se puede anular un certificado en estado BORRADOR.' });
-        if (e.message === 'NO_ANULABLE_EN_ESTE_PASO') return res.status(409).json({ ok: false, message: 'El certificado ya no puede anularse desde el paso actual.' });
-        if (e.message === 'FACTURACION_YA_INICIADA') return res.status(409).json({ ok: false, message: 'No se puede anular porque la facturación ya fue iniciada.' });
+        const bloqueos = {
+            BORRADOR_YA_ANULADO: 'Este borrador ya está anulado.',
+            CERTIFICADO_NO_EDITABLE: 'Solo se puede anular un certificado en estado BORRADOR.',
+            BORRADOR_CON_CERTIFICADO: 'No se puede anular como borrador porque ya tiene un número de certificado.',
+            FACTURACION_YA_INICIADA: 'No se puede anular porque la emisión del comprobante ya fue iniciada.',
+            BORRADOR_CON_COBROS: `El borrador tiene un cobro confirmado de S/ ${Number(e.importe || 0).toFixed(2)}. Corrige o devuelve ese cobro en el paso Pago y vuelve a intentarlo.`,
+            BORRADOR_CON_CHIP_VENDIDO: 'No se puede anular porque el chip del borrador ya fue vendido.',
+            CHIP_NO_DISPONIBLE: 'No se puede anular porque el chip está reservado por otra operación.'
+        };
+        if (bloqueos[e.message]) return res.status(409).json({ ok: false, codigo: e.message, message: bloqueos[e.message] });
         console.error('Error en anularBorrador:', e);
         res.status(500).json({ ok: false, message: 'Error interno del servidor.' });
     }
@@ -803,6 +810,7 @@ exports.descargarPdfCertificado = async (req, res) => {
     try {
         const id = Number(req.params.id);
         const borrador = await service.obtenerBorradorCompleto(id, req.user);
+        await exigirSinNotaCreditoTotal(db, id);
         exigirNoAnulado(borrador);
         await exigirSinReemplazoPorEsquela(db, id);
         if (borrador.estado !== 'EMITIDO') {

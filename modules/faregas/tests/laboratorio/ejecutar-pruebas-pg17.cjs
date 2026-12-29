@@ -40,7 +40,7 @@ const LAB = { FAREGAS_KARDEX_LAB_DB: 'inspeccion', FAREGAS_ESQUELA_LAB_DB: 'insp
 const conPuerto = (puerto) => ({ ...LAB, FAREGAS_LAB_PORT: String(puerto) });
 // Puerto fijo solo donde la propia suite lo exige.
 const SUITES = [
-    ...['almacen-central-asignacion-pg17', 'almacen-central-http-pg17', 'anulacion-venta-demo-http-pg17', 'anulados-fechas-http-pg17',
+    ...['almacen-central-asignacion-pg17', 'almacen-central-http-pg17', 'anulacion-venta-demo-http-pg17', 'anulados-fechas-http-pg17', 'borradores-notas-credito-http-pg17',
         'certificacion-esquela-http-pg17', 'contacto-sede-http-pg17', 'correcciones-integrales-http-pg17',
         'correlativos-flujo-http-pg17', 'correlativos-kardex-pg17', 'correlativos-permisos-pg17',
         'correlativos-reinicio-pg17', 'decisiones-reversibles-http-pg17', 'direccion-fiscal-http-pg17', 'inventario-chips-sedes-http-pg17', 'jerarquia-perfiles-http-pg17', 'panel-historico-pg17', 'precio-catalogo-pg17', 'propietario-sin-documento-pg17', 'rectificacion-correlativos-pg17',

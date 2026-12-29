@@ -1106,6 +1106,13 @@ exports.liberarReservaPorCambioServicio = async (client, certificadoId, username
     );
 };
 
+/** El borrador se anula: el descuento se retira y, si ya estaba consumido, el código recupera su uso. */
+exports.liberarPorBorradorAnulado = async (client, certificadoId, username) => {
+    const reserva = await obtenerReservaActivaBloqueada(client, certificadoId);
+    if (reserva?.estado === 'APLICADO') await devolverDescuentoAReserva(client, reserva, username);
+    await exports.liberarReservaPorCambioServicio(client, certificadoId, username);
+};
+
 exports.consumirDescuentoSiExiste = async (queryable, certificadoId, ordenPagoId, userContext) => {
     // Llamado desde el servicio de pagos CUANDO EL PAGO QUEDA 'PAGADO'.
     const sql = `

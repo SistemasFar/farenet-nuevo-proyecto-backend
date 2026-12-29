@@ -23,6 +23,7 @@ const responderError = (res, error) => {
         IDENTIFICADOR_INVALIDO: 'El identificador solicitado no es válido.',
         PLANTA_NO_AUTORIZADA: 'No tiene acceso a la planta del certificado.',
         CERTIFICADO_NO_EDITABLE: 'El certificado ya no se encuentra en estado BORRADOR.',
+        OPERACION_NO_EDITABLE: 'La operación está anulada y no admite facturación.',
         DATOS_FACTURACION_INVALIDOS: 'Los datos de facturacion no son validos.',
         DATOS_NUBEFACT_INVALIDOS: 'Los datos guardados no cumplen el contrato requerido por Nubefact.',
         FACTURACION_NO_EDITABLE: 'La facturacion ya fue enviada y no puede modificarse.',
