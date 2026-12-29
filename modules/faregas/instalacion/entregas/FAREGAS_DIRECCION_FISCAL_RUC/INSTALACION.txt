@@ -1,0 +1,32 @@
+FAREGAS_DIRECCION_FISCAL_RUC_20261229
+Completa la direccion fiscal al consultar un RUC en Nuevo certificado, Duplicados y Venta de inventario.
+Requiere FAREGAS_CORRECCIONES_INTEGRALES_FINAL_20261228 y FAREGAS_CONSULTA_DNI_RUC_FARENET_20261229.
+Cambia dos archivos de backend. No trae frontend, migraciones ni claves, y no toca prevalidacion.env.
+
+QUE CAMBIA
+- Si el cliente ya esta registrado con nombre y sin direccion, FAREGAS pide la direccion a la API de FARENET y la guarda en ese cliente.
+- El nombre, el correo, el telefono y una direccion ya registrada no se modifican. Los comprobantes emitidos tampoco.
+- Si la API no responde o no publica la direccion, el formulario sigue igual y se escribe a mano. Con DNI siempre es a mano: la API no la entrega.
+
+PASOS (PowerShell como administrador en la EC2 de FAREGAS, en la carpeta donde copio el ZIP)
+1. Comparar la huella con la del .sha256 y extraer:
+   (Get-FileHash .\FAREGAS_DIRECCION_FISCAL_RUC_20261229.zip -Algorithm SHA256).Hash
+   Expand-Archive .\FAREGAS_DIRECCION_FISCAL_RUC_20261229.zip -DestinationPath C:\FAREGAS\INSTALL\DIRECCION
+   Set-Location C:\FAREGAS\INSTALL\DIRECCION
+   Get-ChildItem -Recurse | Unblock-File
+2. Prevalidar, solo lectura. Debe terminar en PREVALIDACION_APROBADA:
+   .\Administrar-Direccion.ps1 -Accion Prevalidar
+3. Instalar. Reinicia solo el Node de FAREGAS, porque lee los archivos al arrancar. Suele tardar menos de un minuto; espera hasta dos:
+   $id = Get-Date -Format yyyyMMdd-HHmmss
+   .\Administrar-Direccion.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_DIRECCION
+4. Verificar:
+   .\Administrar-Direccion.ps1 -Accion Verificar
+5. En FAREGAS, usar la lupa con un RUC que antes salia sin direccion, en los tres modulos.
+
+SI UN RUC SIGUE SIN DIRECCION
+   .\Administrar-Direccion.ps1 -Accion Probar -Ruc <RUC>
+   DIRECCION_RECIBIDA: la API la entrega. SIN_DIRECCION: la API no la publica para ese RUC y se escribe a mano.
+
+ROLLBACK
+   .\Administrar-Direccion.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_DIRECCION
+   Las direcciones ya completadas quedan en los clientes.

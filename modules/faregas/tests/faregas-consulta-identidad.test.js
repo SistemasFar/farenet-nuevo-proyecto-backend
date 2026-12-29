@@ -76,6 +76,26 @@ test('sin token no se llama al proveedor; el cliente se guarda sólo cuando corr
     assert.equal(get.mock.callCount(), llamadas);
 });
 
+test('registro propio de RUC sin dirección: pide sólo la dirección, no crea clientes y no repite la consulta', async (t) => {
+    conToken(t);
+    const get = t.mock.method(axios, 'get', async () => ({ status: 200, data: RUC }));
+    const escribir = t.mock.method(db, 'query', async () => ({ rows: [], rowCount: 1 }));
+    const propio = { id: 5, nombreRazonSocial: 'NOMBRE PROPIO', direccion: null, telefono: '900000001' };
+    const [a, b] = await Promise.all([1, 2].map(() => clientes.completarDireccionFiscal(propio, 'RUC', '20000000001')));
+    assert.deepEqual([a, b], [1, 2].map(() => ({ ...propio, direccion: 'AV. LIMA 123', direccionCompletada: true })));
+    assert.deepEqual([get.mock.callCount(), escribir.mock.callCount()], [1, 2]);
+    // Persona de FARENET (sin cliente propio) y consulta sin registro: no se escribe.
+    await clientes.completarDireccionFiscal({ ...propio, id: undefined }, 'RUC', '20000000001');
+    await clientes.completarDireccionFiscal(propio, 'RUC', '20000000001', { guardar: false });
+    assert.equal(await clientes.completarDireccionFiscal(propio, 'DNI', '40000001'), propio);
+    assert.equal(await clientes.completarDireccionFiscal(null, 'RUC', '20000000001'), null);
+    assert.deepEqual([get.mock.callCount(), escribir.mock.callCount()], [1, 2]);
+    // Si no se puede guardar, la dirección igual llega al formulario.
+    t.mock.method(console, 'warn', () => {});
+    escribir.mock.mockImplementation(async () => { throw new Error('sin base'); });
+    assert.equal((await clientes.completarDireccionFiscal(propio, 'RUC', '20000000001')).direccion, 'AV. LIMA 123');
+});
+
 // Servidor HTTP local con el contrato de Web Tablet: comprueba lo que viaja de verdad por la red.
 test('API de FARENET: POST multipart, token en el servidor y mismos datos para el formulario', async (t) => {
     conToken(t);

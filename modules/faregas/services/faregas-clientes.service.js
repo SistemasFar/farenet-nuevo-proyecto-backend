@@ -476,6 +476,44 @@ exports.buscarVehiculoPorPlaca = async (placa, opciones = {}) => {
     return result;
 };
 
+const DIRECCION_VACIA = /^[-\s]*$/;
+const direccionesConsultadas = new Map(); // RUC -> { vence, consulta }: evita repetir la misma consulta externa.
+
+/**
+ * Un registro propio puede tener el nombre y no la dirección fiscal. Para RUC se pide sólo ese dato al proveedor autorizado.
+ * El nombre, el correo y el teléfono propios no cambian; si el proveedor falla o no la tiene, se devuelve el registro igual.
+ * El DNI no se consulta: su proveedor no entrega dirección.
+ */
+exports.completarDireccionFiscal = async (persona, tipoDocumento, nroDocumento, { guardar = true } = {}) => {
+    const ruc = texto(nroDocumento);
+    if (!persona || !DIRECCION_VACIA.test(texto(persona.direccion))) return persona;
+    if (texto(tipoDocumento).toUpperCase() !== 'RUC' || !/^\d{11}$/.test(ruc)) return persona;
+
+    const ahora = Date.now();
+    for (const [clave, { vence }] of direccionesConsultadas) if (vence <= ahora) direccionesConsultadas.delete(clave);
+    if (!direccionesConsultadas.has(ruc)) {
+        const entrada = { vence: ahora + 60 * 1000, consulta: consultaIdentidad.consultarIdentidad('RUC', ruc) };
+        direccionesConsultadas.set(ruc, entrada);
+        // Una respuesta sirve diez minutos; un fallo se reintenta al minuto.
+        entrada.consulta.then(({ datos }) => { if (datos) entrada.vence = ahora + 10 * 60 * 1000; }, () => {});
+    }
+    const { datos } = await direccionesConsultadas.get(ruc).consulta;
+    const direccion = texto(datos?.direccion);
+    if (!direccion) return persona;
+
+    if (guardar && persona.id) {
+        try {
+            await db.query(`
+                UPDATE fg_cliente SET direccion = $1, fecha_modificacion = CURRENT_TIMESTAMP
+                WHERE id = $2 AND COALESCE(direccion, '') ~ '^[-[:space:]]*$'
+            `, [direccion, persona.id]);
+        } catch (fallo) {
+            console.warn('No se pudo guardar la dirección fiscal consultada.', { codigo: fallo.code || null });
+        }
+    }
+    return { ...persona, direccion, direccionCompletada: true };
+};
+
 /**
  * Consulta un documento de cliente con estrategia Local-First (fg_cliente)
  * y fallback externo a SUNAT (RUC 11 dígitos) o RENIEC/DNI (8 dígitos).
@@ -507,12 +545,15 @@ exports.consultarDocumento = async (tipoDocumento, numeroDocumento, opciones = {
     if (documentoInvalido) throw new Error('DOCUMENTO_INVALIDO');
 
     // 1. FAREGAS FIRST: buscar en fg_cliente
-    const clientePropio = opciones.omitirBusquedaLocal
+    const registroPropio = opciones.omitirBusquedaLocal
         ? null
         : await exports.buscarClientePropio(tipoNormalizado, docNormalizado, {
             incluirFacturacionHistorica: false
         });
-    if (clientePropio && clientePropio.nombreRazonSocial) {
+    if (registroPropio && registroPropio.nombreRazonSocial) {
+        const clientePropio = await exports.completarDireccionFiscal(registroPropio, tipoNormalizado, docNormalizado, {
+            guardar: opciones.registrarCliente !== false
+        });
         const cliente = {
             documento: docNormalizado,
             tipoDocumento: tipoNormalizado,
@@ -526,7 +567,9 @@ exports.consultarDocumento = async (tipoDocumento, numeroDocumento, opciones = {
         return {
             encontrado: true,
             origen: 'FAREGAS',
-            mensaje: 'Datos recuperados de Faregas.',
+            mensaje: clientePropio.direccionCompletada
+                ? 'Datos recuperados de Faregas. La dirección fiscal se obtuvo de la consulta RUC.'
+                : 'Datos recuperados de Faregas.',
             tipoDocumento: tipoNormalizado,
             numeroDocumento: docNormalizado,
             cliente,

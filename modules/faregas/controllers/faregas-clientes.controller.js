@@ -42,7 +42,7 @@ exports.autocompletarPersona = async (req, res) => {
                 data: {
                     origen: 'FAREGAS',
                     clienteExistente: true,
-                    ...cliente
+                    ...await clientesService.completarDireccionFiscal(cliente, tipoDocumento, nroDocumento)
                 }
             });
         }
@@ -55,7 +55,7 @@ exports.autocompletarPersona = async (req, res) => {
                 data: {
                     origen: 'FARENET',
                     clienteExistente: false,
-                    ...persona
+                    ...await clientesService.completarDireccionFiscal(persona, tipoDocumento, nroDocumento, { guardar: false })
                 }
             });
         }
