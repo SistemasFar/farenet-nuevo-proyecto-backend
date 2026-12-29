@@ -17,6 +17,7 @@ El detalle está en Git: `git log test_final`. Las migraciones se explican en [S
 | 22 de diciembre | Rectificar correlativos (022), nombres de los archivos descargados y retiro del botón de llave | Commits "rectificación" de `test_final` y `test` en ambos repositorios |
 | 23 de diciembre | Rediseño según la imagen aprobada, nombres DG, panel histórico y certificados numerados protegidos | Commits "rediseño" y "panel histórico" de `test_final` y `test` |
 | 28 de diciembre | Dueño principal solo con nombre | Commits "dueño principal" de `test_final` y `test` en ambos repositorios |
+| 29 de diciembre | Consulta de DNI y RUC con la API de FARENET, la misma de Web Tablet | Commit "API de FARENET" de `test_final` y `test` en el backend |
 
 ## Recuperado el 22/12/2026
 

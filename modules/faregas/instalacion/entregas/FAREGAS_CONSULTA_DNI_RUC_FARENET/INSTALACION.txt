@@ -1,0 +1,51 @@
+FAREGAS_CONSULTA_DNI_RUC_FARENET_20261229
+FAREGAS consulta DNI y RUC con la API de FARENET que ya usa Web Tablet. No hace falta contratar Decolecta.
+Se instala sobre FAREGAS_CORRECCIONES_INTEGRALES_FINAL_20261228. Cambia un archivo de backend. No trae claves, frontend ni migraciones.
+
+ANTES: DATOS QUE HACEN FALTA (pidalos al responsable de la API de FARENET, puerto 5196)
+a) Permiso para que FAREGAS la use, y un token. Lo mejor es uno propio para FAREGAS. El de Web Tablet vence el 30/12/2029.
+b) Una direccion estable: nombre DNS o IP privada. La IP publica que usa Web Tablet ya cambio dos veces.
+c) Que el grupo de seguridad de esa maquina acepte el puerto 5196 desde FAREGAS (IP privada 172.31.46.83).
+No envie el token por chat, correo ni capturas.
+
+PASOS (PowerShell como administrador en la EC2 de FAREGAS)
+1. Probar la conexion, sin token. Debe decir TcpTestSucceeded : True
+   Test-NetConnection <direccion-de-la-api> -Port 5196
+   Si dice False, falta el punto c. No continue.
+2. Respaldar la configuracion y abrirla:
+   Copy-Item C:\FAREGAS\CONFIG\prevalidacion.env ("C:\FAREGAS\CONFIG\prevalidacion.env." + (Get-Date -Format yyyyMMdd-HHmmss) + ".bak")
+   notepad C:\FAREGAS\CONFIG\prevalidacion.env
+   Agregue al final estas tres lineas, sin comillas ni espacios, y guarde sin cambiar la codificacion:
+   API_DNI_PROVEEDOR=FARENET
+   API_DNI_URL=http://<direccion-de-la-api>:5196
+   API_DNI_FARENET_TOKEN=<token, sin la palabra Bearer>
+3. Comparar la huella con la del .sha256, extraer y entrar:
+   (Get-FileHash .\FAREGAS_CONSULTA_DNI_RUC_FARENET_20261229.zip -Algorithm SHA256).Hash
+   Expand-Archive .\FAREGAS_CONSULTA_DNI_RUC_FARENET_20261229.zip -DestinationPath C:\FAREGAS\INSTALL\CONSULTA
+   Set-Location C:\FAREGAS\INSTALL\CONSULTA
+   Get-ChildItem -Recurse | Unblock-File
+4. Prevalidar (solo lectura). Las tres claves deben decir CONFIGURADA y terminar en PREVALIDACION_APROBADA:
+   .\Administrar-Consulta.ps1 -Accion Prevalidar
+5. Instalar. Detiene unos segundos solo el Node de FAREGAS, que al arrancar lee el archivo y la configuracion:
+   $id = Get-Date -Format yyyyMMdd-HHmmss
+   .\Administrar-Consulta.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_CONSULTA
+6. Verificar y hacer una sola consulta real, con su propio documento. No muestra el numero ni los datos:
+   .\Administrar-Consulta.ps1 -Accion Verificar
+   .\Administrar-Consulta.ps1 -Accion Probar -Tipo DNI -Numero <su DNI>
+   Debe decir CONSULTA_APROBADA. Repita con -Tipo RUC.
+7. En FAREGAS, use la lupa con un documento que no este registrado.
+
+SI PROBAR FALLA
+- EXTERNO_NO_AUTORIZADO: el token no sirve o esta incompleto.
+- EXTERNO_TIMEOUT o ERROR_EXTERNO: direccion, puerto 5196 o servicio detenido.
+- Si corrige el .env despues del paso 5, el Node de FAREGAS debe volver a arrancar: use Revertir y luego Instalar con otro Id.
+
+ROLLBACK
+   .\Administrar-Consulta.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_CONSULTA
+   Vuelve al archivo anterior. Las tres lineas del .env pueden quedarse: la version anterior no las usa.
+
+AVISO
+   El diagnostico del paquete del 28/12 seguira diciendo que falta API_DNI_TOKEN. Esa es la clave de Decolecta y ya no hace falta.
+
+PLACA
+Web Tablet no consulta placas en ningun proveedor. FAREGAS ya busca la placa en los registros de FAREGAS y FARENET.

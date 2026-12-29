@@ -41,7 +41,7 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 | `PERFIL_SISTEMAS_RESTRINGIDO`, `CUENTA_SISTEMAS_PROTEGIDA` | Quien opera no tiene el perfil SISTEMAS | Pedirlo a alguien que lo tenga |
 | `PERFIL_PROPIO_NO_MODIFICABLE` | Se quiso cambiar el perfil de la propia cuenta | Pedirlo a otra persona autorizada |
 | `PRECIOS_INCONSISTENTES` | El precio sin IGV no corresponde al de venta | Volver a escribir el precio de venta |
-| `EXTERNO_NO_CONFIGURADO` | Falta `API_DNI_TOKEN` | Agregarlo a la configuración del servidor |
+| `EXTERNO_NO_CONFIGURADO` | Falta `API_DNI_TOKEN`, o `API_DNI_URL` y `API_DNI_FARENET_TOKEN` cuando el proveedor es `FARENET` | Agregarlos a la configuración del servidor y arrancar otra vez el Node de FAREGAS |
 
 ## Problemas ya resueltos
 

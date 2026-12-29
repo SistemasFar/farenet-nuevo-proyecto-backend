@@ -90,10 +90,10 @@ En **Configuración > Catálogo > Productos fiscales** se escribe solo el **prec
 
 ## Consulta de DNI y RUC
 
-La lupa busca primero en FAREGAS y FARENET. Si no está, el servidor consulta a Decolecta: el DNI trae nombres y apellidos, y el RUC, razón social y dirección fiscal.
+La lupa busca primero en FAREGAS y FARENET. Si no está, el servidor consulta a la API de FARENET (la de Web Tablet) o a Decolecta, según `API_DNI_PROVEEDOR`: el DNI trae nombres y apellidos, y el RUC, razón social y dirección fiscal.
 
 - Está en certificados, datos para facturación, duplicado, venta de chips, usuarios, empresas y campañas con RUC aliado. El dueño principal sigue llevando solo el nombre.
-- El token es `API_DNI_TOKEN`, en la configuración del servidor. Nunca llega al navegador ni a Git.
+- El token es `API_DNI_FARENET_TOKEN` o `API_DNI_TOKEN`, según el proveedor, en la configuración del servidor. Nunca llega al navegador ni a Git.
 - Espera hasta 6 segundos y admite 30 consultas por minuto y usuario. Si falla, los datos se escriben a mano.
 - Pregunta antes de reemplazar un nombre o una dirección ya escritos.
 - La placa se busca solo en FAREGAS y FARENET. No hay un proveedor externo configurado.

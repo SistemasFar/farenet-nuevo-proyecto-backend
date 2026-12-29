@@ -76,6 +76,48 @@ test('sin token no se llama al proveedor; el cliente se guarda sólo cuando corr
     assert.equal(get.mock.callCount(), llamadas);
 });
 
+// Servidor HTTP local con el contrato de Web Tablet: comprueba lo que viaja de verdad por la red.
+test('API de FARENET: POST multipart, token en el servidor y mismos datos para el formulario', async (t) => {
+    conToken(t);
+    t.after(() => { for (const c of ['PROVEEDOR', 'URL', 'FARENET_TOKEN']) delete process.env[`API_DNI_${c}`]; });
+    const recibidas = [];
+    let responder;
+    const api = await new Promise((ok) => { const s = http.createServer((req, res) => {
+        let cuerpo = ''; req.on('data', (d) => { cuerpo += d; }).on('end', () => {
+            recibidas.push({ metodo: req.method, url: req.url, tipo: req.headers['content-type'], clave: req.headers.authorization, cuerpo });
+            const [estado, datos] = responder(req.url); res.writeHead(estado, { 'content-type': 'application/json' }); res.end(JSON.stringify(datos));
+        });
+    }).listen(0, '127.0.0.1', () => ok(s)); });
+    t.after(() => new Promise((ok) => api.close(ok)));
+    process.env.API_DNI_PROVEEDOR = 'farenet';
+    process.env.API_DNI_URL = `http://127.0.0.1:${api.address().port}/`;
+    assert.equal((await consultarIdentidad('DNI', '40000001')).error, 'EXTERNO_NO_CONFIGURADO'); // La clave de Decolecta no se envía a FARENET.
+    process.env.API_DNI_FARENET_TOKEN = 'token-farenet';
+    responder = (url) => [200, url.endsWith('dni_premium') ? { status: true, nombres: 'ROSA ELENA', apellido_paterno: 'QUISPE', apellido_materno: 'MAMANI' }
+        : { status: true, ruc: '20000000001', razonSocial: 'TALLER DE PRUEBA S.A.C.', direccion: '-  -  -', departamento: 'LIMA', provincia: 'LIMA', distrito: 'SURCO' }];
+    assert.equal((await consultarIdentidad('DNI', '40000001')).datos.nombreRazonSocial, 'QUISPE MAMANI ROSA ELENA');
+    const ruc = await consultarIdentidad('RUC', '20000000001');
+    assert.deepEqual([ruc.datos.nombreRazonSocial, ruc.datos.direccion, ruc.datos.distrito], ['TALLER DE PRUEBA S.A.C.', null, 'SURCO']);
+    assert.deepEqual(recibidas.map((r) => [r.metodo, r.url, r.clave]), [['POST', '/api/Cliente/dni_premium', 'Bearer token-farenet'], ['POST', '/api/Cliente/ruc_premium', 'Bearer token-farenet']]);
+    for (const [r, campo, valor] of [[recibidas[0], 'dni', '40000001'], [recibidas[1], 'ruc', '20000000001']]) {
+        assert.match(r.tipo, /^multipart\/form-data; boundary=/);
+        assert.match(r.cuerpo, new RegExp(`name="${campo}"\\r\\n\\r\\n${valor}\\r\\n`));
+    }
+    t.mock.method(console, 'warn', () => {});
+    for (const [respuesta, esperado] of [[[200, { status: false }], 'NO_ENCONTRADO'], [[200, null], 'NO_ENCONTRADO'], [[401, {}], 'EXTERNO_NO_AUTORIZADO'], [[500, {}], 'ERROR_EXTERNO'], [[302, {}], 'ERROR_EXTERNO']]) {
+        responder = () => respuesta;
+        assert.equal((await consultarIdentidad('DNI', '40000001')).error, esperado);
+    }
+    const llamadas = recibidas.length;
+    for (const url of ['', 'no-es-url', 'ftp://127.0.0.1', 'http://u:p@127.0.0.1', 'http://127.0.0.1/otra']) {
+        process.env.API_DNI_URL = url;
+        assert.equal((await consultarIdentidad('DNI', '40000001')).error, 'EXTERNO_NO_CONFIGURADO', url);
+    }
+    process.env.API_DNI_PROVEEDOR = 'constructor';
+    assert.equal((await consultarIdentidad('DNI', '40000001')).error, 'EXTERNO_NO_CONFIGURADO');
+    assert.equal(recibidas.length, llamadas);
+});
+
 test('límite por usuario y ruta externa cerrada sin sesión', async (t) => {
     let reloj = 1e6;
     const limite = crearLimiteConsultas({ maximo: 2, ahora: () => reloj });
