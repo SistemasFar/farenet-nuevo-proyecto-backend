@@ -42,6 +42,8 @@ const {
     TRANSICIONES_ADMINISTRATIVAS,
     CONFIG_ANULACION_TECNICA
 } = require('./faregas-solicitudes-operacion.constants');
+const { notaCreditoTotal } = require('./faregas-certificado-impresion.policy');
+const { ESTADO_NOTA_SQL, NO_ENCONTRADO_EN_NUBEFACT_SQL } = require('./faregas-nubefact-historial.policy');
 const notificacionesService = require('./faregas-notificaciones.service');
 const nombresUsuario = require('./faregas-nombres-usuario.service');
 
@@ -442,7 +444,26 @@ const validarAccesoPlanta = async (executor, usuario, plantaKey, empresaKey = nu
 const esAnulacionInventario = row => row.tipo_operacion === 'ANULAR_COMPROBANTE'
     && row.certificado_id == null && row.datos_propuestos?.origen === 'VENTA_INVENTARIO';
 
-const esSolicitudOperativa = row => esAnulacionInventario(row)
+/**
+ * Invalidar un certificado cuya nota de crédito total no lo dejó sin efecto (rechazada, o no encontrada en NubeFact sin
+ * aceptación). Solo cambia el certificado, con solicitud, aprobación y ejecución de otro usuario; no toca el comprobante.
+ */
+const ORIGEN_REGULARIZACION = 'REGULARIZACION_NOTA_CREDITO';
+const esRegularizacionCertificado = row => row.tipo_operacion === 'ANULAR_CERTIFICADO'
+    && row.datos_propuestos?.origen === ORIGEN_REGULARIZACION;
+
+const notaCreditoPorRegularizar = async (executor, certificadoId) => {
+    if (await notaCreditoTotal(executor, certificadoId)) return null;
+    const { rows: [nota] } = await executor.query(`
+        SELECT nc.id, nc.nro_comprobante, nc.estado, ${NO_ENCONTRADO_EN_NUBEFACT_SQL('credito_id', 'nc.id')} AS no_encontrada
+        FROM fg_credito nc JOIN fg_facturacion f ON f.id = nc.facturacion_id
+        WHERE f.certificado_id = $1 AND LPAD(nc.motivo_codigo, 2, '0') IN ('01', '02')
+          AND ABS(nc.importe_total - f.importe_total) <= 0.02
+        ORDER BY nc.id DESC LIMIT 1`, [certificadoId]);
+    return nota && (nota.estado === 'RECHAZADO' || nota.no_encontrada) ? nota : null;
+};
+
+const esSolicitudOperativa = row => esAnulacionInventario(row) || esRegularizacionCertificado(row)
     || ['ANULAR_AMBOS', 'EMITIR_NOTA_CREDITO', 'RECTIFICAR_CERTIFICADO'].includes(row.tipo_operacion);
 
 const consultaContextoVentaInventario = `
@@ -804,6 +825,16 @@ const crearServicio = (database = db, config = {}) => {
             await validarRelacionEsquela(client, certificadoId, tipo);
         }
 
+        let regularizacion = null;
+        if (tipo === 'ANULAR_CERTIFICADO' && opciones.regularizacion === true) {
+            const nota = await notaCreditoPorRegularizar(client, certificadoId);
+            if (!nota) throw errorNegocio('REGULARIZACION_NO_APLICA', 409);
+            regularizacion = {
+                origen: ORIGEN_REGULARIZACION, notaCreditoId: Number(nota.id), notaCredito: nota.nro_comprobante,
+                estadoNotaCredito: nota.estado, noEncontradaEnNubefact: nota.no_encontrada
+            };
+        }
+
         // Exclusión mutua fiscal: verificar operaciones incompatibles para el mismo comprobante.
         if (contexto.facturacion_id) {
             if (tipo === 'EMITIR_NOTA_CREDITO') {
@@ -821,9 +852,9 @@ const crearServicio = (database = db, config = {}) => {
                 }
                 // No permitir nota de crédito si hay una nota pendiente o aceptada
                 const notaActiva = await client.query(`
-                    SELECT id FROM fg_credito
+                    SELECT id FROM fg_credito nc
                     WHERE facturacion_id = $1
-                      AND estado IN ('PENDIENTE', 'PENDIENTE_SUNAT', 'ACEPTADA', 'ERROR')
+                      AND ${ESTADO_NOTA_SQL('nc')} IN ('PENDIENTE', 'PENDIENTE_SUNAT', 'ACEPTADA', 'ERROR')
                     LIMIT 1
                 `, [contexto.facturacion_id]);
                 if (notaActiva.rowCount > 0) {
@@ -854,11 +885,11 @@ const crearServicio = (database = db, config = {}) => {
                 }
             }
         }
-        const datosPropuestos = operacionInventarioId ? { origen: 'VENTA_INVENTARIO', operacionId: operacionInventarioId } : validarDatosPropuestos(
+        const datosPropuestos = regularizacion || (operacionInventarioId ? { origen: 'VENTA_INVENTARIO', operacionId: operacionInventarioId } : validarDatosPropuestos(
             tipo,
             entrada?.datosPropuestos,
             camposRectificablesCertificado(contexto.tipo_certificado_clave)
-        );
+        ));
 
         const existenteIdempotente = await client.query(`
             SELECT * FROM fg_solicitud_operacion
@@ -1063,6 +1094,7 @@ const crearServicio = (database = db, config = {}) => {
         const permisos = alcance.permisos;
         const esPropia = row.usuario_solicitante === alcance.usuario.username;
         const esRectificacion = row.tipo_operacion === 'RECTIFICAR_CERTIFICADO';
+        const esRegularizacion = esRegularizacionCertificado(row);
         const esVentaInventario = esAnulacionInventario(row);
         const esAutorizacionNota = row.tipo_operacion === 'EMITIR_NOTA_CREDITO';
         const importeFinalSolicitud = evaluarImporteFinalCertificado(row);
@@ -1100,7 +1132,7 @@ const crearServicio = (database = db, config = {}) => {
             ? row.estado === 'APROBADA'
             : esVentaInventario ? row.estado === 'APROBADA' : ['APROBADA', 'REQUIERE_INTERVENCION', 'ERROR'].includes(row.estado);
         let puedeEjecutar = !esAutorizacionNota && estadoEjecutable && tienePermisoEjecucion
-            && (esRectificacion || !esPropia || permisosFaltantes.length === 0)
+            && (esRectificacion || !esPropia || (!esRegularizacion && permisosFaltantes.length === 0))
             && !bloqueoImporte;
 
         let motivoBloqueo = null;
@@ -1108,6 +1140,7 @@ const crearServicio = (database = db, config = {}) => {
             ? 'Autorización aprobada. La emisión automática se procesa mediante la cola fiscal persistente.'
             : 'Esta solicitud sólo autoriza la emisión; no ejecuta una anulación técnica.';
         else if (bloqueoImporte && ['APROBADA', 'REQUIERE_INTERVENCION', 'ERROR'].includes(row.estado)) motivoBloqueo = mensajeBloqueoImporte;
+        else if (esRegularizacion && esPropia) motivoBloqueo = 'La invalidación debe ejecutarla un usuario distinto del solicitante.';
         else if (!tienePermisoEjecucion) motivoBloqueo = `Falta el permiso ${permisoEjecucion}.`;
         else if (!esRectificacion && esPropia && permisosFaltantes.length > 0) motivoBloqueo = `La autoejecución exige los permisos: ${permisosFaltantes.join(', ')}.`;
         else if (row.estado === 'PENDIENTE_APROBACION') motivoBloqueo = 'La solicitud aún no está aprobada.';
@@ -1116,7 +1149,7 @@ const crearServicio = (database = db, config = {}) => {
         else if (row.tipo_operacion === TIPO_CERTIFICACION_ESQUELA) motivoBloqueo = 'Registro automático de una certificación por esquela emitida: no admite ejecución.';
         else if (row.estado === 'COMPLETADA') motivoBloqueo = 'La solicitud ya fue completada.';
         else if (esRectificacion && row.estado !== 'APROBADA') motivoBloqueo = 'La rectificación sólo puede ejecutarse cuando la solicitud está aprobada.';
-        else if (!esRectificacion && !esVentaInventario && row.tipo_operacion !== 'ANULAR_AMBOS') motivoBloqueo = 'El tipo de operación no admite ejecución fiscal.';
+        else if (!esRectificacion && !esVentaInventario && !esRegularizacion && row.tipo_operacion !== 'ANULAR_AMBOS') motivoBloqueo = 'El tipo de operación no admite ejecución fiscal.';
 
         let estadoFiscalActual = null;
         let resolucionFiscal = null;
@@ -1228,7 +1261,7 @@ const crearServicio = (database = db, config = {}) => {
             && !bloqueoImporte;
         const puedeAprobarYEjecutar = puedeAprobarSolicitud
             && !esAutorizacionNota
-            && !esRectificacion && !esVentaInventario
+            && !esRectificacion && !esVentaInventario && !esRegularizacion
             && permisos.has(PERMISOS_SOLICITUD.EJECUTAR_ANULACION_CERTIFICADO)
             && (!esAutoaprobacion || permisos.has(PERMISOS_SOLICITUD.AUTOEJECUTAR))
             && !bloqueoImporte;
@@ -1249,7 +1282,7 @@ const crearServicio = (database = db, config = {}) => {
                 && !permisos.has(PERMISOS_SOLICITUD.AUTOEJECUTAR)) {
                 motivoBloqueoAprobacion = `Emitir con una autorización propia exige el permiso ${PERMISOS_SOLICITUD.AUTOEJECUTAR}.`;
             }
-        } else if (!esAutorizacionNota && !esRectificacion && !esVentaInventario && !puedeAprobarYEjecutar) {
+        } else if (!esAutorizacionNota && !esRectificacion && !esVentaInventario && !esRegularizacion && !puedeAprobarYEjecutar) {
             motivoBloqueoAprobacion = !permisos.has(PERMISOS_SOLICITUD.EJECUTAR_ANULACION_CERTIFICADO)
                 ? `Falta el permiso ${PERMISOS_SOLICITUD.EJECUTAR_ANULACION_CERTIFICADO} para ejecutar la anulación total.`
                 : `La autoejecución exige el permiso ${PERMISOS_SOLICITUD.AUTOEJECUTAR}.`;
@@ -1340,6 +1373,12 @@ const crearServicio = (database = db, config = {}) => {
             }
         };
     };
+
+    const crearRegularizacionCertificado = async (entrada, userContext) =>
+        crear({ ...entrada, tipoOperacion: 'ANULAR_CERTIFICADO', datosPropuestos: null }, userContext, { regularizacion: true });
+
+    const ejecutarInvalidacionCertificado = async (id, entrada, userContext) =>
+        ejecutarAnulacionCertificado(id, entrada, userContext, { soloRegularizacion: true });
 
     const crearAnulacionTotal = async (entrada, userContext) => {
         const tipo = String(entrada?.tipoOperacion || '').trim().toUpperCase();
@@ -1648,7 +1687,7 @@ const crearServicio = (database = db, config = {}) => {
         return false;
     };
 
-    const ejecutarAnulacionCertificado = async (id, entrada, userContext) => conTransaccion(async (client) => {
+    const ejecutarAnulacionCertificado = async (id, entrada, userContext, { soloRegularizacion = false } = {}) => conTransaccion(async (client) => {
         const solicitudId = enteroPositivo(id, 'SOLICITUD_ID_INVALIDO');
         const usuario = await obtenerUsuarioActual(client, userContext);
         const permisos = await obtenerPermisos(client, usuario.perfil_id);
@@ -1671,7 +1710,7 @@ const crearServicio = (database = db, config = {}) => {
         }
 
         // Tipo de operación permitido
-        if (row.tipo_operacion !== 'ANULAR_CERTIFICADO') {
+        if (row.tipo_operacion !== 'ANULAR_CERTIFICADO' || (soloRegularizacion && !esRegularizacionCertificado(row))) {
             throw errorNegocio('TIPO_OPERACION_INVALIDO_PARA_EJECUCION', 409, { tipo: row.tipo_operacion });
         }
 
@@ -1732,8 +1771,8 @@ const crearServicio = (database = db, config = {}) => {
             { certificadoId: cert.id, operacion: 'ANULACION_TECNICA' }
         );
 
-        // Verificación de integración / procedimiento externo
-        if (!esTipoPermitidoParaAnulacionLocal(cert.tipo_certificado_clave)) {
+        // Verificación de integración / procedimiento externo. La regularización ya fue verificada y aprobada para este caso.
+        if (!esRegularizacionCertificado(row) && !esTipoPermitidoParaAnulacionLocal(cert.tipo_certificado_clave)) {
             // El certificado permanece con estado = 'EMITIDO' intacto.
             // La solicitud NO se marca como COMPLETADA.
             // Pasa a REQUIERE_INTERVENCION (o se conserva si ya estaba allí),
@@ -3366,6 +3405,8 @@ const crearServicio = (database = db, config = {}) => {
         cancelar,
         historial,
         ejecutarAnulacionCertificado,
+        crearRegularizacionCertificado,
+        ejecutarInvalidacionCertificado,
         ejecutarRectificacionCertificado,
         ejecutarAnulacionTotal,
         ejecutarAnulacionVenta,

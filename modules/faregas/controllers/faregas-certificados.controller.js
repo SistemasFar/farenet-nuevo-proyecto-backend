@@ -365,6 +365,7 @@ exports.confirmarVehiculoBorrador = async (req, res) => {
         if (e.message === 'CERTIFICADO_NO_EDITABLE') return res.status(409).json({ ok: false, message: 'El certificado ya no se encuentra en estado BORRADOR.' });
         if (e.message === 'DATOS_PREVIOS_NO_EDITABLES') return res.status(409).json({ ok: false, message: 'Los datos técnicos ya no se pueden modificar porque la facturación del certificado ya fue iniciada.' });
         if (e.message === 'ANIO_MODELO_MAYOR_QUE_FABRICACION') return res.status(400).json({ ok: false, message: 'El Año Modelo no puede ser mayor que el Año de Fabricación.' });
+        if (e.code === 'GNV_COMBUSTIBLE_SIN_CAMBIO') return res.status(400).json({ ok: false, codigo: e.code, message: e.detalles.mensaje, detalles: e.detalles });
         if (e.message === 'VEHICULO_MAESTRO_INCOMPLETO') return res.status(400).json({ ok: false, message: 'Complete y valide los datos técnicos obligatorios antes de confirmar el maestro vehicular.' });
         if (e.message === 'GLP_INICIAL_COMBUSTIBLE_INVALIDO' || e.code === 'GLP_INICIAL_COMBUSTIBLE_INVALIDO') {
             return res.status(400).json({
@@ -486,20 +487,6 @@ exports.guardarGNV = async (req, res) => {
                 message: 'La sede del certificado no está habilitada para certificados GNV.'
             });
         }
-        if (error.code === 'GNV_COMBUSTIBLE_SIN_CAMBIO' || error.message === 'GNV_COMBUSTIBLE_SIN_CAMBIO') {
-            return res.status(400).json({
-                ok: false,
-                codigo: 'GNV_COMBUSTIBLE_SIN_CAMBIO',
-                message: 'El combustible después de la conversión debe ser diferente al combustible original.'
-            });
-        }
-        if (error.code === 'GNV_PESO_NETO_SIN_CAMBIO' || error.message === 'GNV_PESO_NETO_SIN_CAMBIO') {
-            return res.status(400).json({
-                ok: false,
-                codigo: 'GNV_PESO_NETO_SIN_CAMBIO',
-                message: 'El peso neto después de la conversión debe ser diferente al peso original.'
-            });
-        }
         res.status(400).json({ ok: false, message: error.message });
     }
 };
@@ -536,6 +523,9 @@ exports.actualizarPasoBorrador = async (req, res) => {
         if (e.message === 'CERTIFICADO_NO_EDITABLE') return res.status(409).json({ ok: false, message: 'El certificado ya no se encuentra en estado BORRADOR.' });
         if (e.message === 'DATOS_PREVIOS_NO_EDITABLES') return res.status(409).json({ ok: false, message: 'Los datos técnicos ya no son editables después de confirmar el pago o la facturación.' });
         if (e.message === 'PASO_INVALIDO') return res.status(400).json({ ok: false, message: 'El paso indicado no es válido.' });
+        if (['GNV_COMBUSTIBLE_SIN_CAMBIO', 'GNV_PESO_NETO_SIN_CAMBIO', 'GLP_INICIAL_COMBUSTIBLE_INVALIDO'].includes(e.code)) {
+            return res.status(400).json({ ok: false, codigo: e.code, message: e.detalles.mensaje, detalles: e.detalles });
+        }
         if (e.message === 'TRANSICION_PASO_INVALIDA') return res.status(409).json({ ok: false, message: 'No se puede omitir un paso sin guardar el anterior.' });
         console.error(e);
         res.status(500).json({ ok: false, message: 'Error interno del servidor' });
@@ -606,21 +596,6 @@ exports.guardarGLP = async (req, res) => {
         res.json({ ok: true, message: 'Datos GLP guardados' });
     } catch (error) {
         console.error('Error en guardarGLP:', error);
-        if (error.code === 'GLP_COMBUSTIBLE_SIN_CAMBIO' || error.message === 'GLP_COMBUSTIBLE_SIN_CAMBIO') {
-            return res.status(400).json({
-                ok: false,
-                codigo: 'GLP_COMBUSTIBLE_SIN_CAMBIO',
-                message: 'El combustible original debe ser diferente a BI-COMBUSTIBLE GLP, que es el resultado de la conversión.'
-            });
-        }
-        if (error.code === 'GLP_INICIAL_COMBUSTIBLE_INVALIDO' || error.message === 'GLP_INICIAL_COMBUSTIBLE_INVALIDO') {
-            return res.status(400).json({
-                ok: false,
-                code: 'GLP_INICIAL_COMBUSTIBLE_INVALIDO',
-                codigo: 'GLP_INICIAL_COMBUSTIBLE_INVALIDO',
-                message: 'Para GLP INICIAL solo se aceptan GASOLINA o DIESEL como combustible original.'
-            });
-        }
         res.status(400).json({ ok: false, message: error.message });
     }
 };

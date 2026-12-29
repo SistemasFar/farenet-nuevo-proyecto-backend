@@ -17,6 +17,9 @@ const {
 } = require('../integrations/nubefact-faregas.adapter');
 const { esDocumentoBaseOperable } = require('./faregas-documento-tributario-policy');
 const {
+    conservarEstadoTrasConsulta, esDocumentoNoEncontrado, ESTADO_NOTA_SQL, NO_ENCONTRADO_EN_NUBEFACT_SQL
+} = require('./faregas-nubefact-historial.policy');
+const {
     modoDemoCompartido,
     obtenerSedeDemo,
     verificarDocumentoRelacionadoCompartido
@@ -312,6 +315,7 @@ const respuestaNota = (row, tipo) => ({
     intentos: Number(row.intentos || 0),
     fechaEmision: row.fecha_creacion || null,
     usuarioEmisor: row.usuario_creacion || null,
+    noEncontradaEnNubefact: row.no_encontrada_nubefact === true,
     anulacionEnPlazo: row.anulacion_en_plazo === true,
     anulacionHastaMs: row.anulacion_hasta_ms == null ? null : Number(row.anulacion_hasta_ms)
 });
@@ -665,8 +669,22 @@ const esResultadoInciertoProveedor = (resultado) => (
         .includes(String(resultado.reason || '').trim().toUpperCase())
 );
 
+const SELECT_NOTA = (tabla) => tabla === 'fg_credito'
+    ? `SELECT n.*, ${ESTADO_NOTA_SQL('n')} AS estado_historial, ${NO_ENCONTRADO_EN_NUBEFACT_SQL('credito_id', 'n.id')} AS no_encontrada_nubefact FROM fg_credito n`
+    : `SELECT n.*, n.estado AS estado_historial, ${NO_ENCONTRADO_EN_NUBEFACT_SQL('debito_id', 'n.id')} AS no_encontrada_nubefact FROM ${tabla} n`;
+
+/** Nota con el estado que respalda su historial, no el que dejó una consulta sin respuesta. */
+const notaSegunHistorial = (row, tipo) => respuestaNota({ ...row, estado: row.estado_historial }, tipo);
+
 const completarNota = async (reserva, resultado, userContext, opciones = {}) => {
     const respuesta = limpiarRespuestaProveedor(resultado.data) || {};
+    // Consultar una nota ya generada y no obtener respuesta (o que ya no exista en NubeFact) no es un rechazo: se deja
+    // constancia en su historial y no se toca el estado fiscal, el certificado ni la solicitud.
+    if (opciones.esConsulta && conservarEstadoTrasConsulta(reserva.nota, resultado)) {
+        await finalizarOperacion(db, reserva.operacionId, resultado, respuesta);
+        const { rows: [actual] } = await db.query(`${SELECT_NOTA(reserva.meta.tabla)} WHERE n.id = $1`, [reserva.nota.id]);
+        return notaSegunHistorial(actual, reserva.tipo);
+    }
     const estadoProveedor = mapearEstadoProveedor(resultado, 'DOCUMENTO_RELACIONADO');
     const estado = esResultadoInciertoProveedor(resultado) ? 'PENDIENTE' : estadoProveedor;
     const tipoNormalizado = String(reserva.tipo || '').trim().toUpperCase();
@@ -806,9 +824,10 @@ exports.reintentarNota = async (certificadoId, tipo, notaId, userContext, data =
     const meta = TIPOS[tipoNormalizado];
     if (tipoNormalizado === 'CREDITO') await validarPermisoNotaCredito(db, userContext);
     const facturacion = await validarAccesoFacturacion(db, certificadoId, userContext);
-    const actual = await db.query(`SELECT * FROM ${meta.tabla} WHERE id=$1 AND facturacion_id=$2`, [notaId, facturacion.id]);
+    const actual = await db.query(`${SELECT_NOTA(meta.tabla)} WHERE n.id=$1 AND n.facturacion_id=$2`, [notaId, facturacion.id]);
     if (actual.rowCount === 0) throw errorNegocio('NOTA_NO_ENCONTRADA', 404);
-    const accion = resolverAccionReintentoNota(actual.rows[0].estado);
+    // Una nota ya generada nunca se vuelve a emitir porque la hayan eliminado en NubeFact.
+    const accion = resolverAccionReintentoNota(actual.rows[0].estado_historial);
     if (accion === 'CONSULTAR') {
         return exports.consultarNota(certificadoId, tipoNormalizado, notaId, userContext, dependencies);
     }
@@ -909,7 +928,7 @@ exports.consultarNota = async (certificadoId, tipo, notaId, userContext, depende
     const resultado = await proveedor.consultarComprobante(reserva.payload, {
         credentials: reserva.credentials
     });
-    return completarNota(reserva, resultado, userContext, { lanzarError: false });
+    return completarNota(reserva, resultado, userContext, { lanzarError: false, esConsulta: true });
 };
 
 // Entrada exclusiva del reconciliador. Nunca emite: sólo consulta una nota ya
@@ -975,16 +994,16 @@ exports.reconciliarNotaPendiente = async (notaId, dependencies = {}) => {
         payload,
         operacionId,
         solicitudId: solicitudRelacionada.rows[0]?.id ? Number(solicitudRelacionada.rows[0].id) : null
-    }, resultado, { username }, { lanzarError: false });
+    }, resultado, { username }, { lanzarError: false, esConsulta: true });
 };
 
 exports.listarDocumentos = async (certificadoId, userContext) => {
     const facturacion = await validarAccesoFacturacion(db, certificadoId, userContext);
     const [creditos, debitos, anulaciones] = await Promise.all([
-        db.query(`SELECT *, (clock_timestamp() >= fecha_creacion
-            AND clock_timestamp() < fecha_creacion + INTERVAL '24 hours') AS anulacion_en_plazo,
-            (EXTRACT(EPOCH FROM (fecha_creacion + INTERVAL '24 hours')::timestamptz) * 1000) AS anulacion_hasta_ms
-            FROM fg_credito WHERE facturacion_id = $1 ORDER BY id DESC`, [facturacion.id]),
+        db.query(`SELECT n.*, (clock_timestamp() >= n.fecha_creacion
+            AND clock_timestamp() < n.fecha_creacion + INTERVAL '24 hours') AS anulacion_en_plazo,
+            (EXTRACT(EPOCH FROM (n.fecha_creacion + INTERVAL '24 hours')::timestamptz) * 1000) AS anulacion_hasta_ms
+            FROM (${SELECT_NOTA('fg_credito')}) n WHERE n.facturacion_id = $1 ORDER BY n.id DESC`, [facturacion.id]),
         db.query(`SELECT *, (clock_timestamp() >= fecha_creacion
             AND clock_timestamp() < fecha_creacion + INTERVAL '24 hours') AS anulacion_en_plazo,
             (EXTRACT(EPOCH FROM (fecha_creacion + INTERVAL '24 hours')::timestamptz) * 1000) AS anulacion_hasta_ms
@@ -999,7 +1018,7 @@ exports.listarDocumentos = async (certificadoId, userContext) => {
         // La pantalla retira nota y anulación; el historial y los PDF se siguen consultando.
         reemplazadoPorEsquela: await require('./faregas-certificado-esquela.service').reemplazoVigente(db, facturacion.certificado_id),
         notas: [
-            ...creditos.rows.map(row => respuestaNota(row, 'CREDITO')),
+            ...creditos.rows.map(row => notaSegunHistorial(row, 'CREDITO')),
             ...debitos.rows.map(row => respuestaNota(row, 'DEBITO'))
         ].sort((a, b) => b.id - a.id),
         anulaciones: anulaciones.rows.map(row => ({
@@ -1182,6 +1201,11 @@ exports.consultarFacturacion = async (certificadoId, userContext, dependencies =
     const proveedor = dependencies.nubefactService || nubefactService;
     const resultado = await proveedor.consultarComprobante(payload, { credentials: configuracion.credentials });
     const respuesta = limpiarRespuestaProveedor(resultado.data) || {};
+    // Igual que con las notas: un comprobante ya generado que NubeFact no encuentra no pasa a rechazado.
+    if (conservarEstadoTrasConsulta(facturacion, resultado)) {
+        await finalizarOperacion(db, operacionId, resultado, respuesta);
+        return { estado: resultado.status, estadoComprobante: facturacion.estado, noEncontradoEnNubefact: esDocumentoNoEncontrado(resultado), respuesta };
+    }
     const estadoProveedor = mapearEstadoProveedor(resultado, 'FACTURACION');
     const anuladaPorProveedor = respuesta.anulado === true || respuesta.anulado === 'true';
     const estadoPersistido = estadoProveedor === 'ERROR'
@@ -1385,8 +1409,17 @@ exports.generarAnulacionOperacion = async (operacionId, data, userContext, depen
     return generarAnulacionConAcceso(operacionId, { motivo: data.motivo }, userContext, dependencies, validarAccesoFacturacionOperacion);
 };
 
-const completarAnulacion = async (reserva, resultado, userContext) => {
+const completarAnulacion = async (reserva, resultado, userContext, { esConsulta = false } = {}) => {
     const respuesta = limpiarRespuestaProveedor(resultado.data) || {};
+    // Una baja ya enviada conserva su ticket y su estado si NubeFact no encuentra el documento o no responde.
+    if (esConsulta && conservarEstadoTrasConsulta(reserva.anulacion, resultado)) {
+        await finalizarOperacion(db, reserva.operacionId, resultado, respuesta);
+        return {
+            id: Number(reserva.anulacion.id), estado: reserva.anulacion.estado, ticketSunat: reserva.anulacion.ticket_sunat || null,
+            respuesta, anulacionFiscalConfirmada: reserva.anulacion.estado === 'ACEPTADO',
+            noEncontradoEnNubefact: esDocumentoNoEncontrado(resultado)
+        };
+    }
     const esVenta = !reserva.facturacion.certificado_id && reserva.objetivo.tipo === 'FACTURACION';
     const estado = esVenta && esResultadoInciertoProveedor(resultado)
         ? 'PENDIENTE' : mapearEstadoProveedor(resultado, 'DOCUMENTO_RELACIONADO');
@@ -1520,7 +1553,7 @@ const consultarAnulacionConAcceso = async (referenciaId, anulacionId, userContex
     });
     const proveedor = dependencies.nubefactService || nubefactService;
     const resultado = await proveedor.consultarAnulacion(payload, { credentials: configuracion.credentials });
-    return completarAnulacion({ facturacion, objetivo, anulacion, payload, operacionId }, resultado, userContext);
+    return completarAnulacion({ facturacion, objetivo, anulacion, payload, operacionId }, resultado, userContext, { esConsulta: true });
 };
 
 exports.consultarAnulacion = async (certificadoId, anulacionId, userContext, dependencies = {}) =>

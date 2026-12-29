@@ -27,6 +27,7 @@ router.post('/:id/rechazar', controller.rechazar);
 router.post('/:id/cancelar', controller.cancelar);
 router.post('/:id/ejecutar-anulacion-total', controller.ejecutarAnulacionTotal);
 router.post('/:id/ejecutar-anulacion-venta', controller.ejecutarAnulacionVenta);
+router.post('/:id/ejecutar-invalidacion-certificado', controller.ejecutarInvalidacionCertificado);
 router.post('/:id/ejecutar-rectificacion', rectificacionesController.ejecutar);
 router.post('/:id/ejecutar', controller.ejecutarAnulacionTotal);
 router.get('/:id/eventos', controller.historial);

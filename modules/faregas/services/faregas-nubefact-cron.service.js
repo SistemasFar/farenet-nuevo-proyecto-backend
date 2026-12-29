@@ -46,14 +46,7 @@ const textoProveedor = (resultado) => {
         .join(' | ');
 };
 
-const esDocumentoNoEncontrado = (resultado) => {
-    const mensaje = textoProveedor(resultado).toLowerCase();
-    return mensaje.includes('documento no existe')
-        || mensaje.includes('documento inexistente')
-        || mensaje.includes('no se encontro el documento')
-        || mensaje.includes('no se encontró el documento')
-        || mensaje.includes('comprobante no existe');
-};
+const { esDocumentoNoEncontrado } = require('./faregas-nubefact-historial.policy');
 
 const reclamarLote = async ({
     database,

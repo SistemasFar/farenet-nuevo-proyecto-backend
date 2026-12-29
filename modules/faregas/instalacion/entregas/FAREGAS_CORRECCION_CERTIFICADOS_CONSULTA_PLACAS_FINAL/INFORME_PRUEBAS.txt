@@ -1,0 +1,39 @@
+FAREGAS_CORRECCION_CERTIFICADOS_CONSULTA_PLACAS_FINAL
+Informe de pruebas, 29/12/2026
+Laboratorio: PostgreSQL 17 local. No se usaron datos de produccion.
+NubeFact, SUNAT y la lectura de FARENET fueron SIMULADOS. No se emitio, elimino ni consulto nada real.
+
+RESULTADO
+- Backend: 473 aprobadas, 0 fallidas, 39 omitidas (las omitidas son las suites que necesitan PostgreSQL; se corren aparte).
+- Frontend: 998 aprobadas, 0 fallidas. TypeScript sin errores.
+- PostgreSQL 17 por HTTP: borradores y notas de credito 19 de 19, y placas con datos parciales 7 de 7.
+- Otras 24 suites con PostgreSQL 17 (pagos, chips, descuentos, correlativos, kardex, esquela, rectificacion, anulaciones, perfiles,
+  reportes, direccion fiscal): todas aprobadas.
+- Siguen fallando 5 suites antiguas que arman su propia base con un esquema viejo: cortesia-transaccion, spot-cierre,
+  perfiles-dashboard, usuarios-integridad y contingencia.pg. Ya fallaban antes de este trabajo y no se corrigieron.
+
+QUE SE COMPROBO EN CERTIFICADOS
+- Nota emitida en DEMO y luego borrada: al consultarla no pasa a rechazada, conserva numero y enlace, y el certificado sigue bloqueado.
+- Nota antigua marcada RECHAZADO por "no existe": bloquea. El registro guardado no cambia.
+- Rechazo real, nota parcial, motivo 03, pendiente sin archivo o con error: no bloquean.
+- Comprobante borrado en NubeFact sin nota: avisa, no se anula y el certificado sigue disponible.
+- Vista previa y PDF responden 409 tambien llamando directo al servidor. La nota se sigue abriendo.
+- Archivo de la nota inexistente: 404 con mensaje claro.
+- Invalidacion administrativa: la rechazan sin nota aplicable, sin aprobacion, desde otra sede y si la ejecuta el mismo solicitante.
+
+QUE SE COMPROBO EN PLACAS
+- ABC123 en GNV inicial con historial ya convertido: consulta, guarda, se completa y avanza.
+- Borrador ya guardado con el dato incompatible: abre, guarda, no avanza ni se emite hasta corregirlo, y se puede anular.
+- Placa nueva; combustibles iguales, distintos y vacios; pesos iguales; GLP inicial; anual y Conformidad sin cambios.
+
+INSTALADOR (simulado en Linux con PowerShell 7)
+- Se armo un servidor con los paquetes entregados hasta 20261229-172834. Instala, verifica y revierte. Al revertir queda identico.
+- Se niega sin autorizacion, con el paquete alterado, con otra version, con un archivo distinto, si falta una entrega anterior o si
+  ya esta instalado.
+- Si FAREGAS no arranca despues del cambio, restaura solo la version anterior.
+
+LIMITES
+- El instalador no se ejecuto en Windows PowerShell 5.1 ni en la EC2, y no se leyo la base de AWS.
+- No se comprobo en vivo como responde NubeFact por un documento borrado. Se reconoce por su codigo 24 o por el texto "no existe".
+- En DEMO, SUNAT nunca acepta la nota. Alli bloquea la nota total ya generada.
+- Un certificado que ya se descargo antes no se puede retirar de la computadora de quien lo tiene.

@@ -1,0 +1,46 @@
+FAREGAS_CORRECCION_CERTIFICADOS_CONSULTA_PLACAS_FINAL
+Se instala sobre lo que esta hoy en AWS: FAREGAS_CORRECCION_BORRADORES_NOTAS_CREDITO_20261229 (instalacion 20261229-172834).
+Si falta esa entrega, o un archivo no se reconoce, se detiene sin cambiar nada.
+
+QUE CAMBIA
+- Si la nota de credito total se genero y despues se borro en NubeFact, el certificado sigue bloqueado: no se ve, imprime ni descarga.
+  Vale tambien para notas antiguas que quedaron como RECHAZADO por esa causa. El registro guardado no se modifica.
+- El panel avisa cuando NubeFact ya no encuentra el comprobante o la nota. Borrar en NubeFact no cuenta como anulacion.
+- Si la nota fue rechazada de verdad, se puede pedir la invalidacion del certificado desde el panel. Otro usuario con permiso la
+  aprueba y otro distinto del solicitante la ejecuta en Solicitudes. No cambia el comprobante ni la nota.
+- Consultar una placa y guardar el borrador ya no se detienen por combustibles o pesos iguales. El dato incompatible queda vacio y
+  se completa a mano. Se exige al pasar del paso Vehiculo y al emitir.
+- Backend: 12 archivos (1 nuevo). Frontend: carpeta nueva fg-placas-v1.
+
+QUE NO CAMBIA
+- La consulta automatica de pendientes (cron) sigue apagada y su archivo no se toca. Su ajuste esta solo en el repositorio.
+- No trae migraciones, claves ni cambios en archivos .env. No corrige ni borra registros anteriores.
+- NubeFact, API de FARENET, series, EUREKA, Web Tablet, FARENET, FARECOM, IIS y la instancia.
+
+REINICIO
+Node solo lee los archivos al arrancar. El instalador detiene y arranca unicamente el Node de FAREGAS (puerto 3001) con su tarea
+FAREGAS-Prevalidacion. Tiempo estimado: menos de un minuto. Espera como maximo 2 minutos; si FAREGAS no responde, restaura solo la
+version anterior.
+
+PASOS (PowerShell como administrador en la EC2 de FAREGAS, en la carpeta donde copio el ZIP)
+1. Comparar la huella con la del archivo .sha256 entregado:
+   (Get-FileHash .\FAREGAS_CORRECCION_CERTIFICADOS_CONSULTA_PLACAS_FINAL.zip -Algorithm SHA256).Hash
+2. Extraer y entrar en la carpeta:
+   Expand-Archive .\FAREGAS_CORRECCION_CERTIFICADOS_CONSULTA_PLACAS_FINAL.zip -DestinationPath C:\FAREGAS\INSTALL\PLACAS
+   Set-Location C:\FAREGAS\INSTALL\PLACAS
+   Get-ChildItem -Recurse | Unblock-File
+3. Revisar el caso reportado (solo lectura). Guarda un archivo DIAGNOSTICO en la misma carpeta:
+   .\Administrar-Actualizacion.ps1 -Accion Diagnosticar -Certificado DG-41-017845
+4. Prevalidar (solo lectura). Debe terminar en PREVALIDACION_APROBADA 12:
+   .\Administrar-Actualizacion.ps1 -Accion Prevalidar
+   Si se detiene, no continue: envie esa salida completa. No se modifico nada.
+5. Instalar, sin nadie emitiendo. El respaldo queda en C:\FAREGAS\INSTALL\PLACAS_RESPALDOS\<Id>:
+   $id = Get-Date -Format yyyyMMdd-HHmmss
+   .\Administrar-Actualizacion.ps1 -Accion Instalar -Id $id -Autorizacion AUTORIZO_FAREGAS_PLACAS
+6. Verificar. Debe mostrar FAREGAS_PLACAS_VERIFICADO 12/12:
+   .\Administrar-Actualizacion.ps1 -Accion Verificar
+7. En cada computadora, Ctrl+F5.
+
+ROLLBACK (con el mismo Id)
+   .\Administrar-Actualizacion.ps1 -Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_PLACAS
+   Vuelve a la version 20261229-172834. Los datos guardados mientras tanto se conservan.

@@ -38,7 +38,7 @@ const rutasAutorizadasDemoCompartido = [
     // original, su comprobante DEMO y el rango DEMO de la sede con los registros bloqueados.
     { method: 'POST', pattern: /^\/certificados\/esquelas\/?$/ },
     { method: 'POST', pattern: /^\/certificados\/borradores\/[1-9]\d*\/esquela\/(?:documento|emitir|desaprobar)$/ },
-    { method: 'POST', pattern: /^\/solicitudes-operacion\/[1-9]\d*\/(?:aprobar|rechazar|cancelar|ejecutar|ejecutar-anulacion-venta|ejecutar-anulacion-total|aprobar-y-ejecutar-anulacion-total)$/ }
+    { method: 'POST', pattern: /^\/solicitudes-operacion\/[1-9]\d*\/(?:aprobar|rechazar|cancelar|ejecutar|ejecutar-anulacion-venta|ejecutar-invalidacion-certificado|ejecutar-anulacion-total|aprobar-y-ejecutar-anulacion-total)$/ }
 ];
 
 module.exports = function limitarMutacionesDemoCompartido(req, res, next) {

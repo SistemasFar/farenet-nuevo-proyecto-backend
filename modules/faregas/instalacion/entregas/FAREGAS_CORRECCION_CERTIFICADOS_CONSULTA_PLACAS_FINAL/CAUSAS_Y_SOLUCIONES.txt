@@ -1,0 +1,35 @@
+FAREGAS_CORRECCION_CERTIFICADOS_CONSULTA_PLACAS_FINAL
+Causas y soluciones, 29/12/2026
+
+1. CERTIFICADO DISPONIBLE CON SU NOTA DE CREDITO "RECHAZADA" (DG-41-017845)
+Causa en el codigo: al consultar una nota que ya no esta en NubeFact, la respuesta "no existe" llega como error. FAREGAS trataba ese
+error igual que un rechazo y cambiaba la nota a RECHAZADO. Una nota rechazada no bloquea, y el certificado volvia a estar disponible.
+Que falta confirmar: no se leyo la base de AWS. El paso Diagnosticar muestra el historial real de ese certificado y dice cual caso es:
+  a) La nota se genero y luego se borro: con esta version queda bloqueado al instalar.
+  b) La nota fue rechazada al emitirse: nunca tuvo efecto. Sigue vigente hasta usar "Solicitar invalidacion".
+Solucion:
+- Una consulta sin respuesta fiscal ya no cambia el estado de una nota, comprobante o baja que si se genero.
+- El estado de las notas antiguas se deduce del historial guardado, sin escribir en la base.
+- El bloqueo usa ese estado en el panel, la vista previa, el PDF y las llamadas directas al servidor.
+- Aviso en el panel cuando NubeFact ya no encuentra el documento. Si falta el archivo de la nota, se dice asi.
+- Regularizacion: solicitud, aprobacion y ejecucion por un usuario distinto del solicitante, con permiso, sede y auditoria.
+  Solo se admite si hay una nota total rechazada o no encontrada que no bloquea ya.
+
+2. ERROR AL CONSULTAR PLACAS EN CERTIFICADO INICIAL GNV + CHIP (0439)
+Causa: el historial de la placa trae el combustible de despues de una conversion (BI-COMBUSTIBLE GNV). FAREGAS lo ponia como
+combustible original y proponia el mismo como posterior. Al guardar solo lo recuperado, el servidor aplicaba la regla de emision y
+respondia 400. El borrador ya estaba creado (caso #71) y quedaba con "Error al guardar".
+Solucion:
+- El combustible que ya incluye GNV no puede ser el original de una conversion inicial: queda vacio, con aviso, y lo demas se conserva.
+- Si ambos son iguales y no son GNV, queda vacio el posterior. Si los pesos son iguales, se avisa y se revisan ambos.
+- El servidor guarda datos parciales. Exige que sean correctos al pasar del paso Vehiculo, al confirmar el vehiculo y al emitir.
+- Igual en GLP inicial. Anual y Conformidad no cambian. El historial de otros certificados no se modifica.
+
+3. LOS OCHO FALLOS DE PRUEBAS QUE YA EXISTIAN
+Ninguno era un error de FAREGAS en uso.
+- Backend, contrasena (1): la prueba necesitaba un secreto de sesion que solo estaba en el .env. Ahora usa uno propio.
+- Backend, alta y cambio de clave (2): faltaba la clave de custodia. Ahora usa una aleatoria propia.
+- Backend, contingencia (1): necesita PostgreSQL. En el laboratorio pasa 9 de 9; sin el, se omite como las demas de ese tipo.
+- Frontend, reporte extendido (1): esperaba 13 columnas; el reporte aprobado tiene 15.
+- Frontend, cortesia (2): esperaban 0; el reporte aprobado escribe "S/ 0.00".
+- Frontend, sesion (1): esperaba un texto anterior; FAREGAS muestra el motivo que da su servidor.

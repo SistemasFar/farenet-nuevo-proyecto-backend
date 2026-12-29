@@ -51,8 +51,9 @@ exports.contextoCertificado = async (req, res) => {
 exports.crear = async (req, res) => {
     try {
         const tipo = String(req.body?.tipoOperacion || '').trim().toUpperCase();
-        const resultado = tipo === 'EMITIR_NOTA_CREDITO'
-            ? await solicitudesService.crearAutorizacionNotaCredito(req.body || {}, req.user)
+        const resultado = tipo === 'ANULAR_CERTIFICADO'
+            ? await solicitudesService.crearRegularizacionCertificado(req.body || {}, req.user)
+            : tipo === 'EMITIR_NOTA_CREDITO' ? await solicitudesService.crearAutorizacionNotaCredito(req.body || {}, req.user)
             : await solicitudesService.crearAnulacionTotal(req.body || {}, req.user);
         await auditar(req, resultado.creada ? 'SOLICITUD_CREADA' : 'SOLICITUD_IDEMPOTENTE', resultado.solicitud,
             resultado.creada ? 'Se registró una solicitud administrativa.' : 'Se recuperó una solicitud ya registrada.');
@@ -127,6 +128,18 @@ exports.ejecutarAnulacionCertificado = async (req, res) => {
             resultado.yaCompletada
                 ? 'Se consultó una anulación técnica ya ejecutada.'
                 : 'Se ejecutó la anulación técnica del certificado emitido.');
+        return res.json({ ok: true, data: resultado.solicitud, certificado: resultado.certificado });
+    } catch (error) { return responderError(res, error); }
+};
+
+/** Única ejecución parcial expuesta: invalidar un certificado cuya nota de crédito total no lo dejó sin efecto. */
+exports.ejecutarInvalidacionCertificado = async (req, res) => {
+    try {
+        const resultado = await solicitudesService.ejecutarInvalidacionCertificado(req.params.id, req.body || {}, req.user);
+        await auditar(req, 'CERTIFICADO_ANULADO_TECNICAMENTE', resultado.solicitud,
+            resultado.yaCompletada
+                ? 'Se consultó una invalidación de certificado ya ejecutada.'
+                : 'Se invalidó el certificado por el procedimiento administrativo de regularización.');
         return res.json({ ok: true, data: resultado.solicitud, certificado: resultado.certificado });
     } catch (error) { return responderError(res, error); }
 };

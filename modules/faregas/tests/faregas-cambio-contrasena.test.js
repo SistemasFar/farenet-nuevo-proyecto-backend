@@ -3,6 +3,9 @@ const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
+// El controlador exige el secreto al cargarse; la prueba usa uno propio y no depende del .env.
+process.env.JWT_SECRET_FAREGAS = process.env.JWT_SECRET_FAREGAS || 'real_faregas_secret_for_dev_12345';
+
 const authService = require('../services/faregas-auth.service');
 const authController = require('../controllers/faregas-auth.controller');
 const { authFaregasMiddleware } = require('../middlewares/faregas-auth.middleware');

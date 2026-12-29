@@ -30,6 +30,7 @@ const MENSAJES = {
     ENLACE_NUBEFACT_INVALIDO: 'El enlace oficial del PDF de NubeFact no es válido.',
     DESCARGA_NUBEFACT_FALLIDA: 'No se pudo descargar el PDF oficial desde NubeFact.',
     PDF_NUBEFACT_INVALIDO: 'NubeFact no devolvió un archivo PDF válido.',
+    ARCHIVO_NO_EXISTE_EN_NUBEFACT: 'El archivo ya no existe en NubeFact. El documento sigue registrado en FAREGAS, pero no hay un PDF que mostrar.',
     DOCUMENTO_NO_ENCONTRADO: 'El documento electrónico no existe.',
     ARCHIVO_COMPROBANTE_NO_DISPONIBLE: 'El comprobante todavía no tiene ese archivo disponible.',
     ARCHIVO_NUBEFACT_INVALIDO: 'NubeFact no devolvió un archivo válido.',

@@ -36,9 +36,11 @@ test('borradores anulados y notas de crédito', { skip: !activo }, async (t) => 
     t.mock.method(certificados, 'validarEmision', async () => ({ valido: true, errores: [] }));
     const enviados = [];
     let baja = 'PENDIENTE';
+    const eliminados = new Set(); // documentos que alguien borró a mano en NubeFact
     t.mock.method(axios, 'post', async (url, payload) => {
         assert.equal(url, process.env.NUBEFACT_FAREGAS_DEMO_API_URL);
         if (payload.operacion === 'consultar_comprobante') {
+            if (eliminados.has(`${payload.serie}-${Number(payload.numero)}`)) return { status: 400, data: { errors: 'El documento indicado no existe o no fue enviado a NubeFact', codigo: 24 } };
             if (enviados.some((e) => e.operacion === 'generar_comprobante' && e.serie === payload.serie && Number(e.numero) === Number(payload.numero))) {
                 return { status: 200, data: { aceptada_por_sunat: false, enlace_del_pdf: 'https://www.nubefact.com/cpe/x.pdf', serie: payload.serie, numero: payload.numero } };
             }
@@ -60,14 +62,14 @@ test('borradores anulados y notas de crédito', { skip: !activo }, async (t) => 
         INSERT INTO fg_empresa_facturador (empresa_key, credencial_clave) VALUES ('FAREGAS', 'FAREGAS') ON CONFLICT DO NOTHING;
         INSERT INTO fg_planta (key, nombre, empresa_key) VALUES ('98', 'SURCO', 'FAREGAS') ON CONFLICT DO NOTHING;
         INSERT INTO fg_serie_comprobante (planta_key, tipo_comprobante, serie, es_predeterminada, proveedor_emision, entorno_emision, empresa_key)
-            VALUES ('98', 'BOLETA', 'BBB1', TRUE, 'NUBEFACT', 'DEMO', 'FAREGAS') ON CONFLICT DO NOTHING;
+            VALUES ('98', 'BOLETA', 'BBB1', TRUE, 'NUBEFACT', 'DEMO', 'FAREGAS'), ('98', 'NOTA_CREDITO_BOLETA', 'BC02', TRUE, 'NUBEFACT', 'DEMO', 'FAREGAS') ON CONFLICT DO NOTHING;
         INSERT INTO fg_usuario (username, user_type, contrasenha, perfil_id, estado) VALUES ('r_caja', 'LAB', 'x', 'OPERADOR', TRUE) ON CONFLICT DO NOTHING;
         INSERT INTO fg_usuario_planta (usuario_username, plantas_key) VALUES ('r_caja', '98') ON CONFLICT DO NOTHING;
         INSERT INTO fg_perfil_planta (perfil_clave, planta_key) VALUES ('OPERADOR', '98') ON CONFLICT DO NOTHING;
         INSERT INTO fg_perfil_permiso (perfil_clave, permiso_clave) VALUES ('OPERADOR', 'FAREGAS_CONFIRMAR_DEVOLUCION'), ('OPERADOR', 'MENU_INICIO'), ('OPERADOR', 'MENU_DASHBOARD'), ('OPERADOR', 'DASHBOARD_EXPORTAR'),
             ('OPERADOR', 'FAREGAS_SOLICITUD_CREAR'), ('OPERADOR', 'FAREGAS_SOLICITUD_VER'), ('OPERADOR', 'FAREGAS_SOLICITUD_APROBAR'),
             ('OPERADOR', 'FAREGAS_SOLICITUD_AUTOAPROBAR'), ('OPERADOR', 'FAREGAS_SOLICITUD_AUTOEJECUTAR'), ('OPERADOR', 'FAREGAS_CERTIFICADO_ANULAR_EJECUTAR'),
-            ('OPERADOR', 'FAREGAS_ANULAR_COMPROBANTE') ON CONFLICT DO NOTHING;
+            ('OPERADOR', 'FAREGAS_ANULAR_COMPROBANTE'), ('OPERADOR', 'FAREGAS_NOTA_CREDITO'), ('OPERADOR', 'FAREGAS_NOTA_CREDITO_APROBAR'), ('OPERADOR', 'FAREGAS_NOTA_CREDITO_AUTOAPROBAR') ON CONFLICT DO NOTHING;
         SET session_replication_role = replica;
         INSERT INTO fg_correlativo_certificado_sede(planta_key, rango_inicio, rango_fin, numero_actual, estado) VALUES ('98', 60001, 60200, 60000, 'ACTIVO');
         SET session_replication_role = origin;
@@ -103,9 +105,9 @@ test('borradores anulados y notas de crédito', { skip: !activo }, async (t) => 
     await db.query(`INSERT INTO fg_usuario_sesion (usuario_username, session_jti, planta_key, access_expires_utc)
         VALUES ('r_caja', $1, '98', now() + interval '2 days')`, [session_jti]);
     const token = jwt.sign({ username: 'r_caja', perfil_id: 'OPERADOR', planta_key: '98', session_jti, faregas_flow: 'authenticated' }, 'laboratorio', { expiresIn: '1h' });
-    const pedir = async (metodo, ruta, body) => {
+    const pedir = async (metodo, ruta, body, credencial = token) => {
         const r = await fetch(`http://127.0.0.1:${servidor.address().port}/api${ruta}`, {
-            method: metodo, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body)
+            method: metodo, headers: { authorization: `Bearer ${credencial}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body)
         });
         const texto = await r.text();
         return { status: r.status, body: texto ? JSON.parse(texto) : null };
@@ -321,7 +323,7 @@ test('borradores anulados y notas de crédito', { skip: !activo }, async (t) => 
         bien(await pedir('GET', B(id, '/previsualizacion')));
         const nc = await nota(id, { entorno: 'PRODUCCION' });
         const { numero_certificado: numero } = await certificado(id);
-        const mensaje = `El certificado ${numero} tiene una nota de crédito autorizada N.º ${nc.numero}.`;
+        const mensaje = `Certificado ${numero} invalidado por nota de crédito ${nc.numero}.`;
         for (const estado of ['EMITIDO', 'ANULADO']) {
             await enBase('UPDATE fg_certificado SET estado = $2 WHERE id = $1', [id, estado]);
             for (const ruta of [B(id, '/previsualizacion'), B(id, '/certificado/pdf'), `/certificados/${id}/rectificacion/versiones/1/pdf`]) {
@@ -362,7 +364,138 @@ test('borradores anulados y notas de crédito', { skip: !activo }, async (t) => 
         bien(await pedir('GET', B(id, '/previsualizacion')));
         await enBase("UPDATE fg_credito SET enlace_pdf = 'https://www.nubefact.com/cpe/nc.pdf' WHERE id = $1", [sinArchivo.id]);
         const r = await pedir('GET', B(id, '/previsualizacion'));
-        assert.deepEqual([r.status, r.body.message], [409, `El certificado ${(await certificado(id)).numero_certificado} tiene una nota de crédito autorizada N.º ${sinArchivo.numero} (DEMO).`]);
+        assert.deepEqual([r.status, r.body.message], [409, `Certificado ${(await certificado(id)).numero_certificado} invalidado por nota de crédito ${sinArchivo.numero}.`]);
         assert.equal((await certificado(id)).estado, 'EMITIDO');
+    });
+
+    // ---- Documentos eliminados a mano en NubeFact ----
+    const emitirNota = async (id) => {
+        // La nota solo se admite desde el día siguiente a la emisión.
+        await enBase("UPDATE fg_facturacion SET fecha_documento = fecha_documento - 2 WHERE certificado_id = $1", [id]);
+        const { nro_comprobante: comprobante } = await uno('SELECT nro_comprobante FROM fg_facturacion WHERE certificado_id = $1', [id]);
+        const s = bien(await pedir('POST', '/solicitudes-operacion', { certificadoId: id, tipoOperacion: 'EMITIR_NOTA_CREDITO', motivo: 'Anulación de la operación',
+            datosPropuestos: { motivoCodigo: '01' }, idempotenciaClave: randomUUID() }));
+        const aprobada = bien(await pedir('POST', `/solicitudes-operacion/${s.id}/aprobar`, { version: s.version, justificacion: 'Conforme', confirmarAutoaprobacion: true }));
+        const r = await pedir('POST', B(id, '/facturacion/notas'), { tipo: 'CREDITO', motivoCodigo: '01', solicitudId: s.id, version: aprobada.version, idempotencyKey: randomUUID() });
+        assert.ok(r.status < 300, `${comprobante}: ${JSON.stringify(r)}`);
+        return uno('SELECT nc.* FROM fg_credito nc JOIN fg_facturacion f ON f.id = nc.facturacion_id WHERE f.certificado_id = $1 ORDER BY nc.id DESC LIMIT 1', [id]);
+    };
+    const operacion = (nota, datos) => enBase(`INSERT INTO fg_documento_electronico_operacion(credito_id, operacion, estado, respuesta, error, numero_intento, solicitud, usuario_creacion)
+        SELECT $1, $2, $3, $4, $5, count(*) + 1, '{}', 'r_caja' FROM fg_documento_electronico_operacion WHERE credito_id = $1`, [nota, datos.operacion, datos.estado, datos.respuesta, datos.error || null]);
+    const NO_EXISTE = { errors: 'El documento indicado no existe o no fue enviado a NubeFact', codigo: 24 };
+    const bloqueado = async (id) => {
+        for (const ruta of [B(id, '/previsualizacion'), B(id, '/certificado/pdf')]) assert.deepEqual([(await pedir('GET', ruta)).status], [409], ruta);
+    };
+
+    await t.test('nota DEMO nueva eliminada en NubeFact: consultar no la vuelve rechazada, el certificado sigue bloqueado y se avisa', async () => {
+        const id = await emitido();
+        const nc = await emitirNota(id);
+        await bloqueado(id);
+        eliminados.add(`${nc.serie}-${Number(nc.numero)}`);
+        const consulta = bien(await pedir('POST', B(id, `/facturacion/notas/credito/${nc.id}/consultar`)));
+        assert.notEqual(consulta.estado, 'RECHAZADO');
+        const despues = await uno('SELECT estado, enlace_pdf, nro_comprobante FROM fg_credito WHERE id = $1', [nc.id]);
+        assert.deepEqual(despues, { estado: nc.estado, enlace_pdf: nc.enlace_pdf, nro_comprobante: nc.nro_comprobante });
+        await bloqueado(id);
+        const f = await enPanel(id);
+        assert.deepEqual([f.estadoNotaCredito, f.notaCreditoNoEncontrada, f.nroNotaCreditoTotal, f.notaCreditoTotalDemo], ['PENDIENTE', true, nc.nro_comprobante, true]);
+    });
+
+    await t.test('nota histórica que una versión anterior marcó RECHAZADO por "no existe": bloquea sin tocar el registro', async () => {
+        const id = await emitido();
+        const nc = await nota(id, { estado: 'RECHAZADO', aceptada: false });
+        await operacion(nc.id, { operacion: 'EMITIR', estado: 'PROCESANDO', respuesta: { enlace_del_pdf: 'https://www.nubefact.com/cpe/nc.pdf' } });
+        bien(await pedir('GET', B(id, '/previsualizacion')).then((r) => (r.status === 409 ? { status: 200, body: {} } : { status: 500, body: r })));
+        await operacion(nc.id, { operacion: 'CONSULTAR', estado: 'RECHAZADO', respuesta: NO_EXISTE });
+        await bloqueado(id);
+        const f = await enPanel(id);
+        assert.deepEqual([f.estadoNotaCredito, f.notaCreditoNoEncontrada, f.nroNotaCreditoTotal], ['PENDIENTE', true, nc.numero]);
+        assert.deepEqual([(await uno('SELECT estado FROM fg_credito WHERE id = $1', [nc.id])).estado, (await certificado(id)).estado], ['RECHAZADO', 'EMITIDO']);
+    });
+
+    await t.test('un rechazo real de la nota no se disfraza ni bloquea, aunque tenga archivo', async () => {
+        const id = await emitido();
+        const nc = await nota(id, { estado: 'RECHAZADO', aceptada: false });
+        await operacion(nc.id, { operacion: 'EMITIR', estado: 'PROCESANDO', respuesta: { enlace_del_pdf: 'https://www.nubefact.com/cpe/nc.pdf' } });
+        await operacion(nc.id, { operacion: 'CONSULTAR', estado: 'RECHAZADO', respuesta: { sunat_responsecode: '2335', sunat_description: 'Rechazada por SUNAT' } });
+        bien(await pedir('GET', B(id, '/previsualizacion')));
+        const f = await enPanel(id);
+        assert.deepEqual([f.estadoNotaCredito, f.notaCreditoNoEncontrada, f.nroNotaCreditoTotal], ['RECHAZADO', false, null]);
+    });
+
+    await t.test('el diagnóstico de solo lectura distingue la nota perdida del rechazo real', async () => {
+        const ruta = require('node:path').join(__dirname, '../services');
+        const { diagnosticar } = require('../instalacion/entregas/FAREGAS_CORRECCION_CERTIFICADOS_CONSULTA_PLACAS_FINAL/faregas-diagnostico-nota-credito.cjs');
+        const lineas = [];
+        const consola = t.mock.method(console, 'log', (l) => lineas.push(l));
+        const cliente = await admin.connect();
+        try {
+            await cliente.query('BEGIN READ ONLY');
+            const todos = await diagnosticar(cliente, '', ruta);
+            const estados = new Set(todos.map((f) => `${f.nota_guardada}>${f.nota_segun_historial}>${f.nota_no_encontrada}>${f.bloquea_por ? 'BLOQUEA' : 'LIBRE'}`));
+            for (const caso of ['RECHAZADO>PENDIENTE>true>BLOQUEA', 'RECHAZADO>RECHAZADO>false>LIBRE', 'PENDIENTE>PENDIENTE>true>BLOQUEA']) assert.ok(estados.has(caso), [...estados].join(' '));
+            const perdida = todos.find((f) => f.nota_guardada === 'RECHAZADO' && f.bloquea_por);
+            assert.equal((await diagnosticar(cliente, perdida.certificado, ruta)).length, 1);
+        } finally { await cliente.query('ROLLBACK'); cliente.release(); consola.mock.restore(); }
+        assert.match(lineas.join('\n'), /HISTORIAL CON NUBEFACT[\s\S]*CONSULTAR[\s\S]*no existe/);
+    });
+
+    await t.test('comprobante eliminado en NubeFact sin nota: avisa, no lo anula y no bloquea el certificado', async () => {
+        const id = await emitido();
+        const antes = await uno('SELECT id, serie, numero, estado, enlace_pdf FROM fg_facturacion WHERE certificado_id = $1', [id]);
+        eliminados.add(`${antes.serie}-${Number(antes.numero)}`);
+        const r = bien(await pedir('POST', B(id, '/facturacion/consultar')));
+        assert.equal(r.noEncontradoEnNubefact, true);
+        assert.deepEqual(await uno('SELECT id, serie, numero, estado, enlace_pdf FROM fg_facturacion WHERE certificado_id = $1', [id]), antes);
+        assert.equal((await enPanel(id)).comprobanteNoEncontrado, true);
+        bien(await pedir('GET', B(id, '/previsualizacion')));
+    });
+
+    await t.test('si el archivo de la nota ya no existe se informa con un mensaje preciso', async () => {
+        const id = await emitido();
+        const nc = await nota(id, { entorno: 'PRODUCCION' });
+        descargas.mock.mockImplementationOnce(async () => { throw Object.assign(new Error('ARCHIVO_NO_EXISTE_EN_NUBEFACT'), { code: 'ARCHIVO_NO_EXISTE_EN_NUBEFACT', statusCode: 404 }); });
+        const r = await pedir('GET', B(id, `/facturacion/notas/credito/${nc.id}/pdf`));
+        assert.deepEqual([r.status, r.body.codigo], [404, 'ARCHIVO_NO_EXISTE_EN_NUBEFACT']);
+        assert.match(r.body.message, /no existe|ya no/i);
+    });
+
+    await t.test('regularización: solo con nota total sin efecto, aprobada, ejecutada por otro usuario de la sede, y queda auditada', async () => {
+        await admin.query(`INSERT INTO fg_usuario (username, user_type, contrasenha, perfil_id, estado) VALUES ('r_jefe', 'LAB', 'x', 'OPERADOR', TRUE), ('r_ajeno', 'LAB', 'x', 'OPERADOR', TRUE);
+            INSERT INTO fg_usuario_planta (usuario_username, plantas_key) VALUES ('r_jefe', '98'), ('r_ajeno', '13')`);
+        const entrar = async (username, planta = '98') => {
+            const jti = randomUUID();
+            await db.query("INSERT INTO fg_usuario_sesion (usuario_username, session_jti, planta_key, access_expires_utc) VALUES ($1, $2, $3, now() + interval '2 days')", [username, jti, planta]);
+            return jwt.sign({ username, perfil_id: 'OPERADOR', planta_key: planta, session_jti: jti, faregas_flow: 'authenticated' }, 'laboratorio', { expiresIn: '1h' });
+        };
+        const jefe = await entrar('r_jefe'), ajeno = await entrar('r_ajeno', '13');
+        const pedido = (id) => ({ certificadoId: id, tipoOperacion: 'ANULAR_CERTIFICADO', motivo: 'La nota fue eliminada en NubeFact', idempotenciaClave: randomUUID() });
+
+        const sano = await emitido();
+        const no = await pedir('POST', '/solicitudes-operacion', pedido(sano));
+        assert.deepEqual([no.status, no.body.codigo], [409, 'REGULARIZACION_NO_APLICA']);
+        const parcial = await emitido();
+        await nota(parcial, { estado: 'RECHAZADO', aceptada: false, motivo: '07', importe: 30 });
+        assert.equal((await pedir('POST', '/solicitudes-operacion', pedido(parcial))).body.codigo, 'REGULARIZACION_NO_APLICA');
+
+        const id = await emitido();
+        const nc = await nota(id, { estado: 'RECHAZADO', aceptada: false, pdf: null });
+        const fiscal = JSON.stringify(await uno('SELECT * FROM fg_facturacion WHERE certificado_id = $1', [id])), llamadas = enviados.length;
+        assert.equal((await pedir('POST', '/solicitudes-operacion', pedido(id), ajeno)).status, 403);
+        const s = bien(await pedir('POST', '/solicitudes-operacion', pedido(id)));
+        const ver = async () => (await uno('SELECT version, estado, datos_propuestos FROM fg_solicitud_operacion WHERE id = $1', [s.id]));
+        assert.deepEqual([(await ver()).estado, (await ver()).datos_propuestos.notaCredito], ['PENDIENTE_APROBACION', nc.numero]);
+        const ejecutar = async (t2) => pedir('POST', `/solicitudes-operacion/${s.id}/ejecutar-invalidacion-certificado`, { version: Number((await ver()).version) }, t2);
+        assert.equal((await ejecutar(jefe)).body.codigo, 'SOLICITUD_NO_APROBADA');
+        bien(await pedir('POST', `/solicitudes-operacion/${s.id}/aprobar`, { version: Number((await ver()).version), justificacion: 'Verificado en NubeFact' }, jefe));
+        assert.equal((await ejecutar(token)).body.codigo, 'SOLICITUD_AUTODECISION_PROHIBIDA');
+        assert.equal((await ejecutar(ajeno)).status, 403);
+        assert.equal((await certificado(id)).estado, 'EMITIDO');
+        assert.equal(bien(await ejecutar(jefe)).estado, 'COMPLETADA');
+        assert.equal((await certificado(id)).estado, 'ANULADO');
+        await bloqueado(id);
+        assert.equal(JSON.stringify(await uno('SELECT * FROM fg_facturacion WHERE certificado_id = $1', [id])), fiscal);
+        assert.deepEqual([(await uno('SELECT estado FROM fg_credito WHERE id = $1', [nc.id])).estado, enviados.length], ['RECHAZADO', llamadas]);
+        assert.ok((await uno("SELECT count(*)::int n FROM fg_auditoria_acceso WHERE evento = 'CERTIFICADO_ANULADO_TECNICAMENTE' AND username = 'r_jefe'")).n >= 1);
     });
 });

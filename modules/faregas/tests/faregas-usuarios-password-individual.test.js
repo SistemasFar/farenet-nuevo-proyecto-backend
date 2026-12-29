@@ -2,6 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
 
+// Crear o cambiar una contraseña la guarda también en custodia cifrada; la prueba usa una clave propia, aleatoria.
+process.env.FAREGAS_CREDENTIAL_VAULT_KEY = require('node:crypto').randomBytes(32).toString('hex');
+
 const dbPath = require.resolve('../../../config/database');
 require.cache[dbPath] = {
     id: dbPath,

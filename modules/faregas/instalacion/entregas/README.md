@@ -9,7 +9,8 @@ repositorio no dependa de esos paquetes. Cada carpeta lleva el nombre de la entr
 |---|---|
 | `EJECUTORES_SQL` | `sql017.cjs`, `sql018.cjs`, `sql020.cjs`, `sql021.cjs` y `sql022.cjs`: aplican las migraciones 017, 018, 020, 021 y 022 desde PowerShell, sin pgAdmin |
 | `FAREGAS_CONTACTOS_ALMACEN_CENTRAL_CONFORMIDAD_FINAL` | Instalador y herramienta de esa entrega |
-| `FAREGAS_CORRECCION_BORRADORES_NOTAS_CREDITO` | Preparada el 29/12/2026. Backend y frontend: anular borradores en DEMO y bloquear certificados con nota de crédito total. Requiere la siguiente |
+| `FAREGAS_CORRECCION_CERTIFICADOS_CONSULTA_PLACAS_FINAL` | Preparada el 29/12/2026. Backend y frontend: notas de crédito eliminadas en NubeFact y consulta de placas con datos parciales. Trae un diagnóstico por certificado. Requiere la siguiente |
+| `FAREGAS_CORRECCION_BORRADORES_NOTAS_CREDITO` | Instalada el 29/12/2026. Backend y frontend: anular borradores en DEMO y bloquear certificados con nota de crédito total. Requiere la siguiente |
 | `FAREGAS_DIRECCION_FISCAL_RUC` | Instalada el 29/12/2026. Dos archivos de backend: completa la dirección fiscal del RUC. Requiere la siguiente |
 | `FAREGAS_CONSULTA_DNI_RUC_FARENET` | Instalada el 29/12/2026. Un archivo de backend, para consultar DNI y RUC con la API de FARENET. Requiere la siguiente |
 | `FAREGAS_CORRECCIONES_INTEGRALES_FINAL` | Preparada el 28/12/2026. Backend y frontend, sin migraciones. Requiere `FAREGAS_DUENO_SOLO_NOMBRE_FINAL`. Trae el diagnóstico de anulados |

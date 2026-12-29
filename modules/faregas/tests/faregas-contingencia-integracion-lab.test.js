@@ -3,6 +3,10 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Client } = require('pg');
 
+// Suite de integración: necesita la base aislada faregas_contingencia_lab. La ejecuta tests/laboratorio/ejecutar-pruebas-pg17.cjs,
+// que entrega DB_HOST; sin él se omite, como las demás suites con PostgreSQL.
+const sinLaboratorio = !process.env.DB_HOST && 'requiere el laboratorio PostgreSQL 17';
+
 // Configuración obligatoria para base aislada
 process.env.APP_DATABASE_ENVIRONMENT = 'DEMO';
 process.env.NODE_ENV = 'development';
@@ -29,7 +33,7 @@ const auth = require('../services/faregas-auth.service');
 const certs = require('../services/faregas-certificados.service');
 const facturacionService = require('../services/faregas-facturacion.service');
 
-test('SUITE DE INTEGRACIÓN — CONTINGENCIA NUBEFACT EN LABORATORIO AISLADO', async (t) => {
+test('SUITE DE INTEGRACIÓN — CONTINGENCIA NUBEFACT EN LABORATORIO AISLADO', { skip: sinLaboratorio }, async (t) => {
     t.after(async () => {
         await pool.end();
     });

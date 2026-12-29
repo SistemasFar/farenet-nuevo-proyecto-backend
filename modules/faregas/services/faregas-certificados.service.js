@@ -1,6 +1,7 @@
 const { faregasFormatosService: formatosService } = require('./faregas-formatos.service');
 const db = require('../../../config/database');
 const { exigirNoAnulado, exigirSinNotaCreditoTotal, notaCreditoTotal, NOTA_CREDITO_TOTAL_SQL } = require('./faregas-certificado-impresion.policy');
+const { ESTADO_NOTA_SQL, NO_ENCONTRADO_EN_NUBEFACT_SQL } = require('./faregas-nubefact-historial.policy');
 const MENSAJE_BORRADOR_VENCIDO = 'Borrador vencido. No se permite emitir certificados ni comprobantes';
 // La columna sin zona se genera con CURRENT_TIMESTAMP en la zona de la sesión de PostgreSQL.
 const VENCIMIENTO_BORRADOR_SQL = "(EXTRACT(EPOCH FROM (c.fecha_creacion::timestamptz + INTERVAL '24 hours')) * 1000)::bigint";
@@ -637,6 +638,8 @@ exports.obtenerBorradores = async (page = 1, pageSize = 10, search = '', userCon
             nota_credito.estado AS "estadoNotaCredito",
             nota_credito.nro_comprobante AS "nroNotaCredito",
             nota_credito.tipo AS "tipoNotaCredito",
+            nota_credito.no_encontrada AS "notaCreditoNoEncontrada",
+            (f.id IS NOT NULL AND ${NO_ENCONTRADO_EN_NUBEFACT_SQL('facturacion_id', 'f.id')}) AS "comprobanteNoEncontrado",
             nota_total.numero AS "nroNotaCreditoTotal",
             nota_total.id AS "notaCreditoTotalId",
             nota_total.demo AS "notaCreditoTotalDemo",
@@ -690,7 +693,8 @@ exports.obtenerBorradores = async (page = 1, pageSize = 10, search = '', userCon
             LIMIT 1
         ) anulacion ON TRUE
         LEFT JOIN LATERAL (
-            SELECT nc.id, nc.estado, nc.nro_comprobante, nc.enlace_pdf,
+            SELECT nc.id, ${ESTADO_NOTA_SQL('nc')} AS estado, nc.nro_comprobante, nc.enlace_pdf,
+                ${NO_ENCONTRADO_EN_NUBEFACT_SQL('credito_id', 'nc.id')} AS no_encontrada,
                 CASE WHEN LPAD(nc.motivo_codigo, 2, '0') = '03' THEN 'CORRECCION'
                      WHEN LPAD(nc.motivo_codigo, 2, '0') IN ('01', '02') AND ABS(nc.importe_total - f.importe_total) <= 0.02 THEN 'TOTAL'
                      ELSE 'PARCIAL' END AS tipo
@@ -1171,6 +1175,19 @@ exports.actualizarPasoBorrador = async (id, pasoActual, userContext) => {
         } else {
             const nombreTaller = certificado.formato_datos_snapshot?.taller?.nombre;
             validarNombreTaller(nombreTaller, { permitirVacio: false });
+        }
+        // Los datos parciales se guardan; lo incompatible se exige al dejar el paso del vehículo.
+        if (destino > PASOS_BORRADOR.indexOf('VEHICULO') && destino > actual && certificado.tipo_flujo !== 'TALLER_INSPECCION') {
+            const { rows: [tecnico] } = await client.query(`
+                SELECT c.tipo_certificado_clave AS tipo, COALESCE(gv.modalidad, gl.modalidad) AS modalidad,
+                       v.combustible, v.peso_neto, gv.combustible_posterior, gv.peso_neto_posterior
+                FROM fg_certificado c
+                LEFT JOIN fg_certificado_vehiculo v ON v.certificado_id = c.id
+                LEFT JOIN fg_certificado_gnv gv ON gv.certificado_id = c.id
+                LEFT JOIN fg_certificado_glp gl ON gl.certificado_id = c.id
+                WHERE c.id = $1`, [id]);
+            const [incompatible] = incompatibilidadesConversion(tecnico?.tipo, tecnico?.modalidad, tecnico, tecnico);
+            if (incompatible) throw errorValidacionTecnica(incompatible);
         }
         // Volver a revisar una pantalla no reduce el progreso persistido.
         const pasoPersistido = destino > actual ? pasoDestino : certificado.paso_actual;
@@ -1803,13 +1820,18 @@ exports.guardarVehiculoBorrador = async (
             ? String(data.combustible).trim().toUpperCase()
             : null;
 
+        const esGnvInicial = certGlpInfo.tipo_certificado_clave === 'GNV_ANUAL'
+            && String(certGlpInfo.glp_modalidad || '').trim().toUpperCase() === 'INICIAL';
+        // En una conversión inicial el combustible original puede faltar o venir ya convertido desde el historial de la
+        // placa. El borrador se guarda igual, con ese campo vacío; se exige al confirmar el vehículo, al avanzar y al emitir.
+        const combustibleIncompatible = incompatibilidadesConversion(
+            certGlpInfo.tipo_certificado_clave, certGlpInfo.glp_modalidad, { combustible: combustibleNormalizado }
+        ).find(({ campo }) => campo === 'combustible');
+        if (combustibleIncompatible && sincronizarMaestro) throw errorValidacionTecnica(combustibleIncompatible);
+        const vaciarCombustible = (esGlpInicial || esGnvInicial)
+            && data.combustible !== undefined && (!tieneCombustible || Boolean(combustibleIncompatible));
+
         if (esGlpInicial) {
-            if (tieneCombustible && !['GASOLINA', 'DIESEL'].includes(combustibleNormalizado)) {
-                const error = new Error('GLP_INICIAL_COMBUSTIBLE_INVALIDO');
-                error.code = 'GLP_INICIAL_COMBUSTIBLE_INVALIDO';
-                error.status = 400;
-                throw error;
-            }
             if (sincronizarMaestro && (!combustibleNormalizado || !['GASOLINA', 'DIESEL'].includes(combustibleNormalizado))) {
                 const error = new Error('GLP_INICIAL_COMBUSTIBLE_INVALIDO');
                 error.code = 'GLP_INICIAL_COMBUSTIBLE_INVALIDO';
@@ -1818,7 +1840,7 @@ exports.guardarVehiculoBorrador = async (
             }
         }
 
-        let combustible = tieneCombustible ? combustibleNormalizado : (data.combustible || null);
+        let combustible = tieneCombustible && !vaciarCombustible ? combustibleNormalizado : null;
         if (esGnvAnual) {
             const combustibleGnv = String(combustible || '')
                 .trim()
@@ -1858,7 +1880,7 @@ exports.guardarVehiculoBorrador = async (
                 vin = COALESCE(EXCLUDED.vin, fg_certificado_vehiculo.vin),
                 serie_chasis = COALESCE(EXCLUDED.serie_chasis, fg_certificado_vehiculo.serie_chasis),
                 numero_motor = COALESCE(EXCLUDED.numero_motor, fg_certificado_vehiculo.numero_motor),
-                combustible = COALESCE(EXCLUDED.combustible, fg_certificado_vehiculo.combustible),
+                combustible = CASE WHEN $30::boolean THEN NULL ELSE COALESCE(EXCLUDED.combustible, fg_certificado_vehiculo.combustible) END,
                 color = COALESCE(EXCLUDED.color, fg_certificado_vehiculo.color),
                 carroceria = COALESCE(EXCLUDED.carroceria, fg_certificado_vehiculo.carroceria),
                 numero_cilindros = COALESCE(EXCLUDED.numero_cilindros, fg_certificado_vehiculo.numero_cilindros),
@@ -1908,7 +1930,8 @@ exports.guardarVehiculoBorrador = async (
             data.pesoBruto || null,
             data.cargaUtil || null,
             data.potencia || null,
-            data.formulaRodante || null
+            data.formulaRodante || null,
+            vaciarCombustible
         ]);
 
         let maestro = null;
@@ -2130,18 +2153,44 @@ const combustiblesGnvSonEquivalentes = (antes, despues) => {
     return Boolean(combustibleAntes && combustibleDespues && combustibleAntes === combustibleDespues);
 };
 
-const combustiblesGlpSonEquivalentes = combustiblesGnvSonEquivalentes;
+/** Un vehículo que ya figura con GNV no puede ser el punto de partida de su conversión inicial a GNV. */
+const esCombustibleConGnv = (valor) => normalizarCombustibleGnv(valor).includes('GNV');
+
+/** Datos incompatibles entre "antes" y "después" de una conversión inicial. Se exigen al avanzar y al emitir, no al guardar. */
+const incompatibilidadesConversion = (tipo, modalidad, vehiculo = {}, posterior = {}) => {
+    if (String(modalidad || '').trim().toUpperCase() !== 'INICIAL') return [];
+    const original = String(vehiculo?.combustible || '').trim();
+    if (tipo === 'GLP_ANUAL') {
+        return original && !['GASOLINA', 'DIESEL'].includes(original.toUpperCase())
+            ? [{ seccion: 'vehiculo', campo: 'combustible', codigo: 'GLP_INICIAL_COMBUSTIBLE_INVALIDO', mensaje: 'Para GLP INICIAL el combustible original debe ser GASOLINA o DIESEL.' }]
+            : [];
+    }
+    if (tipo !== 'GNV_ANUAL') return [];
+    const errores = [];
+    if (esCombustibleConGnv(original)) {
+        errores.push({ seccion: 'vehiculo', campo: 'combustible', codigo: 'GNV_COMBUSTIBLE_SIN_CAMBIO', mensaje: 'El combustible original no puede ser GNV: indique el que usaba el vehículo antes de la conversión.' });
+    } else if (combustiblesGnvSonEquivalentes(original, posterior?.combustible_posterior)) {
+        errores.push({ seccion: 'gnv', campo: 'combustible_posterior', codigo: 'GNV_COMBUSTIBLE_SIN_CAMBIO', mensaje: 'El combustible después de la conversión debe ser diferente al combustible original.' });
+    }
+    if (pesosGnvSonIguales(vehiculo?.peso_neto, posterior?.peso_neto_posterior)) {
+        errores.push({ seccion: 'gnv', campo: 'peso_neto_posterior', codigo: 'GNV_PESO_NETO_SIN_CAMBIO', mensaje: 'El peso neto después de la conversión debe ser diferente al peso original.' });
+    }
+    return errores;
+};
 
 const pesosGnvSonIguales = (antes, despues) => {
+    if (![antes, despues].every((peso) => String(peso ?? '').trim() !== '')) return false;
     const pesoAntes = Number(String(antes ?? '').trim().replace(',', '.'));
     const pesoDespues = Number(String(despues ?? '').trim().replace(',', '.'));
     if (!Number.isFinite(pesoAntes) || !Number.isFinite(pesoDespues)) return false;
     return Math.abs(pesoAntes - pesoDespues) < 0.001;
 };
 
-const errorValidacionGnv = (codigo) => {
+const errorValidacionTecnica = ({ codigo, ...detalles }) => {
     const error = new Error(codigo);
     error.code = codigo;
+    error.status = 400;
+    error.detalles = detalles;
     return error;
 };
 
@@ -2216,23 +2265,23 @@ exports.guardarGNV = async (id, data, userContext) => {
 
         // En una conversión inicial, "antes" y "después" representan estados
         // distintos del vehículo. Se compara por significado (ignorando guiones,
-        // barras, espacios y tildes) para impedir equivalencias como
-        // "BI COMBUSTIBLE/GNV" y "BI - COMBUSTIBLE GNV". Esta protección vive
-        // también en backend para que no pueda eludirse manipulando el request.
+        // barras, espacios y tildes) para reconocer equivalencias como
+        // "BI COMBUSTIBLE/GNV" y "BI - COMBUSTIBLE GNV". La regla se exige al
+        // avanzar de paso y en validarEmision; el borrador admite datos parciales.
         if (modalidadGNV === 'INICIAL') {
             const rVehiculoOriginal = await client.query(`
-                SELECT combustible, peso_neto
+                SELECT combustible
                 FROM fg_certificado_vehiculo
                 WHERE certificado_id = $1
                 LIMIT 1
             `, [id]);
             const vehiculoOriginal = rVehiculoOriginal.rows[0] || {};
 
-            if (combustiblesGnvSonEquivalentes(vehiculoOriginal.combustible, data.combustiblePosterior)) {
-                throw errorValidacionGnv('GNV_COMBUSTIBLE_SIN_CAMBIO');
-            }
-            if (pesosGnvSonIguales(vehiculoOriginal.peso_neto, data.pesoNetoPosterior)) {
-                throw errorValidacionGnv('GNV_PESO_NETO_SIN_CAMBIO');
+            // Guardar no exige que la conversión esté completa. Si ambos combustibles llegan iguales y no son GNV, el
+            // incompatible es el posterior y queda vacío; si son GNV, el pendiente es el original (dato del vehículo).
+            if (!esCombustibleConGnv(vehiculoOriginal.combustible)
+                && combustiblesGnvSonEquivalentes(vehiculoOriginal.combustible, data.combustiblePosterior)) {
+                data.combustiblePosterior = null;
             }
         }
 
@@ -2267,8 +2316,8 @@ exports.guardarGNV = async (id, data, userContext) => {
                 taller_codigo_autorizacion = EXCLUDED.taller_codigo_autorizacion,
                 modalidad = EXCLUDED.modalidad,
                 numero_chip = EXCLUDED.numero_chip,
-                combustible_posterior = COALESCE(EXCLUDED.combustible_posterior, fg_certificado_gnv.combustible_posterior),
-                peso_neto_posterior = COALESCE(EXCLUDED.peso_neto_posterior, fg_certificado_gnv.peso_neto_posterior),
+                combustible_posterior = CASE WHEN $15::boolean THEN EXCLUDED.combustible_posterior ELSE COALESCE(EXCLUDED.combustible_posterior, fg_certificado_gnv.combustible_posterior) END,
+                peso_neto_posterior = CASE WHEN $16::boolean THEN EXCLUDED.peso_neto_posterior ELSE COALESCE(EXCLUDED.peso_neto_posterior, fg_certificado_gnv.peso_neto_posterior) END,
                 observaciones = CASE WHEN $14::boolean THEN EXCLUDED.observaciones ELSE fg_certificado_gnv.observaciones END
         `;
         
@@ -2286,7 +2335,9 @@ exports.guardarGNV = async (id, data, userContext) => {
             data.combustiblePosterior || null,
             data.pesoNetoPosterior || null,
             observacionesGnv,
-            tieneObservacionesExplicitas
+            tieneObservacionesExplicitas,
+            modalidadGNV === 'INICIAL' && data.combustiblePosterior !== undefined,
+            modalidadGNV === 'INICIAL' && data.pesoNetoPosterior !== undefined
         ]);
 
         if (tieneObservacionesExplicitas) {
@@ -2416,33 +2467,6 @@ exports.guardarGLP = async (id, data, userContext) => {
             }
         }
 
-        // Una conversión GLP inicial debe partir de un combustible distinto al
-        // resultado BI-COMBUSTIBLE GLP. La comparación ignora espacios, barras
-        // y guiones para impedir equivalencias escritas de forma diferente.
-        if (modalidadGLP === 'INICIAL') {
-            const rVehiculoOriginal = await client.query(`
-                SELECT combustible
-                FROM fg_certificado_vehiculo
-                WHERE certificado_id = $1
-                LIMIT 1
-            `, [id]);
-            const vehiculoOriginal = rVehiculoOriginal.rows[0] || {};
-            const combOriginalNorm = String(vehiculoOriginal.combustible || '').trim().toUpperCase();
-
-            if (combustiblesGlpSonEquivalentes(vehiculoOriginal.combustible, data.combustiblePosterior)) {
-                const error = new Error('GLP_COMBUSTIBLE_SIN_CAMBIO');
-                error.code = 'GLP_COMBUSTIBLE_SIN_CAMBIO';
-                throw error;
-            }
-
-            if (combOriginalNorm && !['GASOLINA', 'DIESEL'].includes(combOriginalNorm)) {
-                const error = new Error('GLP_INICIAL_COMBUSTIBLE_INVALIDO');
-                error.code = 'GLP_INICIAL_COMBUSTIBLE_INVALIDO';
-                error.status = 400;
-                throw error;
-            }
-        }
-
         // Resolver vigencia_hasta: valor explícito del frontend > valor existente en BD > auto-cálculo
         const vigenciaHastaResueltaGlp = data.vigenciaHasta || vigenciaExistenteGlp || calcularVigenciaHasta();
 
@@ -2465,8 +2489,8 @@ exports.guardarGLP = async (id, data, userContext) => {
                 taller_codigo_autorizacion = EXCLUDED.taller_codigo_autorizacion,
                 modalidad = EXCLUDED.modalidad,
                 combustible_posterior = COALESCE(EXCLUDED.combustible_posterior, fg_certificado_glp.combustible_posterior),
-                peso_neto_posterior = COALESCE(EXCLUDED.peso_neto_posterior, fg_certificado_glp.peso_neto_posterior),
-                carga_util_posterior = COALESCE(EXCLUDED.carga_util_posterior, fg_certificado_glp.carga_util_posterior)
+                peso_neto_posterior = CASE WHEN $13::boolean THEN EXCLUDED.peso_neto_posterior ELSE COALESCE(EXCLUDED.peso_neto_posterior, fg_certificado_glp.peso_neto_posterior) END,
+                carga_util_posterior = CASE WHEN $14::boolean THEN EXCLUDED.carga_util_posterior ELSE COALESCE(EXCLUDED.carga_util_posterior, fg_certificado_glp.carga_util_posterior) END
         `;
         
         await client.query(qUpd, [
@@ -2481,7 +2505,9 @@ exports.guardarGLP = async (id, data, userContext) => {
             modalidadGLP,
             data.combustiblePosterior || null,
             data.pesoNetoPosterior || null,
-            data.cargaUtilPosterior || null
+            data.cargaUtilPosterior || null,
+            modalidadGLP === 'INICIAL' && data.pesoNetoPosterior !== undefined,
+            modalidadGLP === 'INICIAL' && data.cargaUtilPosterior !== undefined
         ]);
 
         await client.query('COMMIT');
@@ -3094,6 +3120,9 @@ exports.validarEmision = async (id, userContext, options = {}) => {
             if (!g.peso_neto_posterior) {
                 pushError('gnv', 'peso_neto_posterior', 'CAMPO_REQUERIDO', 'Peso neto posterior requerido para GNV Inicial');
             }
+            const { rows: [vehOriginal] } = await queryable.query('SELECT combustible, peso_neto FROM fg_certificado_vehiculo WHERE certificado_id = $1', [id]);
+            incompatibilidadesConversion('GNV_ANUAL', 'INICIAL', vehOriginal, g)
+                .forEach((e) => pushError(e.seccion, e.campo, e.codigo, e.mensaje));
             const rComp = await queryable.query('SELECT * FROM fg_certificado_gnv_componente WHERE certificado_id = $1', [id]);
             const compTypes = rComp.rows.map(c => String(c.componente || '').toUpperCase());
             if (!compTypes.some(t => t.includes('REDUCTOR'))) {
@@ -4238,7 +4267,6 @@ exports._private = Object.freeze({
     formatearNumeroCertificado,
     resolverTallerGnvPorPlanta,
     combustiblesGnvSonEquivalentes,
-    combustiblesGlpSonEquivalentes,
     validarNombreTaller,
     normalizarNombreTaller,
     pesosGnvSonIguales,

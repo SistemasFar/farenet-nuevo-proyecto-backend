@@ -63,6 +63,7 @@ const descargarArchivoNubefact = async (enlace, formato = 'pdf', fetchImpl = glo
         url = validarEnlaceNubefact(new URL(destino, url).toString(), formato);
     }
 
+    if ([404, 410].includes(response?.status)) throw errorConCodigo('ARCHIVO_NO_EXISTE_EN_NUBEFACT', 404);
     if (!response?.ok) throw errorConCodigo('DESCARGA_NUBEFACT_FALLIDA', 502);
     const contentLength = Number(response.headers.get('content-length') || 0);
     if (contentLength > MAX_PDF_BYTES) throw errorConCodigo(invalido, 502);
