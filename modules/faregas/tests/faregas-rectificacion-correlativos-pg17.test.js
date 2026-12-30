@@ -26,6 +26,8 @@ const path = require('node:path');
 const { Pool, Client } = require('pg');
 const { INVENTARIO } = require('../../../DOCUMENTACION FAREGAS/SQL/herramientas/inventario.cjs');
 
+// La 023 redefine funciones de la 022: se retira para probar la 022 sola y se vuelve a instalar.
+const siguiente = (sufijo = '') => readFileSync(path.join(__dirname, `../database/migrations/023_fg_hojas_y_ciclos${sufijo}.sql`), 'utf8');
 const migracion = (sufijo = '') => readFileSync(path.join(__dirname, `../database/migrations/022_fg_rectificacion_correlativos${sufijo}.sql`), 'utf8');
 
 test('rectificación de correlativos', { skip: !activo }, async (t) => {
@@ -221,6 +223,8 @@ test('rectificación de correlativos', { skip: !activo }, async (t) => {
     await t.test('la migración se repite, se revierte y vuelve a instalarse sin cambiar datos; nadie recibe el permiso', async () => {
         const catalogo = async () => (await admin.query(`SELECT * FROM (${INVENTARIO}) x ORDER BY tipo, tabla, nombre`)).rows;
         await preparar(39, 1, 10);
+        const completa = await catalogo();
+        await consultas(siguiente('_reversion'));
         const instalada = await catalogo();
         const permisos = await uno("SELECT count(*)::int AS n FROM fg_perfil_permiso WHERE permiso_clave = 'FAREGAS_CORRELATIVOS_RECTIFICAR' AND perfil_clave NOT IN ('JEFE', 'PARCIAL')");
         assert.equal(permisos.n, 0, 'ningún perfil existente recibe el permiso');
@@ -234,6 +238,8 @@ test('rectificación de correlativos', { skip: !activo }, async (t) => {
         const [verificacion, despues] = await consultas(migracion('_verificacion'));
         assert.deepEqual(verificacion.filter((f) => f.resultado !== 'OK'), []);
         assert.deepEqual(despues, antes);
+        await consultas(siguiente());
+        assert.deepEqual(await catalogo(), completa, 'la 023 vuelve a quedar igual');
         await admin.query("INSERT INTO fg_perfil_permiso (perfil_clave, permiso_clave) SELECT p, 'FAREGAS_CORRELATIVOS_RECTIFICAR' FROM unnest(ARRAY['JEFE', 'PARCIAL']) p");
 
         const asignar = (perfil) => consultas(`SELECT set_config('faregas.perfil_rectificar', '${perfil}', false); ${migracion('_primera_asignacion')}`);

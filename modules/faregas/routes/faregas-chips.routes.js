@@ -4,6 +4,8 @@ const { authFaregasMiddleware } = require('../middlewares/faregas-auth.middlewar
 const { crearMiddlewarePermisoFaregas } = require('../middlewares/faregas-permisos.middleware');
 const controller = require('../controllers/faregas-chips.controller');
 const { PERMISOS_CENTRAL } = require('../services/faregas-chips.service');
+const hojasController = require('../controllers/faregas-hojas.controller');
+const { PERMISO_ADMINISTRAR: PERMISO_HOJAS } = require('../services/faregas-hojas.service');
 const documentosElectronicosController = require('../controllers/faregas-documentos-electronicos.controller');
 const solicitudesController = require('../controllers/faregas-solicitudes-operacion.controller');
 const router = express.Router();
@@ -24,6 +26,11 @@ const central = (...acciones) => [permiso('MENU_CHIPS_INVENTARIO'), crearMiddlew
 })];
 const tipos = (...operativo) => [permiso('MENU_CHIPS_TIPOS'), permiso(...operativo)];
 const ventas = (...operativo) => [permiso('MENU_CHIPS_VENTAS'), permiso(...operativo)];
+// Precios, ajustes, devoluciones y catálogos de las hojas para venta: permiso propio, además del submódulo.
+const administrarHojas = [permiso('MENU_CHIPS_INVENTARIO', 'MENU_CHIPS_VENTAS'), crearMiddlewarePermisoFaregas(db, {
+    allOf: [PERMISO_HOJAS],
+    message: 'No tiene permiso para administrar las hojas para venta.'
+})];
 router.use(authFaregasMiddleware);
 router.get('/productos/catalogos', permiso('MENU_CHIPS_TIPOS', 'MENU_CHIPS_INVENTARIO'), permiso('CHIPS_VER', 'CHIPS_CONFIGURAR'), controller.catalogosProductosInventariables);
 router.get('/productos', permiso('MENU_CHIPS_TIPOS', 'MENU_CHIPS_INVENTARIO'), permiso('CHIPS_VER', 'CHIPS_CONFIGURAR'), controller.listarProductosInventariables);
@@ -54,10 +61,28 @@ router.post('/inventario-fisico/consolidaciones', ...inventario('CHIPS_INGRESAR'
 router.post('/inventario-fisico/transferencias', ...inventario('CHIPS_TRANSFERIR'), controller.transferirPendientes);
 router.post(['/ingresos', '/ingresos/proponer-codigos', '/inventario-cantidad/ingresos'], ...inventario('CHIPS_INGRESAR'), controller.ingresoDirectoRetirado);
 router.get('/inventario-cantidad/:productoInventariableId/movimientos',...inventario('CHIPS_VER'),controller.listarMovimientosCantidad);
+// Hojas para venta a talleres (migración 023). La sede habilitada la comprueban el servicio y la base.
+router.get('/hojas/catalogo', permiso('MENU_CHIPS_INVENTARIO', 'MENU_CHIPS_VENTAS'), permiso('CHIPS_VER'), hojasController.catalogo);
+router.get('/hojas/inventario', ...inventario('CHIPS_VER'), hojasController.inventario);
+router.get('/hojas/movimientos', ...inventario('CHIPS_VER'), hojasController.movimientos);
+router.post('/hojas/ingresos', ...inventario('CHIPS_INGRESAR'), hojasController.ingresar);
+router.post('/hojas/ingresos/:id/precio', ...administrarHojas, hojasController.cambiarPrecio);
+router.post('/hojas/ingresos/:id/anular', ...administrarHojas, hojasController.anularIngreso);
+router.post('/hojas/ajustes', ...administrarHojas, hojasController.ajustar);
+router.post('/hojas/validar', ...ventas('CHIPS_VENDER'), hojasController.validar);
+router.post('/hojas/ventas/:operacionId/cancelar', ...ventas('CHIPS_VENDER'), hojasController.cancelarVenta);
+router.post('/hojas/ventas/:operacionId/devolucion', ...administrarHojas, hojasController.resolverDevolucion);
+router.get('/hojas/configuracion', ...administrarHojas, hojasController.configuracion);
+router.post('/hojas/talleres', ...administrarHojas, hojasController.guardarTaller);
+router.put('/hojas/talleres/:id', ...administrarHojas, hojasController.guardarTaller);
+router.post('/hojas/puntos-venta', ...administrarHojas, hojasController.guardarPuntoVenta);
+router.put('/hojas/puntos-venta/:id', ...administrarHojas, hojasController.guardarPuntoVenta);
+router.put('/hojas/tipos/:clave', ...administrarHojas, hojasController.guardarProducto);
 router.post('/transferencias',...inventario('CHIPS_TRANSFERIR'),controller.transferir);
 // Lectura: consultar el histórico de ventas.
 router.get('/ventas',...ventas('CHIPS_VER'),controller.listarVentas);
 router.get('/ventas/:operacionId',...ventas('CHIPS_VER'),controller.obtenerDetalleVenta);
+router.get('/ventas/:operacionId/comprobante/pdf-faregas',...ventas('CHIPS_VER'),controller.descargarPdfComercial);
 router.post('/ventas/:operacionId/facturacion/solicitudes-anulacion',...ventas('CHIPS_VER'),solicitudesController.crearAnulacionVenta);
 router.post('/ventas/:operacionId/facturacion/anulaciones/:anulacionId/consultar',...ventas('CHIPS_VER'),documentosElectronicosController.consultarAnulacionOperacion);
 // Escritura: reservar/liberar, validar y registrar la venta con su comprobante.

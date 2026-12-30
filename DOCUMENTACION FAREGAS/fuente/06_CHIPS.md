@@ -84,6 +84,49 @@ Si el comprobante falla, la venta queda registrada y se reintenta desde el histo
 
 El precio sale del producto fiscal de la sede. Al anular una venta, los chips vuelven según el estado del comprobante.
 
+## Hojas para venta
+
+SURCO vende hojas de certificado a talleres independientes. Usa la migración 023. **No son los correlativos con los que FAREGAS emite**: tienen su propio inventario, sus propias tablas (`fg_hoja_*`) y su propio Kardex, y vender hojas no mueve nada en Configuración > Correlativos.
+
+| Tipo | Código | Producto fiscal inicial |
+|---|---|---|
+| Hojas GNV | DG-22 | `HOJA-GNV` |
+| Hojas GLP | DG-41 | `HOJA-GLP` |
+| Hojas Conformidad | DG-39 | `0132` si existe; si no, `HOJA-CONF` |
+
+Una sede vende hojas solo si tiene un **punto de venta** activo. La migración crea uno para SURCO. Se agregan y editan en **Inventario por sede > Hojas para venta > Talleres y puntos de venta**, con el permiso `FAREGAS_HOJAS_ADMINISTRAR`. Las demás sedes no las ven, y la API y la base también lo rechazan.
+
+### Ingresar y corregir
+
+- Un ingreso es un lote: tipo, número inicial, número final y **precio unitario con IGV**. La cantidad y el valor se calculan. Se conservan los ceros iniciales.
+- Un número no se repite dentro del mismo tipo. Lo impide una restricción de la base, también con dos personas a la vez. El mismo número sí puede existir en otro tipo.
+- Cambiar el precio de un lote afecta solo a las hojas que quedan. Lo vendido conserva su precio.
+- Con permiso de administrar se retiran hojas dañadas o perdidas, y se anula un ingreso que no se usó. Todo pide motivo y queda en el Kardex.
+
+### Vender
+
+**Chips > Ventas > Nueva venta** ofrece en un solo selector los chips y las hojas. Con hojas no hay escáner: se elige el taller vendedor, se escriben los números y se pulsa **Validar disponibilidad**. El precio sale del inventario y no se edita. Si el rango cruza dos lotes, cada hoja se cobra al precio del suyo y el comprobante lleva una línea por precio.
+
+El taller vendedor no es el cliente: el comprobante va a nombre del cliente y el taller se imprime como dato adicional. El servidor recalcula el total y rechaza uno distinto.
+
+| Estado | Cuándo |
+|---|---|
+| Reservada | La venta se registró y el comprobante todavía no se confirma |
+| Vendida | Comprobante aceptado o en espera de SUNAT |
+| Cancelada | Se canceló sin comprobante. Las hojas vuelven al stock |
+| Por devolver | El comprobante se anuló. **Las hojas no vuelven solas**: alguien con permiso confirma si el cliente las devolvió |
+| Devuelta o No devuelta | Resultado de esa confirmación. Solo las devueltas vuelven al stock |
+
+Una venta con cobro confirmado no se cancela hasta devolver el cobro. No hay nota de crédito para las ventas de inventario; es así también para los chips.
+
+### Reportes
+
+Chips y hojas salen juntos en el listado, el Dashboard, el reporte financiero y sus Excel, con el tipo, el rango, el taller, la cantidad y el precio. Una venta anulada no suma unidades ni importe.
+
+## PDF comercial
+
+Las ventas de chips, las de hojas y los duplicados tienen el mismo botón **PDF comercial FAREGAS** que los certificados. En una venta de hojas muestra el punto de venta, el rango (`DG-22-001000 AL DG-22-001019`), la cantidad y el taller. El documento fiscal sigue siendo el de NubeFact.
+
 ## Dónde está el código
 
-`faregas-chips.service.js` (`moverAlmacenCentral` y `moverInventarioFisico`), `faregas-inventario-cantidad.service.js` y `faregas-venta-directa-*.service.js`. En el frontend, `views/Chips`.
+`faregas-chips.service.js` (`moverAlmacenCentral` y `moverInventarioFisico`), `faregas-inventario-cantidad.service.js` y `faregas-venta-directa-*.service.js`. Las hojas, en `faregas-hojas.service.js`. En el frontend, `views/Chips`.

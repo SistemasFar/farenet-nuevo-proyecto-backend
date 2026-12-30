@@ -18,6 +18,12 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 | `TITULAR_PRINCIPAL_PROTEGIDO` | Se quiso eliminar al propietario principal | Corregir sus datos |
 | `AJUSTE_NO_SUMA_STOCK` | Se quiso sumar con un ajuste | Recibir del almacén central |
 | `RECTIFICACION_NO_INSTALADA` | Falta la migración 022 | Instalarla |
+| `HOJAS_NO_INSTALADAS`, `REINICIO_NO_INSTALADO` | Falta la migración 023 | Instalarla antes que el código |
+| `HOJAS_SEDE_NO_HABILITADA` | La sede no tiene un punto de venta de hojas activo | Cambiar a SURCO, o agregar el punto de venta |
+| `HOJAS_RANGO_VENDIDO`, `_RESERVADO`, `_NO_INGRESADO` | Algún número del rango ya se vendió, está en otra venta o nunca se ingresó | Revisar los rangos disponibles en Inventario |
+| `HOJAS_VENTA_CON_COBRO` | Se quiso cancelar una venta con el cobro confirmado | Devolver el cobro en caja y cancelar después |
+| `REINICIO_BLOQUEADO` | Hay operaciones pendientes de ese código DG | Resolver lo que muestra la pantalla |
+| `REINICIO_RESUMEN_DESACTUALIZADO` | Los datos cambiaron mientras se revisaba el resumen | Revisarlo de nuevo |
 | `RECTIFICACION_RANGO_NO_REGISTRADO` | Algún número del rango original no está en el central ni en una sede | Revisar el tipo y los números en el Kardex |
 | `RECTIFICACION_SEDE_NO_AUTORIZADA` | El rango incluye una sede que el usuario no tiene | Que lo haga alguien con todas las sedes del rango |
 | `RECTIFICACION_FALTAN_PERMISOS` | El perfil no puede anular o emitir notas de crédito | Asignar los permisos que muestra la vista previa |
@@ -66,6 +72,7 @@ El código aparece en la respuesta de la API, en la pestaña Red del navegador. 
 | La caída de una conexión cerraba el backend | Evento de error sin atender | `config/database.js` |
 | El SQL maestro parecía distinto de una base igual | PostgreSQL escribe los `CHECK` de dos formas equivalentes | El inventario las unifica antes de comparar |
 | Una anulación del 28 salía con fecha 27 en el Excel | Una fecha sin hora se convertía a medianoche UTC y luego a Lima | `faregas-fecha-lima.sql.js` y `fecha-fiscal-dia.ts` |
+| Después de las 7 p. m., un listado abierto sin fechas salía vacío | El servidor tomaba el día en UTC | `faregas-paginacion.rules.js` usa el día de Lima |
 | La consulta de DNI y RUC nunca encontraba datos | El proveedor cambió los nombres de sus campos | `consulta-identidad.adapter.js` lee los dos formatos |
 
 ## Pendientes conocidos

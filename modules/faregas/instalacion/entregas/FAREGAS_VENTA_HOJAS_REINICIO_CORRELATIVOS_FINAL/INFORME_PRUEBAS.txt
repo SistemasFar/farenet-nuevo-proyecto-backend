@@ -1,0 +1,35 @@
+FAREGAS_VENTA_HOJAS_REINICIO_CORRELATIVOS_FINAL
+Informe de pruebas, 29/12/2026
+Laboratorio: PostgreSQL 17 local y Chrome. No se usaron datos de produccion.
+NubeFact y SUNAT fueron SIMULADOS. No se emitio ni anulo nada real, ni siquiera en DEMO.
+
+RESULTADO
+- Backend: 475 aprobadas, 0 fallidas, 41 omitidas (necesitan PostgreSQL y se corren aparte).
+- Frontend: 1014 aprobadas, 0 fallidas. TypeScript sin errores.
+- PostgreSQL 17: 26 suites, 277 pruebas aprobadas, 0 fallidas. De ellas, venta de hojas 17 y ciclos de correlativos 10.
+- Siguen fallando 5 suites antiguas que arman su propia base con un esquema viejo: cortesia-transaccion, spot-cierre,
+  perfiles-dashboard, usuarios-integridad y contingencia.pg. Ya fallaban antes de este trabajo y no se corrigieron.
+
+HOJAS
+- Solo SURCO. Las otras sedes quedan bloqueadas tambien llamando directo al servidor.
+- Un numero inexistente, vendido, reservado o de otro tipo bloquea la venta entera y dice cuales son.
+- Dos ventas simultaneas del mismo rango: solo una entra. Si el proveedor falla, las hojas no se pierden ni se venden dos veces.
+- Al anular, las hojas quedan por verificar. Dashboard, reporte y Excel dan los mismos totales; lo anulado no suma.
+
+CORRELATIVOS
+- Repetidos y solapados se rechazan en todas las sedes, incluso a la vez.
+- Reinicio de un codigo y de todos; bloqueo si hay certificados reservados; dos reinicios a la vez; permiso y sedes.
+- Un numero puede repetirse en otro ciclo, y el certificado anterior se sigue encontrando.
+
+MIGRACION E INSTALADOR
+- sql023.cjs contra PostgreSQL 17: prevalida, respalda, migra, verifica, asigna permisos y retira. Tambien con 900 certificados y
+  rangos de prueba: ningun dato cambio. Se niega a retirar si hay hojas.
+- Instalador simulado en Linux con PowerShell 7 sobre una copia armada con los paquetes entregados: 15 casos correctos. Instala,
+  verifica y revierte; al revertir queda identico. Si FAREGAS no arranca, restaura la version anterior.
+- Se niega sin autorizacion, con el paquete alterado, con otra version, con un archivo distinto o si falta una entrega anterior.
+- Codigo anterior con la 023 instalada: los flujos habituales pasan. Unica diferencia: al inutilizar dos veces un numero se rechaza
+  igual, pero con un mensaje general.
+
+LIMITES
+- El instalador no se ejecuto en Windows PowerShell 5.1 ni en la EC2, y no se leyo la base de AWS.
+- La emision de hojas por NubeFact no se probo contra NubeFact: haga la primera en DEMO.

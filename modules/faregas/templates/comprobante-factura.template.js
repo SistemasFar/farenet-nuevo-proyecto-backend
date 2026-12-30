@@ -23,6 +23,8 @@ function renderFacturaHtml(data) {
         vehiculo = {},
         taller = {},
         esTaller = false,
+        esVentaInventario = false,
+        leyendas = [],
         esOperacionGratuita = false,
         items = [],
         totales = {},
@@ -292,6 +294,12 @@ function renderFacturaHtml(data) {
             font-weight: bold;
             margin: 4px 0 8px 0;
         }
+        .leyendas {
+            font-size: 7.5pt;
+            line-height: 1.4;
+            margin: 0 0 8px 0;
+            overflow-wrap: anywhere;
+        }
         .bottom-row {
             display: flex;
             justify-content: space-between;
@@ -453,7 +461,7 @@ function renderFacturaHtml(data) {
 
     ${cuotasHtml ? `<div class="cuotas-box">${cuotasHtml}</div>` : ''}
 
-    ${esTaller ? `<div class="vehiculo-box"><table class="vehiculo-table"><tr><td class="v-label">Taller</td><td class="v-value" colspan="3">${tallerNombre || '—'}</td></tr></table></div>` : `<div class="vehiculo-box">
+    ${esVentaInventario ? '' : esTaller ? `<div class="vehiculo-box"><table class="vehiculo-table"><tr><td class="v-label">Taller</td><td class="v-value" colspan="3">${tallerNombre || '—'}</td></tr></table></div>` : `<div class="vehiculo-box">
         <table class="vehiculo-table">
             <tr>
                 <td class="v-label">Placa</td>
@@ -494,6 +502,7 @@ function renderFacturaHtml(data) {
     </table>
 
     <div class="son-letras">${textoImporte}</div>
+    ${leyendas.length ? `<div class="leyendas">${leyendas.map((l) => `<div>${escapeHtml(l)}</div>`).join('')}</div>` : ''}
     <div class="bottom-row">
         <div class="bottom-left">
             ${esOperacionGratuita ? `

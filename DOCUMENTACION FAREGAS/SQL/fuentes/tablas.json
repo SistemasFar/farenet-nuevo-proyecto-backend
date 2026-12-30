@@ -327,6 +327,38 @@
   "modulo": "Chips e inventario",
   "descripcion": "Saldo del almacén central de chips"
  },
+ "fg_hoja_tipo": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Hojas para venta: GNV, GLP y Conformidad, con su código DG y su producto fiscal"
+ },
+ "fg_hoja_ingreso": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Lotes de hojas para venta: rango, precio, fecha y quién los registró"
+ },
+ "fg_hoja": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Existencias de hojas para venta por rangos sin huecos ni solapes"
+ },
+ "fg_hoja_taller": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Talleres independientes que venden hojas"
+ },
+ "fg_hoja_punto_venta": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Puntos de venta de hojas y sus datos de contacto"
+ },
+ "fg_hoja_venta": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Venta de hojas: rango, taller, importe y estado"
+ },
+ "fg_hoja_venta_linea": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Tramos de cada venta de hojas con el precio de su lote"
+ },
+ "fg_hoja_movimiento": {
+  "modulo": "Chips e inventario",
+  "descripcion": "Kardex de hojas para venta. Inmutable"
+ },
  "fg_correlativo_certificado": {
   "modulo": "Correlativos, hojas y stickers",
   "descripcion": "Numeración del modelo inicial. Se conserva por compatibilidad"
@@ -394,6 +426,14 @@
  "fg_correlativo_rectificacion_evento": {
   "modulo": "Correlativos, hojas y stickers",
   "descripcion": "Historial de cada rectificación. No se edita"
+ },
+ "fg_correlativo_ciclo": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Ciclos de numeración de cada código DG"
+ },
+ "fg_correlativo_reinicio": {
+  "modulo": "Correlativos, hojas y stickers",
+  "descripcion": "Reinicios de numeración: quién, cuándo, motivo y resumen. Inmutable"
  },
  "fg_auditoria_acceso": {
   "modulo": "Auditoría y notificaciones",

@@ -13,6 +13,7 @@ const {
     validarProductoFiscalChip
 } = require('./faregas-chips-fiscal.rules');
 const inventarioCantidadService = require('./faregas-inventario-cantidad.service');
+const hojasService = require('./faregas-hojas.service');
 const { validarCuentaFaregas } = require('./faregas-cuenta-bancaria.service');
 const { registrarConfirmacion, errorCaja } = require('./faregas-caja.service');
 const { evaluarDetraccion } = require('./faregas-detracciones.service');
@@ -151,7 +152,8 @@ const crearVentaDirecta = async (payload, userContext) => {
     const telefono = validarTelefonoVentaChips(payload.telefono);
     const tieneChips = Array.isArray(payload.chips) && payload.chips.length > 0;
     const tieneCantidad = payload.productoInventariableId != null || payload.cantidad != null;
-    if (tieneChips === tieneCantidad) throw new Error('MODO_VENTA_INVALIDO');
+    const tieneHojas = payload.hojas != null;
+    if ([tieneChips, tieneCantidad, tieneHojas].filter(Boolean).length !== 1) throw new Error('MODO_VENTA_INVALIDO');
 
     let lote = null;
     if (tieneChips) {
@@ -160,7 +162,7 @@ const crearVentaDirecta = async (payload, userContext) => {
         if (lote.errores.length > 0) throw new Error('CHIP_NUMERO_INVALIDO');
         if (lote.duplicados.length > 0) throw new Error('CHIP_DUPLICADO');
         if (lote.validos.length === 0) throw new Error('CHIPS_REQUERIDOS');
-    } else {
+    } else if (tieneCantidad) {
         inventarioCantidadService.validarSedeProductoCantidad(plantaKey);
         inventarioCantidadService.normalizarCantidad(payload.cantidad);
     }
@@ -197,6 +199,7 @@ const crearVentaDirecta = async (payload, userContext) => {
         const detalles = [];
         let chips = [];
         let ventaCantidad = null;
+        let ventaHojas = null;
 
         if (tieneChips) {
             const chipsResult = await client.query(`
@@ -244,6 +247,9 @@ const crearVentaDirecta = async (payload, userContext) => {
                 const detalle = construirDetalleChip(chip, configuraciones.get(Number(chip.producto_inventariable_id)));
                 detalles.push(detalle);
             }
+        } else if (tieneHojas) {
+            ventaHojas = await hojasService.prepararVentaEnTransaccion(client, { hojas: payload.hojas, plantaKey });
+            detalles.push(...ventaHojas.detalles);
         } else {
             ventaCantidad = await inventarioCantidadService.prepararVentaEnTransaccion(client, {
                 productoInventariableId: Number(payload.productoInventariableId),
@@ -459,6 +465,8 @@ const crearVentaDirecta = async (payload, userContext) => {
                     })
                 ]);
             }
+        } else if (tieneHojas) {
+            ventaHojas = await hojasService.registrarVenta(client, ventaHojas, { operacionId, detalleIds, usuario: userContext.username });
         } else {
             await inventarioCantidadService.registrarSalidaVenta(client, {
                 detalle: ventaCantidad.detalle,
@@ -477,6 +485,7 @@ const crearVentaDirecta = async (payload, userContext) => {
             // vuelva a consultar fg_cliente en la misma operación.
             cliente: clienteMaestro,
             detalles: detalles.map((detalle, index) => ({ ...detalle, detalleId: detalleIds[index] })),
+            hojas: ventaHojas,
             total: importeTotal,
             baseImponible,
             igv,

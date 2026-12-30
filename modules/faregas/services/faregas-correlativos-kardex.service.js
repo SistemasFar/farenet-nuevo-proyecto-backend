@@ -52,8 +52,11 @@ const MENSAJES = Object.freeze({
     MOTIVO_REQUERIDO: 'Indica el motivo.',
     IDEMPOTENCIA_REQUERIDA: 'Falta la identificación de la solicitud. Vuelve a abrir el formulario.',
     IDEMPOTENCIA_CONFLICTO: 'Esta solicitud ya se registró con otros datos.',
-    RANGO_SE_SOLAPA: 'El rango se cruza con números ya registrados para el mismo código DG.',
-    RANGO_CRUZA_HISTORICO: 'El rango incluye números ya consumidos en un rango histórico, cuyo código DG no está confirmado.',
+    RANGO_SE_SOLAPA: 'El rango se cruza con números ya registrados para el mismo código DG en el ciclo actual.',
+    RANGO_CRUZA_MIXTO: 'Una sede conserva un rango histórico sin tipo que todavía puede entregar esos números con este código DG. Ciérralo o repártelo por tipo antes de registrar el rango.',
+    MIXTO_NUMERO_ASIGNADO: 'El siguiente número del rango histórico de la sede ya pertenece a un rango de este código DG. Regulariza el rango histórico en Configuración > Correlativos.',
+    CICLO_CERRADO: 'Este movimiento pertenece a un ciclo de numeración ya cerrado y no puede modificarse.',
+    CICLO_CON_PENDIENTES: 'Todavía hay rangos, saldos u operaciones del ciclo actual. No se reinició nada.',
     RANGO_REUTILIZA_NUMEROS_USADOS: 'El rango contiene números de certificados ya emitidos.',
     RANGO_CON_NUMEROS_INUTILIZADOS: 'El rango contiene números inutilizados.',
     RANGO_NO_ENCONTRADO: 'El rango indicado no existe.',
@@ -123,7 +126,7 @@ const errorNegocio = (codigo, statusCode = 409, detalles = null) => Object.assig
 const traducirError = (error) => {
     if (error?.code === '23P01') return errorNegocio('RANGO_SE_SOLAPA');
     if (error?.code === 'P0001' && MENSAJES[error.message]) return errorNegocio(error.message);
-    if (error?.code === '23505' && error.constraint === 'uk_fg_corr_inutilizado') return errorNegocio('NUMERO_YA_ENTREGADO');
+    if (error?.code === '23505' && error.constraint === 'uk_fg_corr_inutilizado_ciclo') return errorNegocio('NUMERO_YA_ENTREGADO');
     if (error?.code === '23505' && error.constraint === 'uk_fg_corr_mov_compensado') return errorNegocio('COMPENSACION_NO_PERMITIDA');
     return error;
 };
@@ -552,6 +555,7 @@ const consumirParaCertificado = async (client, cert, rangoDemoId, usuario) => {
             return { migrada: false };
         }
         const consumo = await sedeRangos.consumirNumero(client, cert.planta_key, rangoDemoId);
+        if (consumo.migrada) await exigirNumeroMixtoLibre(client, cert.tipo_codigo, consumo.nro);
         await client.query(`UPDATE fg_correlativo_reserva SET estado = 'CONSUMIDA', actualizada_en = clock_timestamp()
             WHERE certificado_id = $1 AND estado IN ('ACTIVA', 'PENDIENTE')`, [cert.id]);
         return consumo;
@@ -566,6 +570,7 @@ const consumirParaCertificado = async (client, cert, rangoDemoId, usuario) => {
     const { serie } = reserva;
     await bloquearSerie(client, cert.tipo_codigo, false);
     const { nro, rangoId } = await tomarNumero(client, plantaKey, serie);
+    if (serie === MIXTO) await exigirNumeroMixtoLibre(client, cert.tipo_codigo, nro);
     if (rangoDemoId && obtenerSedeDemo(plantaKey) && String(rangoId) !== String(rangoDemoId)) {
         throw errorNegocio('RANGO_DEMO_NO_DISPONIBLE');
     }
@@ -696,6 +701,7 @@ const consumirParaReemplazo = async (client, certificadoId, { duplicadoId = null
         // Sin activar, la emisión no espera a los duplicados cobrados y puede llevarse el último número.
         throw error.codigo === 'CUPO_NO_DISPONIBLE' && reserva ? errorNegocio('REEMPLAZO_CUPO_PENDIENTE') : error;
     });
+    if (serie === MIXTO) await exigirNumeroMixtoLibre(client, cert.tipo_codigo, nro);
     const registrar = async (reemplazoId, motivo) => {
         if (reserva) {
             await client.query("UPDATE fg_correlativo_reserva SET estado = 'CONSUMIDA', actualizada_en = clock_timestamp() WHERE id = $1", [reserva.id]);
@@ -850,40 +856,45 @@ const validarNumerosLibres = async (client, codigoDg, inicio, fin, rectificacion
                 sede: 'Almacén central', desde: Number(r.numero_desde), hasta: Number(r.numero_hasta), serie: codigoDg })) });
         }
     }
+    // Cada código DG tiene su propia numeración: solo se compara con el mismo código y su ciclo vigente, en todas las sedes.
     const { rows: cruces } = await client.query(`
         SELECT r.id, r.planta_key, p.nombre AS sede, r.rango_inicio, r.rango_fin, r.codigo_dg
         FROM fg_correlativo_certificado_sede r LEFT JOIN fg_planta p ON p.key = r.planta_key
-        WHERE r.rango_inicio <= $3 AND r.rango_fin >= $2
-          AND ((r.codigo_dg = $1 AND r.estado <> 'ANULADO') OR (r.codigo_dg IS NULL AND r.estado = 'ACTIVO'))
+        WHERE r.codigo_dg = $1 AND r.ciclo = fg_corr_ciclo_vigente($1) AND r.estado <> 'ANULADO' AND r.rango_inicio <= $3 AND r.rango_fin >= $2
           AND NOT (r.id = ANY($4::bigint[]))
         ORDER BY r.rango_inicio LIMIT 5`, [codigoDg, inicio, fin, rectificacion.rangos || []]);
     if (cruces.length) {
         throw errorNegocio('RANGO_SE_SOLAPA', 409, { conflictos: cruces.map((r) => ({
-            desde: Number(r.rango_inicio), hasta: Number(r.rango_fin), serie: r.codigo_dg || MIXTO })) });
+            desde: Number(r.rango_inicio), hasta: Number(r.rango_fin), serie: r.codigo_dg })) });
     }
-    // Números entregados antes del kardex: no consta con qué código DG, así que no se vuelven a recibir con ninguno.
-    // Quedan fuera los rangos anulados, en los que se comprobó y declaró que nunca se usaron.
-    const { rows: historicos } = await client.query(`
-        SELECT rango_inicio, numero_actual FROM fg_correlativo_certificado_sede
-        WHERE codigo_dg IS NULL AND estado <> 'ACTIVO' AND rango_inicio <= $2 AND numero_actual >= $1
-          AND NOT EXISTS (SELECT 1 FROM fg_correlativo_movimiento a WHERE a.clave = 'ANU|' || fg_correlativo_certificado_sede.id)
-        ORDER BY rango_inicio LIMIT 5`, [inicio, fin]);
-    if (historicos.length) {
-        throw errorNegocio('RANGO_CRUZA_HISTORICO', 409, { conflictos: historicos.map((r) => ({
-            desde: Number(r.rango_inicio), hasta: Number(r.numero_actual), serie: MIXTO })) });
+    // Un rango histórico sin tipo todavía puede entregar sus números sin usar con este mismo código DG.
+    const { rows: mixtos } = await client.query('SELECT numero_desde, numero_hasta FROM fg_corr_mixtos_en_conflicto($1, $2, $3) ORDER BY 1 LIMIT 5',
+        [codigoDg, inicio, fin]);
+    if (mixtos.length) {
+        throw errorNegocio('RANGO_CRUZA_MIXTO', 409, { conflictos: mixtos.map((r) => ({
+            desde: Number(r.numero_desde), hasta: Number(r.numero_hasta), serie: MIXTO })) });
     }
     const { rows: usados } = await client.query(`
         SELECT DISTINCT n FROM (
             SELECT CASE WHEN split_part(numero, '-', 3) ~ '^[0-9]{1,15}$' THEN split_part(numero, '-', 3)::bigint END AS n
-            FROM fg_certificado_numero WHERE split_part(numero, '-', 2) = $1
+            FROM fg_certificado_numero WHERE split_part(numero, '-', 2) = $1 AND ciclo = fg_corr_ciclo_vigente($1)
         ) x WHERE n BETWEEN $2 AND $3 ORDER BY n LIMIT 20`, [codigoDg, inicio, fin]);
     if (usados.length) throw errorNegocio('RANGO_REUTILIZA_NUMEROS_USADOS', 409, { numeros: usados.map((r) => Number(r.n)) });
     const { rows: inutilizados } = await client.query(`SELECT numero FROM fg_correlativo_numero_inutilizado
-        WHERE serie IN ($1, '${MIXTO}') AND numero BETWEEN $2 AND $3 AND compensado_por_id IS NULL ORDER BY numero LIMIT 20`,
+        WHERE serie = $1 AND ciclo = fg_corr_ciclo_vigente($1) AND numero BETWEEN $2 AND $3 AND compensado_por_id IS NULL ORDER BY numero LIMIT 20`,
     [codigoDg, inicio, fin]);
     if (inutilizados.length) {
         throw errorNegocio('RANGO_CON_NUMEROS_INUTILIZADOS', 409, { numeros: inutilizados.map((r) => Number(r.numero)) });
     }
+};
+
+/** Un rango sin tipo no puede entregar un número que ya pertenece a un rango o a un certificado del mismo código DG. */
+const exigirNumeroMixtoLibre = async (client, codigoDg, numero) => {
+    const { rowCount } = await client.query(`
+        SELECT 1 FROM fg_correlativo_certificado_sede WHERE codigo_dg = $1 AND ciclo = fg_corr_ciclo_vigente($1) AND estado <> 'ANULADO'
+            AND $2::bigint BETWEEN rango_inicio AND rango_fin
+        UNION ALL SELECT 1 FROM fg_almacen_central_tramo WHERE serie = $1 AND $2::bigint BETWEEN numero_desde AND numero_hasta LIMIT 1`, [codigoDg, numero]);
+    if (rowCount) throw errorNegocio('MIXTO_NUMERO_ASIGNADO', 409, { serie: codigoDg, numeros: [numero] });
 };
 
 const normalizarRecepcion = async (client, datos) => {
@@ -1363,6 +1374,11 @@ const desactivarSede = (plantaKey, datos, usuario) => enTransaccion(async (clien
     if (!mixto || restantes < Math.max(1, comprometidas) || await contarInutilizados(client, mixto)) {
         throw errorNegocio('DESACTIVACION_NO_SEGURA', 409, { numerosMixtos: restantes, comprometidas });
     }
+    // Volver al rango sin tipo repetiría números que otro rango ya tiene asignados con su código DG.
+    const { rowCount: asignados } = await client.query(`SELECT 1 FROM fg_correlativo_certificado_sede WHERE codigo_dg IS NOT NULL AND estado = 'VIGENTE'
+            AND rango_inicio <= $2 AND rango_fin >= $1 UNION ALL SELECT 1 FROM fg_almacen_central_tramo WHERE numero_desde <= $2 AND numero_hasta >= $1 LIMIT 1`,
+    [Number(mixto.numero_actual) + 1, mixto.rango_fin]);
+    if (asignados) throw errorNegocio('DESACTIVACION_NO_SEGURA', 409, { numerosMixtos: restantes, comprometidas });
     const stock = await libres(client, plantaKey, MIXTO);
     if (stock.CORRELATIVO.saldo > 0) {
         const { rows: [{ activaciones }] } = await client.query('SELECT activaciones FROM fg_correlativo_sede_config WHERE planta_key = $1', [plantaKey]);

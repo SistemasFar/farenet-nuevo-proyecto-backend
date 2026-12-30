@@ -39,8 +39,9 @@ Al final, ese archivo guarda comentadas otras propuestas: notificación de corte
 | 8 | `020_fg_almacen_central` | Almacén central de chips y de correlativos | Instalada |
 | 9 | `021_fg_stock_solo_central` | El almacén central pasa a ser el único origen de stock. Devoluciones y reversiones autorizadas | Pendiente |
 | 10 | `022_fg_rectificacion_correlativos` | Rectificación de rangos de correlativos: operación, documentos, historial y movimiento `RECTIFICACION` | Pendiente |
+| 11 | `023_fg_hojas_y_ciclos` | Hojas para venta, ciclos de numeración por código DG y dos permisos | Pendiente |
 
-Las 016, 017, 019, 020, 021 y 022 tienen tres archivos de apoyo: `_previa` y `_verificacion`, de solo lectura, y `_reversion`, que se niega a actuar si el módulo ya se usó. `020_fg_almacen_central_primera_asignacion.sql` da los permisos del almacén central a los perfiles que ya manejaban inventario o correlativos. Se aplica una sola vez.
+Las 016, 017, 019, 020, 021, 022 y 023 tienen tres archivos de apoyo: `_previa` y `_verificacion`, de solo lectura, y `_reversion`, que se niega a actuar si el módulo ya se usó. `020_fg_almacen_central_primera_asignacion.sql` da los permisos del almacén central a los perfiles que ya manejaban inventario o correlativos. Se aplica una sola vez.
 
 La 021 no cambia ningún saldo ni registro. Trae además dos archivos:
 
@@ -50,6 +51,8 @@ La 021 no cambia ningún saldo ni registro. Trae además dos archivos:
 La `_reversion` de la 021 vuelve a la estructura de la 020 y se niega si ya hay devoluciones o reversiones registradas.
 
 La 022 requiere la 021 y tampoco cambia ningún saldo ni registro. `022_fg_rectificacion_correlativos_primera_asignacion.sql` entrega su permiso a un solo perfil, el que se indique. **No repita la 021 después de la 022**: restauraría la lista anterior de tipos de movimiento. Su `_reversion` vuelve a la estructura de la 021 y se niega si ya hay una rectificación registrada.
+
+La 023 requiere la 022. No reinicia ningún correlativo ni registra hojas: los rangos existentes quedan en el ciclo 1. `023_fg_hojas_y_ciclos_primera_asignacion.sql` entrega sus dos permisos a un solo perfil. **No repita la 021 ni la 022 después de la 023**: repondrían funciones anteriores a los ciclos. Su `_reversion` se niega si ya hay hojas registradas o un reinicio.
 
 ### Archivos que no forman parte de la secuencia
 

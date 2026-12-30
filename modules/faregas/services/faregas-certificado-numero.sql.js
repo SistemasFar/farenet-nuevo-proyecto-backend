@@ -13,8 +13,8 @@ const numeroOriginalSql = (alias) => `COALESCE((SELECT prim.numero_anterior FROM
 const numeroDuplicadoSql = (alias) => `COALESCE((SELECT prop.numero_nuevo FROM fg_certificado_reemplazo prop
     WHERE prop.duplicado_id = ${alias}.id), ${alias}.numero_certificado_snapshot)`;
 
-/** Número vigente que sustituye a `numero`, siguiendo toda la cadena; NULL si no fue reemplazado. */
-const numeroVigenteSql = (numero) => `(SELECT vig.numero_certificado FROM fg_certificado_reemplazo ant
-    JOIN fg_certificado vig ON vig.id = ant.certificado_id WHERE ant.numero_anterior = ${numero})`;
+/** Número vigente que sustituye a `numero` en ese certificado, siguiendo toda la cadena; NULL si no fue reemplazado. */
+const numeroVigenteSql = (numero, certificadoId) => `(SELECT vig.numero_certificado FROM fg_certificado_reemplazo ant
+    JOIN fg_certificado vig ON vig.id = ant.certificado_id WHERE ant.numero_anterior = ${numero} AND ant.certificado_id = ${certificadoId} LIMIT 1)`;
 
 module.exports = { numeroOriginalSql, numeroDuplicadoSql, numeroVigenteSql };

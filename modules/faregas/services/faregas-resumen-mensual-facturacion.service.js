@@ -1,3 +1,4 @@
+const { sedeReporteSql } = require('./faregas-hojas-reporte.sql');
 const db = require('../../../config/database');
 const { instanteSql, diaLimaSql, fechaTextoSql } = require('./faregas-fecha-lima.sql');
 
@@ -11,7 +12,7 @@ async function obtenerResumenMensualFacturacion({ plantasAutorizadas = [], plant
                    f.serie, f.numero, ${fechaTextoSql('f.fecha_documento')} AS fecha_emision, NULL::text AS fecha_aceptacion,
                    COALESCE(f.razon_social_emisor, e.nombre) AS empresa_emisora,
                    COALESCE(f.ruc_emisor, e.ruc) AS ruc_emisor,
-                   COALESCE(f.sede_nombre_snapshot, pl.nombre) AS sede,
+                   ${sedeReporteSql('f', 'pl')} AS sede,
                    COALESCE(f.planta_key, oc.planta_key, v.planta_key) AS planta_key,
                    f.base_imponible, f.igv, f.importe_total, f.estado AS estado_tecnico,
                    f.proveedor, f.entorno_facturador, f.aceptada_sunat, f.sunat_responsecode, f.sunat_description,
@@ -32,7 +33,7 @@ async function obtenerResumenMensualFacturacion({ plantasAutorizadas = [], plant
             SELECT 'C-' || cr.id::text, 'NOTA DE CRÉDITO', cr.serie, cr.numero,
                    NULL::text AS fecha_emision, ${diaLimaSql('cr.fecha_aceptacion')}::text AS fecha_aceptacion,
                    COALESCE(f.razon_social_emisor, e.nombre), COALESCE(cr.ruc_emisor, f.ruc_emisor, e.ruc),
-                   COALESCE(f.sede_nombre_snapshot, pl.nombre), COALESCE(f.planta_key, oc.planta_key, v.planta_key),
+                   ${sedeReporteSql('f', 'pl')}, COALESCE(f.planta_key, oc.planta_key, v.planta_key),
                    cr.base_imponible, cr.igv, cr.importe_total, cr.estado,
                    cr.proveedor, f.entorno_facturador, cr.aceptada_sunat, cr.sunat_responsecode, cr.sunat_description,
                    cr.respuesta_proveedor, cr.codigo_unico, ${instanteSql('cr.fecha_creacion')}, cr.usuario_creacion,

@@ -20,5 +20,6 @@ router.post('/:id/procesar', controller.procesar);
 router.get('/:id/vista', controller.verVista);
 router.get('/:id/pdf', controller.descargarPdf);
 router.get('/:id/comprobante/pdf', controller.descargarComprobante);
+router.get('/:id/comprobante/pdf-faregas', controller.descargarPdfComercial);
 
 module.exports = router;

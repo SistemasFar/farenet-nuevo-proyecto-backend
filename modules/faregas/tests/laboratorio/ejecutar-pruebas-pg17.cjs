@@ -2,7 +2,7 @@
 // Laboratorio desechable de PostgreSQL 17 para las pruebas *-pg17 y *.pg de FAREGAS.
 //   node modules/faregas/tests/laboratorio/ejecutar-pruebas-pg17.cjs <carpeta bin de PostgreSQL 17> [filtro] [--maestro]
 // Con --maestro, la base se crea con FAREGAS_DATABASE_MASTER.sql y SEED.sql en lugar de las migraciones.
-// Crea un servidor temporal en 127.0.0.1, instala el esquema del repositorio (MIGRACION_SCRIPT.sql y 013 a 022) y
+// Crea un servidor temporal en 127.0.0.1, instala el esquema del repositorio (MIGRACION_SCRIPT.sql y 013 a 023) y
 // ejecuta cada suite sobre una copia propia, para que ninguna herede datos de otra. Al terminar borra todo. FG_LAB_DETALLE=1 muestra la salida completa de lo que falla.
 // No lee .env ni se conecta a otra base. Las suites sustituyen NubeFact en la red.
 const { spawn } = require('node:child_process');
@@ -43,7 +43,7 @@ const SUITES = [
     ...['almacen-central-asignacion-pg17', 'almacen-central-http-pg17', 'anulacion-venta-demo-http-pg17', 'anulados-fechas-http-pg17', 'borradores-notas-credito-http-pg17',
         'certificacion-esquela-http-pg17', 'contacto-sede-http-pg17', 'correcciones-integrales-http-pg17',
         'correlativos-flujo-http-pg17', 'correlativos-kardex-pg17', 'correlativos-permisos-pg17',
-        'correlativos-reinicio-pg17', 'decisiones-reversibles-http-pg17', 'direccion-fiscal-http-pg17', 'inventario-chips-sedes-http-pg17', 'jerarquia-perfiles-http-pg17', 'panel-historico-pg17', 'placas-datos-parciales-http-pg17', 'precio-catalogo-pg17', 'propietario-sin-documento-pg17', 'rectificacion-correlativos-pg17',
+        'correlativos-ciclos-http-pg17', 'correlativos-reinicio-pg17', 'venta-hojas-http-pg17', 'decisiones-reversibles-http-pg17', 'direccion-fiscal-http-pg17', 'inventario-chips-sedes-http-pg17', 'jerarquia-perfiles-http-pg17', 'panel-historico-pg17', 'placas-datos-parciales-http-pg17', 'precio-catalogo-pg17', 'propietario-sin-documento-pg17', 'rectificacion-correlativos-pg17',
         'stock-solo-central-pg17']
         .map((nombre) => ({ nombre, env: conPuerto })),
     { nombre: 'correcciones-lab-pg17', base: 'lab', env: conPuerto },
@@ -109,7 +109,7 @@ async function ejecutar(suite, plantilla, puerto) {
     let fallos = 0;
     try {
         const plantilla = await prepararPlantilla();
-        console.log(`Laboratorio listo con ${conMaestro ? 'el SQL maestro y la semilla' : 'MIGRACION_SCRIPT.sql, 013 mínima y 015 a 022'}.`);
+        console.log(`Laboratorio listo con ${conMaestro ? 'el SQL maestro y la semilla' : 'MIGRACION_SCRIPT.sql, 013 mínima y 015 a 023'}.`);
         // En paralelo, salvo las que comparten un puerto fijo.
         const pendientes = [...SUITES], ocupados = new Set();
         let siguiente = PUERTO_BASE + 1;

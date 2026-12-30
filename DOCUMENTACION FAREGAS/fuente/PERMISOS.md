@@ -59,10 +59,12 @@ Los permisos **sin perfil** no se entregan solos: hay que asignarlos a propósit
 | `FAREGAS_CORRELATIVOS_COMPENSAR` | Correlativos: compensar movimientos | **Sin perfil** |
 | `FAREGAS_CORRELATIVOS_CONFIGURAR` | Correlativos: configurar hojas y stickers (todas las sedes) | **Sin perfil** |
 | `FAREGAS_CORRELATIVOS_RECTIFICAR` | Rectificar correlativos | **Sin perfil** |
+| `FAREGAS_CORRELATIVOS_REINICIAR` | Reiniciar rangos de correlativos | **Sin perfil** |
 | `FAREGAS_ESQUELA_DOCUMENTOS` | Certificación por esquela: consultar documentos | **Sin perfil** |
 | `FAREGAS_ESQUELA_EMITIR` | Certificación por esquela: emitir | **Sin perfil** |
 | `FAREGAS_ESQUELA_HISTORIAL` | Certificación por esquela: consultar historial de reemplazos | **Sin perfil** |
 | `FAREGAS_ESQUELA_REGISTRAR` | Certificación por esquela: registrar | **Sin perfil** |
+| `FAREGAS_HOJAS_ADMINISTRAR` | Administrar hojas para venta | **Sin perfil** |
 | `FAREGAS_NOTA_CREDITO` | Emitir nota de crédito | ADMINISTRADOR, AMINISTRADOR, SISTEMAS, SUPERVISOR |
 | `FAREGAS_NOTA_CREDITO_APROBAR` | Aprobar solicitudes de nota de crédito | ADMINISTRADOR, AMINISTRADOR, SISTEMAS, SUPERVISOR |
 | `FAREGAS_NOTA_CREDITO_AUTOAPROBAR` | Aprobación automática de nota de crédito | ADMINISTRADOR, AMINISTRADOR, SISTEMAS |

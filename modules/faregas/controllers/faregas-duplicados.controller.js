@@ -2,6 +2,7 @@ const duplicadosService = require('../services/faregas-duplicados.service');
 const certificadoPdfService = require('../services/faregas-certificado-pdf.service');
 const descargaNubefactService = require('../services/faregas-descarga-nubefact.service');
 const kardexService = require('../services/faregas-correlativos-kardex.service');
+const comprobanteImpresoService = require('../services/faregas-comprobante-impreso.service');
 const { nombreComprobante, prepararDescarga } = require('../services/faregas-nombre-archivo.service');
 
 const MENSAJES = {
@@ -144,6 +145,18 @@ exports.descargarComprobante = async (req, res) => {
         prepararDescarga(res, nombreComprobante(facturacion));
         res.setHeader('Cache-Control', 'private, no-store');
         return res.send(pdf);
+    } catch (error) { return responderError(res, error); }
+};
+
+/** Representación comercial FAREGAS del comprobante del duplicado. El documento fiscal sigue siendo el de NubeFact. */
+exports.descargarPdfComercial = async (req, res) => {
+    try {
+        const facturacion = await duplicadosService.obtenerFacturacionParaDescarga(req.params.id, req.user);
+        const pdf = await comprobanteImpresoService.generarPdf(facturacion.id);
+        res.setHeader('Content-Type', 'application/pdf');
+        prepararDescarga(res, pdf.nombreDescarga, { enLinea: true });
+        res.setHeader('Cache-Control', 'private, no-store');
+        return res.sendFile(pdf.pdfPath);
     } catch (error) { return responderError(res, error); }
 };
 

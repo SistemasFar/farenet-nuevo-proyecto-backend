@@ -17,7 +17,7 @@ Se entrega un ZIP hecho desde estos repositorios, con solo los archivos que camb
 
 1. Compare la huella del ZIP con la entregada: `(Get-FileHash .\paquete.zip -Algorithm SHA256).Hash`.
 2. Respalde la base si hay migración.
-3. Ejecute el SQL en este orden: `_previa` (ninguna fila debe decir BLOQUEA), migración, `_verificacion` (todo OK). Los paquetes de la 021 y la 022 lo hacen solos, con respaldo de las tablas que tocan: `-Accion PrevalidarBase`, `-Accion MigrarBase` y `-Accion VerificarBase`.
+3. Ejecute el SQL en este orden: `_previa` (ninguna fila debe decir BLOQUEA), migración, `_verificacion` (todo OK). Los paquetes de la 021, la 022 y la 023 lo hacen solos, con respaldo de las tablas que tocan: `-Accion PrevalidarBase`, `-Accion MigrarBase` y `-Accion VerificarBase`.
 4. `-Accion Prevalidar`. Comprueba que el servidor tiene la versión esperada. No cambia nada.
 5. `-Accion Instalar`. Respalda, copia, reinicia solo el Node de FAREGAS y comprueba. Si falla, restaura.
 6. `-Accion Verificar` y prueba en el navegador con Ctrl+F5.
@@ -40,7 +40,11 @@ $id = Get-Date -Format yyyyMMdd-HHmmss
 Para volver atrás: `-Accion Revertir -Id $id -Autorizacion AUTORIZO_FAREGAS_CORRECCIONES`. Devuelve los archivos de backend y el índice, y no toca la base.
 
 - El Node de FAREGAS se detiene unos segundos, porque cambian archivos de backend.
-- No repita la migración 021 después de la 022: volvería a la lista anterior de tipos de movimiento.
+- No repita la migración 021 después de la 022: volvería a la lista anterior de tipos de movimiento. Tampoco repita la 021 ni la 022 después de la 023: repondrían funciones sin ciclos.
+
+### Entrega de venta de hojas
+
+`FAREGAS_VENTA_HOJAS_REINICIO_CORRELATIVOS_FINAL` se instala sobre `FAREGAS_CORRECCION_CERTIFICADOS_CONSULTA_PLACAS_FINAL`. Trae la migración 023 y el código. Orden: `Prevalidar`, `PrevalidarBase`, `MigrarBase`, `Instalar`, `Verificar`, `AsignarPermiso`. Los comandos exactos están en su `INSTALACION.txt`. No reinicia ningún correlativo.
 
 ### Compilar el frontend para AWS
 

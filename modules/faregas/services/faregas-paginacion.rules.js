@@ -52,12 +52,9 @@ exports.respuestaPaginada = (items, total, page, limit) => {
 };
 
 /** Fecha local en formato YYYY-MM-DD, sin pasar por UTC. */
-exports.hoyLocal = (fecha = new Date()) => {
-    const y = fecha.getFullYear();
-    const m = String(fecha.getMonth() + 1).padStart(2, '0');
-    const d = String(fecha.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-};
+exports.hoyLocal = (fecha = new Date()) => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit'
+}).format(fecha);
 
 const esFechaValida = (valor) => /^\d{4}-\d{2}-\d{2}$/.test(String(valor || '').trim());
 

@@ -161,15 +161,11 @@ test('kardex de correlativos en PostgreSQL 17 aislado', { skip: !activo }, async
             && e.detalles.numeros.includes(50005));
     });
 
-    await t.test('un rango no puede repetir números ya entregados en rangos históricos sin DG confirmado', async () => {
-        // Como en AWS: rangos agotados antes del kardex, sin certificado digital que diga su código DG.
+    await t.test('un rango histórico terminado sin DG no bloquea la numeración de los tres códigos', async () => {
+        // Regla del 2026-12-29: la unicidad es por código DG y ciclo. Un rango agotado sin código no se atribuye a ninguno.
         const agotado = await mixto('K10', 11091, 11140, 11140);
         await sinDisparadores("UPDATE fg_correlativo_certificado_sede SET estado = 'AGOTADO' WHERE id = $1", [agotado]);
-        for (const tipo of ['GLP_ANUAL', 'GNV_ANUAL', 'CONFORMIDAD']) {
-            await assert.rejects(recibir('K10', tipo, 11140, 11160), (e) => codigo('RANGO_CRUZA_HISTORICO')(e)
-                && e.detalles.conflictos[0].hasta === 11140);
-        }
-        await recibir('K10', 'GNV_ANUAL', 11141, 11160);
+        for (const tipo of ['GLP_ANUAL', 'GNV_ANUAL', 'CONFORMIDAD']) await recibir('K10', tipo, 11131, 11160);
         const { codigo_dg: dg, estado } = await uno('SELECT codigo_dg, estado FROM fg_correlativo_certificado_sede WHERE id = $1', [agotado]);
         assert.deepEqual([dg, estado], [null, 'AGOTADO'], 'el rango histórico no recibe un tipo inferido');
     });

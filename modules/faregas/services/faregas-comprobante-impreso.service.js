@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const db = require('../../../config/database');
-const { numeroOriginalSql } = require('./faregas-certificado-numero.sql');
+const { numeroOriginalSql, numeroDuplicadoSql } = require('./faregas-certificado-numero.sql');
 const { renderBoletaHtml } = require('../templates/comprobante-boleta.template');
 const { renderFacturaHtml } = require('../templates/comprobante-factura.template');
 const { generarPdfDesdeHtml } = require('./faregas-pdf-generator.service');
@@ -14,6 +14,8 @@ const {
     derivarMedioPago
 } = require('./faregas-facturacion.rules');
 const { nombreComprobante } = require('./faregas-nombre-archivo.service');
+const { ventaDeOperacion } = require('./faregas-hojas.service');
+const { rangoHojas } = require('../integrations/nubefact-faregas-informacion-adicional');
 
 const COMPROBANTES_STORAGE_PATH = process.env.FAREGAS_COMPROBANTES_STORAGE_PATH
     || path.join(__dirname, '../../../uploads/comprobantes');
@@ -346,6 +348,42 @@ function validarSnapshotObligatorio(facturacion, payloadFiscal) {
     }
 }
 
+const MAXIMO_CHIPS_IMPRESOS = 40;
+/**
+ * Comprobantes sin certificado propio: ventas de inventario (chips u hojas) y duplicados. Devuelve qué se imprime en lugar del vehículo.
+ * Un duplicado conserva los datos del vehículo del certificado original y muestra su propio número.
+ */
+async function obtenerDatosSinCertificado(f) {
+    const vacio = { esVentaInventario: false, hojas: null, leyendas: [] };
+    if (f.certificado_id || !f.operacion_id) return vacio;
+    const { rows: [duplicado] } = await db.query(`
+        SELECT ${numeroDuplicadoSql('d')} AS numero, d.numero_certificado_snapshot AS original, d.placa, v.marca, v.modelo, v.clase, v.numero_motor
+        FROM fg_certificado_duplicado d
+        LEFT JOIN fg_certificado c ON c.id = d.certificado_original_id
+        LEFT JOIN fg_certificado_vehiculo v ON v.certificado_id = d.certificado_original_id
+        WHERE d.operacion_id = $1 ORDER BY d.id LIMIT 1`, [f.operacion_id]);
+    if (duplicado) {
+        Object.assign(f, { numero_certificado: duplicado.numero || duplicado.original, veh_placa: duplicado.placa, veh_marca: duplicado.marca, veh_modelo: duplicado.modelo,
+            veh_clase: duplicado.clase, veh_motor: duplicado.numero_motor });
+        return { ...vacio, leyendas: [`DUPLICADO DEL CERTIFICADO ${duplicado.original || ''}`.trim()] };
+    }
+    const hojas = await ventaDeOperacion(f.operacion_id);
+    if (hojas) {
+        f.numero_certificado = rangoHojas(hojas);
+        return { esVentaInventario: true, hojas, leyendas: [hojas.leyenda, `TALLER VENDEDOR: ${hojas.taller.nombre}${hojas.taller.ruc ? ` · RUC ${hojas.taller.ruc}` : ''}`] };
+    }
+    const { rows: chips } = await db.query(`
+        SELECT c.numero_chip FROM fg_operacion_detalle d
+        JOIN fg_operacion_detalle_chip dc ON dc.operacion_detalle_id = d.id JOIN fg_chip c ON c.id = dc.chip_id
+        WHERE d.operacion_id = $1 AND d.certificado_id IS NULL ORDER BY c.numero_chip`, [f.operacion_id]);
+    const { rows: [{ inventario }] } = await db.query(`SELECT EXISTS (SELECT 1 FROM fg_operacion_detalle d WHERE d.operacion_id = $1 AND d.certificado_id IS NULL AND d.tipo_item = 'PRODUCTO')
+        AND NOT EXISTS (SELECT 1 FROM fg_operacion_detalle d WHERE d.operacion_id = $1 AND d.certificado_id IS NOT NULL) AS inventario`, [f.operacion_id]);
+    const numeros = chips.slice(0, MAXIMO_CHIPS_IMPRESOS).map((c) => c.numero_chip).join(', ');
+    const resto = chips.length - MAXIMO_CHIPS_IMPRESOS;
+    return { esVentaInventario: inventario, hojas: null, leyendas: chips.length
+        ? [`VENTA DE ${chips.length} ${chips.length === 1 ? 'CHIP' : 'CHIPS'}`, `CÓDIGOS: ${numeros}${resto > 0 ? ` y ${resto} más` : ''}`] : [] };
+}
+
 async function obtenerDatosComprobanteImpreso(facturacionId) {
     const qFact = await db.query(
         `SELECT f.*, f.fecha_documento::text AS fecha_documento_iso,
@@ -394,6 +432,7 @@ async function obtenerDatosComprobanteImpreso(facturacionId) {
     }
     const payloadFiscal = payloadComoObjeto(solicitudCruda);
     validarSnapshotObligatorio(f, payloadFiscal);
+    const { esVentaInventario, hojas, leyendas } = await obtenerDatosSinCertificado(f);
 
     let itemsCrudos = Array.isArray(payloadFiscal.items) ? payloadFiscal.items : [];
     let itemsDesdePayload = itemsCrudos.length > 0;
@@ -437,6 +476,13 @@ async function obtenerDatosComprobanteImpreso(facturacionId) {
     const items = itemsCrudos.map(item => itemsDesdePayload
         ? mapearItemPayload(item, esOperacionGratuita)
         : mapearItemOperacion(item, esOperacionGratuita));
+    if (hojas) {
+        items.forEach((item, i) => {
+            if (itemsCrudos[i].codigo) item.descripcion = `${itemsCrudos[i].codigo} - ${item.descripcion}`;
+            // Con más de un precio hay un renglón por tramo: cada uno dice qué hojas cubre.
+            if (hojas.lineas.length > 1 && hojas.lineas[i]) item.descripcion += ` (${rangoHojas({ ...hojas, ...hojas.lineas[i] })})`;
+        });
+    }
     const descuentoPersistido = qDescuento.rows[0] || null;
     const descuentoData = codigoDescuento ? {
         codigo: codigoDescuento,
@@ -518,6 +564,8 @@ async function obtenerDatosComprobanteImpreso(facturacionId) {
             nombre: esTaller ? String(f.formato_datos_snapshot?.taller?.nombre || '').trim() : ''
         },
         esTaller,
+        esVentaInventario,
+        leyendas,
         esOperacionGratuita,
         items,
         totales: {

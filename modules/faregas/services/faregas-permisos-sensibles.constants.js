@@ -30,6 +30,9 @@ const PERMISOS_SENSIBLES = Object.freeze([
     'FAREGAS_CORRELATIVOS_CONFIGURAR',
     // Rectificación de rangos mal registrados (migración 022): ningún perfil la recibe automáticamente.
     'FAREGAS_CORRELATIVOS_RECTIFICAR',
+    // Ciclos de numeración y hojas para venta (migración 023): tampoco se asignan solos.
+    'FAREGAS_CORRELATIVOS_REINICIAR',
+    'FAREGAS_HOJAS_ADMINISTRAR',
     // Certificación por esquela (migración 019): ningún perfil los recibe automáticamente.
     'FAREGAS_ESQUELA_REGISTRAR',
     'FAREGAS_ESQUELA_EMITIR',

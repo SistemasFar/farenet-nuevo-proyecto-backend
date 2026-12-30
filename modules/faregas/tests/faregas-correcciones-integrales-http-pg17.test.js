@@ -369,6 +369,12 @@ test('correcciones integrales: reemplazo de certificados y chips de códigos lar
         const pdfDup = await pedir('operador', 'GET', `/duplicados/${dup.id}/pdf`);
         assert.deepEqual([pdfDup.body.subarray(0, 5).toString(), /Certificado_Duplicado_DG-41-000502\.pdf/.test(pdfDup.archivo)], ['%PDF-', true]);
 
+        const comercial = await pedir('operador', 'GET', `/duplicados/${dup.id}/comprobante/pdf-faregas`);
+        assert.deepEqual([comercial.status, comercial.body.subarray(0, 5).toString()], [200, '%PDF-']);
+        const { id: facturado } = await uno('SELECT id FROM fg_facturacion WHERE operacion_id = (SELECT operacion_id FROM fg_certificado_duplicado WHERE id = $1)', [dup.id]);
+        const htmlComercial = await require('../services/faregas-comprobante-impreso.service').generarHtml(facturado);
+        assert.match(htmlComercial, /DUPLICADO DEL CERTIFICADO DG-41-000501/);
+        assert.match(htmlComercial, /DG-41-000502/);
         // Rectificar el duplicado y volver a duplicar: la cadena sigue y cada comprobante conserva su número.
         bien(await rectificar(id, { color: 'AZUL' }, 2));
         const dup2 = bien(await solicitar(id));
@@ -562,6 +568,13 @@ test('correcciones integrales: reemplazo de certificados y chips de códigos lar
             nroDocumento: '44556677', nombreRazonSocial: 'CLIENTE CHIP', direccion: 'LIMA', telefono: '987654321', condicionPago: 'CONTADO',
             pagosAgregados: [{ tipo: 'efectivo', importe: 30 }], recepcionConfirmada: true }));
         assert.equal((await uno('SELECT estado FROM fg_chip WHERE numero_chip = $1', [codigos[1]])).estado, 'VENDIDO', JSON.stringify(venta));
+        // PDF comercial de una venta de chips: códigos completos y sin datos de vehículo.
+        const pdfChips = await pedir('sistemas', 'GET', `/chips/ventas/${venta.operacionId}/comprobante/pdf-faregas`);
+        assert.deepEqual([pdfChips.status, pdfChips.body.subarray(0, 5).toString()], [200, '%PDF-']);
+        const htmlChips = await require('../services/faregas-comprobante-impreso.service').generarHtml(venta.facturacion.id);
+        assert.match(htmlChips, /VENTA DE 1 CHIP/);
+        assert.ok(htmlChips.includes(codigos[1]));
+        assert.doesNotMatch(htmlChips, /Marca Vehículo/);
         const { obtenerReporteFinanciero } = require('../services/faregas-reporte-financiero.service');
         const hoy = (await uno("SELECT (now() AT TIME ZONE 'America/Lima')::date::text d")).d;
         const reporte = await obtenerReporteFinanciero({ plantasAutorizadas: ['98'], plantasFiltro: [], desde: hoy, hasta: hoy, username: 'f_sistemas' });

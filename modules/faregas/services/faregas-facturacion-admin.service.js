@@ -73,7 +73,7 @@ const mapDocumento = (row) => ({
     operacionId: row.operacion_id == null ? null : Number(row.operacion_id),
     origen: row.certificado_id != null
         ? 'CERTIFICADO'
-        : row.es_venta_chip ? 'VENTA_CHIP' : 'OPERACION',
+        : row.es_venta_hojas ? 'VENTA_HOJAS' : row.es_venta_chip ? 'VENTA_CHIP' : 'OPERACION',
     plantaKey: row.planta_key,
     plantaNombre: row.planta_nombre,
     empresaKey: row.empresa_key,
@@ -163,7 +163,7 @@ exports.listar = async (query, userContext, dependencies = {}) => {
                        JOIN fg_operacion_detalle_chip odc
                          ON odc.operacion_detalle_id = od.id
                        WHERE od.operacion_id = f.operacion_id
-                   ) AS es_venta_chip,
+                   ) AS es_venta_chip, EXISTS (SELECT 1 FROM fg_hoja_venta hv WHERE hv.operacion_id = f.operacion_id) AS es_venta_hojas,
                    f.tipo_comprobante,
                    f.nro_comprobante, f.nro_documento, f.nombre_razon_social,
                    v.placa, f.importe_total, f.estado, f.aceptada_sunat,
@@ -232,7 +232,7 @@ exports.obtenerDetalle = async (facturacionId, userContext, dependencies = {}) =
                    JOIN fg_operacion_detalle_chip odc
                      ON odc.operacion_detalle_id = od.id
                    WHERE od.operacion_id = f.operacion_id
-               ) AS es_venta_chip,
+               ) AS es_venta_chip, EXISTS (SELECT 1 FROM fg_hoja_venta hv WHERE hv.operacion_id = f.operacion_id) AS es_venta_hojas,
                f.tipo_comprobante,
                f.nro_comprobante, f.nro_documento, f.nombre_razon_social,
                v.placa, f.importe_total, f.estado, f.aceptada_sunat,

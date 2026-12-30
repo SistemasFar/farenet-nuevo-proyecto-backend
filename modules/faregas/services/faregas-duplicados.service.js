@@ -256,7 +256,7 @@ const NUMERO_DUPLICADO_SQL = `
     CASE WHEN r.id IS NOT NULL THEN r.numero_nuevo WHEN d.estado = 'DISPONIBLE' THEN d.numero_certificado_snapshot
         ELSE c.numero_certificado END AS numero_certificado,
     r.numero_anterior, r.version_nueva_id,
-    (SELECT s.numero_nuevo FROM fg_certificado_reemplazo s WHERE s.numero_anterior = COALESCE(r.numero_nuevo, d.numero_certificado_snapshot)
+    (SELECT s.numero_nuevo FROM fg_certificado_reemplazo s WHERE s.certificado_id = d.certificado_original_id AND s.numero_anterior = COALESCE(r.numero_nuevo, d.numero_certificado_snapshot)
         AND d.estado = 'DISPONIBLE') AS reemplazado_por`;
 
 const obtenerDuplicadoAutorizado = async (duplicadoId, userContext, queryable = db, forUpdate = false) => {
@@ -803,7 +803,7 @@ exports.obtener = async (duplicadoId, userContext) => respuestaDuplicado(
 /** Documento entregado al cliente. Si después se rectificó o duplicó de nuevo, sale marcado como reemplazado. */
 const htmlDelDuplicado = async (duplicado) => {
     if (duplicado.reemplazado_por) {
-        return reemplazos.documentoReemplazado(await reemplazos.porNumeroAnterior(duplicado.numero_certificado));
+        return reemplazos.documentoReemplazado(await reemplazos.porNumeroAnterior(duplicado.numero_certificado, duplicado.certificado_original_id));
     }
     if (!duplicado.version_nueva_id) return prepararHtmlDuplicado(duplicado.html_original_snapshot);
     const { rows: [version] } = await db.query(

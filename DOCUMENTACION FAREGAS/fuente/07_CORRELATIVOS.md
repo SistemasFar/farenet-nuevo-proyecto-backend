@@ -177,6 +177,28 @@ Queda registrado quién, cuándo y por qué, los dos rangos, las sedes, los movi
 | `fg_correlativo_rectificacion_documento` | Cada certificado, su comprobante y su estado |
 | `fg_correlativo_rectificacion_evento` | Historial. No se edita ni se borra |
 
+## Reiniciar correlativos
+
+Sirve cuando llega papel nuevo que repite números ya usados. Está en **Configuración > Correlativos > Almacén central**, en el botón dorado **Reiniciar correlativos**. Usa la migración 023.
+
+Cada código DG tiene **ciclos de numeración**. Reiniciar cierra el ciclo vigente y abre otro. Desde ahí se registran rangos nuevos, aunque repitan números de un ciclo cerrado.
+
+1. Elija un código DG o todos. La pantalla muestra el ciclo, los rangos, los números usados y disponibles, las hojas, los stickers y las sedes afectadas.
+2. Si quedan hojas o stickers, confirme que se dan de baja, o cancele y concílielos antes.
+3. Escriba el motivo y la palabra REINICIAR, y confirme.
+
+| Qué pasa | Detalle |
+|---|---|
+| Se retira | Lo que queda en el central y en las sedes, con un movimiento `REINICIO` en el Kardex |
+| Se conserva | Certificados, comprobantes, pagos, reportes, Kardex y auditoría, cada uno con su ciclo |
+| No se toca | Las hojas para venta ni los chips |
+
+**Se niega** si hay cobros que esperan su número, comprobantes sin certificado, material por conciliar, una rectificación en curso o un rango mixto que también usa ese código. La pantalla dice cuáles. Todo ocurre en una sola transacción: si algo falla, no cambia nada. No se puede deshacer.
+
+Dentro de un mismo código y ciclo, dos rangos no se solapan aunque estén en sedes distintas; lo impide la base. Entre códigos distintos sí se pueden repetir números. Un número sin usar de un ciclo cerrado puede volver a registrarse en el siguiente.
+
+El permiso es `FAREGAS_CORRELATIVOS_REINICIAR`, y ningún perfil lo recibe solo. Quien reinicia necesita además todas las sedes afectadas.
+
 ## Operaciones delicadas
 
 | Permiso | Permite |
@@ -189,6 +211,7 @@ Queda registrado quién, cuándo y por qué, los dos rangos, las sedes, los movi
 | `FAREGAS_CORRELATIVOS_ACTIVAR` | Cambiar el modo de una sede |
 | `FAREGAS_CORRELATIVOS_CONFIGURAR` | Hojas y stickers por tipo |
 | `FAREGAS_CORRELATIVOS_RECTIFICAR` | Rectificar un rango mal registrado |
+| `FAREGAS_CORRELATIVOS_REINICIAR` | Cerrar el ciclo de numeración de un código DG y abrir otro |
 
 Una recepción sin uso se anula: queda en el historial y su material **vuelve al almacén central**, desde donde se recibe de nuevo con los datos correctos. Una usada solo se cierra. Las hojas o los stickers que llegaron sin rango se devuelven desde el Kardex de la sede, con el permiso de compensar.
 
@@ -198,4 +221,4 @@ Para dejar todo el inventario en cero antes de una carga real existe un procedim
 
 ## Dónde está el código
 
-`faregas-correlativos-kardex` (reglas), `-consultas`, `-alertas`, `-sede`, `-rangos`, `-reinicio`, `-rectificacion` y `faregas-almacen-central`. En el frontend, `views/Configuracion/components/`; la rectificación está en `correlativos/PanelRectificar.tsx` y `DetalleRectificacion.tsx`.
+`faregas-correlativos-kardex` (reglas), `-consultas`, `-alertas`, `-sede`, `-rangos`, `-reinicio`, `-rectificacion`, `-ciclo` y `faregas-almacen-central`. En el frontend, `views/Configuracion/components/`; la rectificación está en `correlativos/PanelRectificar.tsx` y `DetalleRectificacion.tsx`.

@@ -145,10 +145,11 @@ const resolverOrigen = async (queryable, { numeroCertificado, operacionId, placa
     const numeroBuscado = String(numeroCertificado || '').trim().toUpperCase();
     if (numeroBuscado) {
         const { rows: [porNumero] } = await queryable.query(`
-            SELECT id FROM fg_certificado WHERE UPPER(numero_certificado) = $1
-            UNION ALL
-            SELECT certificado_id FROM fg_certificado_reemplazo WHERE numero_anterior = $1
-            LIMIT 1`, [numeroBuscado]).catch(async (error) => {
+            SELECT id FROM (
+                SELECT id, ciclo_correlativo AS ciclo FROM fg_certificado WHERE UPPER(numero_certificado) = $1
+                UNION ALL
+                SELECT certificado_id, ciclo_anterior FROM fg_certificado_reemplazo WHERE numero_anterior = $1
+            ) x ORDER BY ciclo DESC LIMIT 1`, [numeroBuscado]).catch(async (error) => {
             if (error.code !== '42P01') throw error;
             return queryable.query('SELECT id FROM fg_certificado WHERE UPPER(numero_certificado) = $1 LIMIT 1', [numeroBuscado]);
         });

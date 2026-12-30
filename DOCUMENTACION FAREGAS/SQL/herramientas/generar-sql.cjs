@@ -19,7 +19,14 @@ const LEGACY = [...DEPENDENCIAS.matchAll(/CREATE TABLE public\.(\w+)/g)].map((m)
 const CONSULTA = ['categoria', 'vehiculoclase', 'marca', 'modelo', 'combustible', 'color', 'carroceria', 'tipopoliza', 'aseguradora', 'tarjetapropiedad', 'vehiculo'];
 const OBLIGATORIAS = LEGACY.filter((t) => !CONSULTA.includes(t));
 // Datos mínimos que el sistema necesita para funcionar, en orden de dependencia.
-const CATALOGOS = ['fg_perfil', 'fg_permiso', 'fg_perfil_permiso', 'fg_tipo_certificado', 'fg_usuario', 'fg_descuento', 'fg_pago_caja_corte'];
+const CATALOGOS = ['fg_perfil', 'fg_permiso', 'fg_perfil_permiso', 'fg_tipo_certificado', 'fg_correlativo_ciclo', 'fg_hoja_tipo', 'fg_usuario', 'fg_descuento', 'fg_pago_caja_corte'];
+// Los ciclos y los tipos de hoja dependen de otras filas: se copian tal cual de la migración que los crea.
+const HOJAS = (() => {
+    const texto = leer(path.resolve(SQL, '../../modules/faregas/database/migrations/023_fg_hojas_y_ciclos.sql')).replace(/\r/g, '');
+    const tomar = (patron) => patron.exec(texto)[0].trim();
+    return { fg_correlativo_ciclo: tomar(/INSERT INTO public\.fg_correlativo_ciclo[^;]*;/),
+        fg_hoja_tipo: `${tomar(/INSERT INTO public\.fg_hoja_tipo[^;]*;/)}\n\n${tomar(/DO \$productos\$[\s\S]*?\n\$productos\$;/)}` };
+})();
 
 const lit = (v) => (v === null ? 'NULL' : typeof v === 'boolean' || typeof v === 'number' ? String(v).toUpperCase() : `'${String(v).replace(/'/g, "''")}'`);
 const titulo = (n, t) => `\n-- ${'='.repeat(100)}\n-- ${n}. ${t}\n-- ${'='.repeat(100)}\n`;
@@ -37,6 +44,7 @@ function objetos(volcado) {
 async function catalogosFaregas(db, soloSinPermisos) {
     const salida = [];
     for (const tabla of CATALOGOS) {
+        if (HOJAS[tabla]) { salida.push(HOJAS[tabla]); continue; }
         const { rows: columnas } = await db.query(`SELECT column_name AS c FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = $1 AND is_identity = 'NO'
               AND COALESCE(column_default, '') !~* '(nextval|now\\(|current_timestamp|clock_timestamp)'
@@ -94,7 +102,7 @@ function maestro(lista, esperado, catalogos) {
     const propios = Object.keys(TABLAS).length;
     return `-- FAREGAS_DATABASE_MASTER.sql
 -- Construye desde cero la base de datos de FAREGAS: ${propios} tablas propias, con sus relaciones, funciones, permisos y catálogos.
--- Archivo generado por herramientas/generar-sql.cjs a partir de database/MIGRACION_SCRIPT.sql y las migraciones 013 a 022.
+-- Archivo generado por herramientas/generar-sql.cjs a partir de database/MIGRACION_SCRIPT.sql y las migraciones 013 a 023.
 -- No lo edite a mano: agregue una migración y vuelva a generarlo.
 --
 -- Uso: psql -X -v ON_ERROR_STOP=1 -d <base> -f FAREGAS_DATABASE_MASTER.sql, o abrir y ejecutar el archivo completo en pgAdmin.

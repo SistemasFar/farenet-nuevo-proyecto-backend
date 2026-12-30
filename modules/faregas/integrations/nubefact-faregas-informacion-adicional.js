@@ -9,6 +9,9 @@ const puntoVenta = facturacion => {
     return /^FAREGAS\s*-/i.test(sede) ? sede : `FAREGAS - ${sede}`;
 };
 
+/** DG-39-0011741 AL DG-39-0011765 */
+const rangoHojas = ({ codigoDg, desde, hasta }) => (desde === hasta ? `DG-${codigoDg}-${desde}` : `DG-${codigoDg}-${desde} AL DG-${codigoDg}-${hasta}`);
+
 /** Punto de venta y contacto corporativo de la sede emisora, en una línea. */
 const lineaPuntoVenta = facturacion => {
     const sede = puntoVenta(facturacion);
@@ -34,6 +37,7 @@ const construirInformacionAdicional = ({
     detalles = [],
     tipoFlujo = '',
     tallerNombre = '',
+    ventaHojas = null,
     gratuidadAutorizada = false
 }) => {
     const lineas = [];
@@ -64,6 +68,12 @@ const construirInformacionAdicional = ({
         texto(detallePrincipal.descripcion_snapshot)
     ].filter(Boolean).join(' - ');
     if (servicio) lineas.push(`SERVICIO: ${servicio}`);
+
+    // Venta de hojas: rango entregado y taller que vende, distinto del cliente.
+    if (ventaHojas) {
+        lineas.push(`${rangoHojas(ventaHojas)} · ${ventaHojas.leyenda}`);
+        lineas.push(`TALLER VENDEDOR: ${texto(ventaHojas.taller.nombre)}`);
+    }
 
     const codigoDescuento = texto(facturacion?.codigo_descuento_snapshot);
     const esGratuito = Boolean(gratuidadAutorizada) || (esTaller && esCodigoGratuidadTaller(codigoDescuento));
@@ -120,6 +130,7 @@ const MATRIZ_INFORMACION_PDF = Object.freeze({
 module.exports = {
     construirInformacionAdicional,
     lineaPuntoVenta,
+    rangoHojas,
     LIMITE_OBSERVACIONES,
     MATRIZ_INFORMACION_PDF
 };

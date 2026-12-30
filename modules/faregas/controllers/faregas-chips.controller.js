@@ -1,5 +1,7 @@
 const service = require('../services/faregas-chips.service');
 const auditoriaService = require('../services/faregas-auditoria.service');
+const comprobanteImpresoService = require('../services/faregas-comprobante-impreso.service');
+const { prepararDescarga } = require('../services/faregas-nombre-archivo.service');
 const ventaDirectaValidacionService = require('../services/faregas-venta-directa-validacion.service');
 const ventaDirectaFase2Service = require('../services/faregas-venta-directa-fase2.service');
 const inventarioCantidadService = require('../services/faregas-inventario-cantidad.service');
@@ -77,11 +79,12 @@ const respond = (res, error) => {
         SEDES_IGUALES: 'Seleccione una sede destino diferente a la sede de origen.',
         AMBIENTE_PRODUCCION: 'La limpieza de tipos de chip sólo está disponible en ambiente DEMO o desarrollo.'
     };
-    const status = error.statusCode || error.status
+    // Los errores de hojas traen su propio mensaje y estado; los demás conservan la respuesta de siempre.
+    const status = error.mensaje ? error.statusCode : error.statusCode || error.status
         || ['CHIP_DUPLICADO','CHIP_CODIGO_RESERVADO','CHIP_NO_DISPONIBLE','CHIP_OTRA_SEDE','CHIP_ASIGNADO_CERTIFICADO','RESERVA_NO_COINCIDE','PRODUCTO_INVENTARIABLE_DUPLICADO','PAGO_INCOMPLETO','PAGO_EXCEDE_TOTAL','VENTA_CHIP_NO_HABILITADA','STOCK_CHIP_NO_PERMITIDO','CHIP_PRODUCTO_FISCAL_NO_CONFIGURADO','PRODUCTO_FISCAL_CHIP_INVALIDO','PRECIO_VENTA_FISCAL_CHIP_INVALIDO','CONDICION_PAGO_NO_DISPONIBLE','TIPO_CHIP_BLOQUEADO','AMBIENTE_PRODUCCION','SEDE_ALMACEN_CHIP_NO_HABILITADA','SEDE_TRANSFERENCIA_CHIP_NO_PERMITIDA','SEDE_CHIP_NO_HABILITADA','SEDES_IGUALES','STOCK_INSUFICIENTE','VENTA_PRODUCTO_NO_HABILITADA','STOCK_PRODUCTO_NO_PERMITIDO','PRODUCTO_INVENTARIO_RETIRADO'].includes(error.message) ? 409
         : ['OPERACION_NOT_FOUND','TIPO_CHIP_NO_ENCONTRADO'].includes(error.message) ? 404
         : ['PLANTA_NO_AUTORIZADA'].includes(error.message) ? 403 : 400;
-    let message = mensajes[error.message] || error.message;
+    let message = error.mensaje || mensajes[error.message] || error.message;
     if (error.message === 'CHIP_DUPLICADO' && Array.isArray(error.detalles) && error.detalles.length) {
         message = `Estos códigos ya existen en el inventario y no se ingresaron: ${error.detalles.join(', ')}.`;
     }
@@ -94,6 +97,21 @@ const respond = (res, error) => {
     res.status(status).json({ success:false, codigo:error.message, message, detalles:error.detalles });
 };
 
+/** Representación comercial FAREGAS del comprobante de una venta de inventario: chips u hojas. */
+exports.descargarPdfComercial = async (req, res) => {
+    try {
+        const venta = await service.obtenerDetalleVenta(req.params.operacionId, req.user);
+        if (!venta.facturacion) throw Object.assign(new Error('COMPROBANTE_NO_DISPONIBLE'), { statusCode: 409, mensaje: 'La venta todavía no tiene comprobante emitido.' });
+        const pdf = await comprobanteImpresoService.generarPdf(venta.facturacion.id);
+        res.setHeader('Content-Type', 'application/pdf');
+        prepararDescarga(res, pdf.nombreDescarga, { enLinea: true });
+        res.setHeader('Cache-Control', 'private, no-store');
+        return res.sendFile(pdf.pdfPath);
+    } catch (error) {
+        if (error.message === 'COMPROBANTE_NO_OPERABLE') Object.assign(error, { statusCode: 409, mensaje: 'La venta todavía no tiene comprobante emitido.' });
+        return respond(res, error);
+    }
+};
 exports.listar = async(req,res)=>{try{res.json({success:true,...await service.listar({plantaKey:req.user.planta_key,...req.query},req.user)});}catch(e){respond(res,e);}};
 exports.resumen = async(req,res)=>{try{res.json({success:true,resumen:await service.resumen(String(req.query.plantaKey||'').trim()||req.user.planta_key,req.user,req.query.productoInventariableId)});}catch(e){respond(res,e);}};
 exports.listarProductosInventariables = async(req,res)=>{try{res.json({success:true,productos:await service.listarProductosInventariables(req.user.planta_key,req.user)});}catch(e){respond(res,e);}};

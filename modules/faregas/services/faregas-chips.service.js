@@ -15,6 +15,7 @@ const {
     obtenerPrecioVentaFiscal
 } = require('./faregas-chips-fiscal.rules');
 const inventarioCantidadService = require('./faregas-inventario-cantidad.service');
+const hojasService = require('./faregas-hojas.service');
 const ADVISORY_LOCK_CHIPS_INGRESO = [742019, 61001];
 
 const adquirirLockCodigosChips = async (client) => {
@@ -277,7 +278,8 @@ exports.listarVentas = async (plantaKey, user, filtros = {}) => {
     const params = [plantaKey];
     const condiciones = [
         'oc.planta_key = $1',
-        "oc.estado IN ('PAGADO', 'FACTURADO', 'ANULADO')"
+        // Una venta de hojas a crédito o sin emitir también se lista: tiene hojas reservadas que hay que poder resolver.
+        "(oc.estado IN ('PAGADO', 'FACTURADO', 'ANULADO') OR (oc.estado = 'PENDIENTE_PAGO' AND EXISTS (SELECT 1 FROM fg_hoja_venta hv WHERE hv.operacion_id = oc.id)))"
     ];
     if (fechaDesde) {
         params.push(fechaDesde);
@@ -288,6 +290,14 @@ exports.listarVentas = async (plantaKey, user, filtros = {}) => {
         // Forma robusta: incluye el dia completo sin depender de la hora.
         condiciones.push(`oc.fecha_creacion < ($${params.length}::date + 1)::timestamp AT TIME ZONE 'America/Lima'`);
     }
+    // Filtro por producto: chips, hojas en general o un tipo de hoja.
+    const producto = String(filtros.producto || 'TODOS').trim().toUpperCase();
+    if (!['TODOS', 'CHIPS', ...hojasService.TIPOS].includes(producto)) throw Object.assign(errorFiltroVentas('PRODUCTO_INVALIDO', null), { mensaje: 'Elige un producto de la lista.' });
+    if (producto === 'CHIPS') condiciones.push('NOT EXISTS (SELECT 1 FROM fg_hoja_venta hv WHERE hv.operacion_id = oc.id)');
+    if (hojasService.TIPOS.includes(producto)) {
+        params.push(producto);
+        condiciones.push(`EXISTS (SELECT 1 FROM fg_hoja_venta hv WHERE hv.operacion_id = oc.id AND hv.tipo = $${params.length})`);
+    }
     const where = condiciones.join(' AND ');
 
     // El TOTAL se cuenta sobre el mismo GROUP BY que el listado, para que sea
@@ -296,7 +306,7 @@ exports.listarVentas = async (plantaKey, user, filtros = {}) => {
         `SELECT COUNT(*)::int AS total
            FROM fg_operacion_comercial oc
           WHERE ${where}
-            AND EXISTS (
+            AND (EXISTS (SELECT 1 FROM fg_hoja_venta hv WHERE hv.operacion_id = oc.id) OR EXISTS (
                 SELECT 1
                   FROM fg_operacion_detalle od_origen
                   LEFT JOIN fg_operacion_detalle_chip odc_origen
@@ -313,7 +323,7 @@ exports.listarVentas = async (plantaKey, user, filtros = {}) => {
                    AND mic_origen.tipo_movimiento = 'VENTA'
                  WHERE od_origen.operacion_id = oc.id
                    AND (odc_origen.chip_id IS NOT NULL OR dev_origen.chip_id IS NOT NULL OR mic_origen.id IS NOT NULL)
-            )`,
+            ))`,
         params
     );
 
@@ -345,7 +355,10 @@ exports.listarVentas = async (plantaKey, user, filtros = {}) => {
     anulacion.id AS anulacion_id,
     anulacion.estado AS estado_anulacion,
     solicitud.id AS solicitud_anulacion_id,
-    solicitud.estado AS estado_solicitud_anulacion
+    solicitud.estado AS estado_solicitud_anulacion,
+    pl.nombre AS sede_nombre,
+    oc.usuario_creacion AS operador,
+    hoja.datos AS hojas
     FROM fg_operacion_comercial oc
     JOIN fg_operacion_detalle od
     ON od.operacion_id = oc.id
@@ -380,9 +393,15 @@ exports.listarVentas = async (plantaKey, user, filtros = {}) => {
           AND s.tipo_operacion = 'ANULAR_COMPROBANTE' AND s.datos_propuestos->>'origen' = 'VENTA_INVENTARIO'
         ORDER BY s.id DESC LIMIT 1
     ) solicitud ON TRUE
+    LEFT JOIN fg_planta pl ON pl.key = oc.planta_key
+    LEFT JOIN LATERAL (
+        SELECT jsonb_build_object('tipo', hv.tipo, 'nombre', ht.nombre, 'desde', lpad(hv.numero_desde::text, hv.ancho, '0'), 'hasta', lpad(hv.numero_hasta::text, hv.ancho, '0'),
+            'cantidad', hv.cantidad, 'taller', hv.taller_nombre, 'puntoVenta', hv.punto_venta_nombre, 'estado', hv.estado) AS datos
+        FROM fg_hoja_venta hv JOIN fg_hoja_tipo ht ON ht.clave = hv.tipo WHERE hv.operacion_id = oc.id
+    ) hoja ON TRUE
     WHERE ${where}
-      AND (odc.chip_id IS NOT NULL OR dev.chip_id IS NOT NULL OR mic.id IS NOT NULL)
-    GROUP BY oc.id, f.id, anulacion.id, anulacion.estado, solicitud.id, solicitud.estado
+      AND (odc.chip_id IS NOT NULL OR dev.chip_id IS NOT NULL OR mic.id IS NOT NULL OR hoja.datos IS NOT NULL)
+    GROUP BY oc.id, pl.nombre, hoja.datos, f.id, anulacion.id, anulacion.estado, solicitud.id, solicitud.estado
     ORDER BY oc.fecha_creacion DESC, oc.id DESC
     LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, limit, offset]
@@ -399,6 +418,9 @@ exports.listarVentas = async (plantaKey, user, filtros = {}) => {
             importeTotal: Number(row.importe_total),
             chips: row.chips || [],
             productos: row.productos || [],
+            sede: row.sede_nombre || null,
+            operador: row.operador || null,
+            hojas: row.hojas || null,
             facturacionId: row.facturacion_id == null ? null : Number(row.facturacion_id),
             comprobanteEstado: row.comprobante_estado,
             nroComprobante: row.nro_comprobante,
@@ -601,6 +623,7 @@ exports.obtenerDetalleVenta = async (operacionId, user) => {
         moneda: operacion.moneda_key,
         total: Number(operacion.importe_total || 0),
         detalles: detallesResult.rows.map((row) => mapDetalleVenta(row, operacion.planta_key)),
+        hojas: await hojasService.ventaDeOperacion(id),
         ordenPago: ordenRow ? {
             id: Number(ordenRow.orden_id),
             estado: ordenRow.orden_estado,

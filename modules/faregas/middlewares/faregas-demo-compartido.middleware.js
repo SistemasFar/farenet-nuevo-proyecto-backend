@@ -28,6 +28,10 @@ const rutasAutorizadasDemoCompartido = [
     // Almacén central de chips (migración 020): igual que el anterior, solo mueve saldos internos.
     { method: 'POST', pattern: /^\/chips\/almacen-central\/(?:recepciones|distribuciones)(?:\/[0-9a-f-]{36}\/anular)?$/i },
     { method: 'POST', pattern: /^\/chips\/(?:transferencias|reservas|liberaciones|ventas|bajas)$/ },
+    // Hojas para venta (migración 023): inventario, configuración y cancelación solo cambian registros internos y nunca llaman a NubeFact.
+    { method: 'POST', pattern: /^\/chips\/hojas\/(?:ingresos(?:\/[1-9]\d*\/(?:precio|anular))?|ajustes|validar|talleres|puntos-venta)$/ },
+    { method: 'POST', pattern: /^\/chips\/hojas\/ventas\/[1-9]\d*\/(?:cancelar|devolucion)$/ },
+    { method: 'PUT', pattern: /^\/chips\/hojas\/(?:talleres\/[1-9]\d*|puntos-venta\/[1-9]\d*|tipos\/[A-Z]+)$/ },
     { method: 'POST', pattern: /^\/chips\/venta-directa(?:\/validar)?$/ },
     { method: 'POST', pattern: /^\/chips\/ventas\/[1-9]\d*\/facturacion\/solicitudes-anulacion$/ },
     { method: 'POST', pattern: /^\/chips\/ventas\/[1-9]\d*\/facturacion\/anulaciones\/[1-9]\d*\/consultar$/ },

@@ -48,7 +48,7 @@ La columna de acciones tiene dos botones: editar y eliminar. El botón de llave 
 
 - Hace falta `MENU_USUARIOS`.
 - **Nadie puede dar un permiso que no tiene.** El backend responde `PERMISOS_PERFIL_FUERA_DE_ALCANCE`.
-- Por eso, los permisos nuevos de una migración, que nacen sin asignar, los entrega el DBA la primera vez con el archivo `_primera_asignacion`. El de la 022 pide la clave del perfil que recibirá **Rectificar correlativos**.
+- Por eso, los permisos nuevos de una migración, que nacen sin asignar, los entrega el DBA la primera vez con el archivo `_primera_asignacion`. El de la 022 pide la clave del perfil que recibirá **Rectificar correlativos**, y el de la 023, la del que recibirá **Administrar hojas para venta** y **Reiniciar rangos de correlativos**.
 - El cambio se aplica en la siguiente petición, pero el menú se actualiza al volver a entrar.
 
 El sistema no decide por el nombre del perfil, sino por sus permisos. `AMINISTRADOR` es un perfil antiguo con el nombre mal escrito. Se conserva porque puede tener usuarios.

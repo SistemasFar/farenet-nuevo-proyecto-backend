@@ -1,3 +1,4 @@
+const { sedeReporteSql } = require('./faregas-hojas-reporte.sql');
 const db = require('../../../config/database');
 const { numeroOriginalSql } = require('./faregas-certificado-numero.sql');
 const integrationsConfig = require('../../../config/integrations.config');
@@ -315,7 +316,7 @@ const obtenerContexto = async (certificadoId, queryable) => {
                c.tipo_certificado_clave, ${numeroOriginalSql('c')} AS numero_certificado,
                c.formato_datos_snapshot,
                s.tipo_flujo AS servicio_tipo_flujo,
-               COALESCE(f.sede_nombre_snapshot, p.nombre) AS sede_nombre,
+               ${sedeReporteSql('f', 'p')} AS sede_nombre,
                COALESCE(f.sede_direccion_snapshot, p.direccion) AS sede_direccion,
                COALESCE(f.sede_telefono_snapshot, p.telefono) AS sede_telefono,
                COALESCE(f.sede_correo_snapshot, p.correo) AS sede_correo,

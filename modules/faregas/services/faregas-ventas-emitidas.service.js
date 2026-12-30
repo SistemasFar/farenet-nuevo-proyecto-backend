@@ -6,9 +6,14 @@ const dinero = importe => importe / 100;
 const categorias = {
     certificados: 'Certificados',
     duplicados: 'Duplicados',
-    hojas: 'Hojas',
+    hojas_gnv: 'Hojas GNV',
+    hojas_glp: 'Hojas GLP',
+    hojas_conformidad: 'Hojas de conformidad',
+    hojas: 'Otras hojas',
     productos: 'Chips y otros productos'
 };
+/** Todo lo que se vende desde Inventario; los reportes lo totalizan aparte de certificados y duplicados. */
+const INVENTARIO = ['hojas_gnv', 'hojas_glp', 'hojas_conformidad', 'hojas', 'productos'];
 const claveOperacion = fila => fila.operacion_id != null ? 'OP-' + fila.operacion_id
     : fila.venta_id != null ? 'VD-' + fila.venta_id
         : fila.certificado_id != null ? 'CE-' + fila.certificado_id : '';
@@ -23,6 +28,7 @@ function agregarGrupo(mapa, clave, fila) {
 }
 
 function tipoLinea(linea) {
+    if (linea.hoja_tipo) return 'hojas_' + String(linea.hoja_tipo).toLowerCase();
     if (linea.duplicado_id != null) return 'duplicados';
     if (normalizar(linea.tipo_item) !== 'PRODUCTO' && (linea.certificado_id || linea.servicio_id)) {
         return linea.certificado_id ? 'certificados' : 'productos';
@@ -108,7 +114,8 @@ function calcularVentasEmitidas(datos, emisor) {
             const clave = tipo + ':' + op + ':' + id;
             if (!registrados.has(clave)) {
                 registrados.add(clave);
-                const cantidad = ['certificados', 'duplicados'].includes(tipo) ? 1 : Number(linea.cantidad) || 1;
+                // Una venta de inventario anulada no cuenta como unidades vendidas; su importe ya sale por el ajuste.
+                const cantidad = ['certificados', 'duplicados'].includes(tipo) ? 1 : anulado ? 0 : Number(linea.cantidad) || 1;
                 sumar(cantidadesTipo, tipo, cantidad);
                 sumar(unidadesPorUsuario, prefijo + tipo, cantidad);
             }
@@ -174,9 +181,12 @@ function calcularVentasEmitidas(datos, emisor) {
             usuario, comprobantes, neto: dinero(monto),
             certificados: unidadesPorUsuario.get(usuario + '\0certificados') || 0,
             duplicados: unidadesPorUsuario.get(usuario + '\0duplicados') || 0,
-            productos: (unidadesPorUsuario.get(usuario + '\0hojas') || 0) + (unidadesPorUsuario.get(usuario + '\0productos') || 0)
+            productos: INVENTARIO.reduce((suma, id) => suma + (unidadesPorUsuario.get(usuario + '\0' + id) || 0), 0)
         })),
-        tipos: Object.entries(categorias).map(([id, tipo]) => ({
+        inventario: { cantidad: INVENTARIO.reduce((suma, id) => suma + (cantidadesTipo.get(id) || 0), 0),
+            neto: dinero(INVENTARIO.reduce((suma, id) => suma + (porTipo.get(id) || 0), 0)) },
+        // «Otras hojas» sólo aparece si hay productos antiguos con ese nombre: no son hojas con correlativo.
+        tipos: Object.entries(categorias).filter(([id]) => id !== 'hojas' || cantidadesTipo.get(id)).map(([id, tipo]) => ({
             id, tipo, cantidad: cantidadesTipo.get(id) || 0, neto: dinero(porTipo.get(id) || 0),
             participacion: neto ? (porTipo.get(id) || 0) * 100 / neto : 0
         })),

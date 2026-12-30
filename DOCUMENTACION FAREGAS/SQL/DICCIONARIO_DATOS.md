@@ -4,17 +4,17 @@ Generado desde el esquema real con `herramientas/generar-sql.cjs`. No lo edite a
 
 | Objeto | Cantidad |
 |---|---|
-| Tablas | 103 |
-| Columnas | 1379 |
-| Índices | 337 |
-| Restricciones | 697 (103 primarias, 271 foráneas, 66 únicas, 251 de validación, 4 de exclusión) |
-| Funciones | 23 |
-| Triggers | 25 |
+| Tablas | 113 |
+| Columnas | 1491 |
+| Índices | 367 |
+| Restricciones | 753 (113 primarias, 290 foráneas, 71 únicas, 271 de validación, 6 de exclusión) |
+| Funciones | 31 |
+| Triggers | 35 |
 | Vistas | 3 |
-| Secuencias | 72 |
-| Permisos del sistema | 69 |
+| Secuencias | 78 |
+| Permisos del sistema | 71 |
 | Perfiles iniciales | 11 |
-| Privilegios de la cuenta de la aplicación | 439 |
+| Privilegios de la cuenta de la aplicación | 467 |
 
 **PK** es la clave primaria y **FK** la tabla y columna a la que apunta. "Obligatoria" significa que no admite valores vacíos.
 
@@ -29,8 +29,8 @@ Generado desde el esquema real con `herramientas/generar-sql.cjs`. No lo edite a
 - [Rectificación, duplicado y esquela](#rectificación-duplicado-y-esquela): [`fg_certificado_duplicado`](#fg_certificado_duplicado), [`fg_certificado_reemplazo`](#fg_certificado_reemplazo), [`fg_certificado_esquela`](#fg_certificado_esquela), [`fg_certificado_esquela_documento`](#fg_certificado_esquela_documento), [`fg_solicitud_operacion`](#fg_solicitud_operacion), [`fg_solicitud_operacion_evento`](#fg_solicitud_operacion_evento)
 - [Ventas, caja y pagos](#ventas-caja-y-pagos): [`fg_operacion_comercial`](#fg_operacion_comercial), [`fg_operacion_detalle`](#fg_operacion_detalle), [`fg_operacion_detalle_chip`](#fg_operacion_detalle_chip), [`fg_venta`](#fg_venta), [`fg_venta_detalle`](#fg_venta_detalle), [`fg_orden_pago`](#fg_orden_pago), [`fg_pago`](#fg_pago), [`fg_pago_preparacion`](#fg_pago_preparacion), [`fg_pago_confirmacion`](#fg_pago_confirmacion), [`fg_pago_confirmacion_solicitud`](#fg_pago_confirmacion_solicitud), [`fg_pago_devolucion`](#fg_pago_devolucion), [`fg_pago_devolucion_detalle`](#fg_pago_devolucion_detalle), [`fg_pago_caja_corte`](#fg_pago_caja_corte), [`fg_cuenta_bancaria`](#fg_cuenta_bancaria), [`fg_cuenta_bancaria_rotacion`](#fg_cuenta_bancaria_rotacion)
 - [Facturación electrónica](#facturación-electrónica): [`fg_serie_comprobante`](#fg_serie_comprobante), [`fg_facturacion`](#fg_facturacion), [`fg_facturacion_cuota`](#fg_facturacion_cuota), [`fg_facturacion_intento`](#fg_facturacion_intento), [`fg_facturacion_contingencia`](#fg_facturacion_contingencia), [`fg_credito`](#fg_credito), [`fg_debito`](#fg_debito), [`fg_nota_credito_trabajo`](#fg_nota_credito_trabajo), [`fg_documento_anulacion`](#fg_documento_anulacion), [`fg_documento_electronico_operacion`](#fg_documento_electronico_operacion)
-- [Chips e inventario](#chips-e-inventario): [`fg_producto_inventariable`](#fg_producto_inventariable), [`fg_producto_inventariable_sede`](#fg_producto_inventariable_sede), [`fg_inventario_cantidad_movimiento`](#fg_inventario_cantidad_movimiento), [`fg_chip`](#fg_chip), [`fg_chip_movimiento`](#fg_chip_movimiento), [`fg_certificado_chip`](#fg_certificado_chip), [`fg_chip_codigo_reserva`](#fg_chip_codigo_reserva), [`fg_chip_inventario_pendiente`](#fg_chip_inventario_pendiente), [`fg_chip_almacen_central`](#fg_chip_almacen_central), [`fg_chip_almacen_central_saldo`](#fg_chip_almacen_central_saldo)
-- [Correlativos, hojas y stickers](#correlativos-hojas-y-stickers): [`fg_correlativo_certificado`](#fg_correlativo_certificado), [`fg_correlativo_certificado_sede`](#fg_correlativo_certificado_sede), [`fg_correlativo_tipo_config`](#fg_correlativo_tipo_config), [`fg_correlativo_sede_config`](#fg_correlativo_sede_config), [`fg_correlativo_saldo`](#fg_correlativo_saldo), [`fg_correlativo_movimiento`](#fg_correlativo_movimiento), [`fg_correlativo_reserva`](#fg_correlativo_reserva), [`fg_correlativo_numero_inutilizado`](#fg_correlativo_numero_inutilizado), [`fg_correlativo_material_pendiente`](#fg_correlativo_material_pendiente), [`fg_correlativo_alerta`](#fg_correlativo_alerta), [`fg_almacen_central_movimiento`](#fg_almacen_central_movimiento), [`fg_almacen_central_saldo`](#fg_almacen_central_saldo), [`fg_almacen_central_tramo`](#fg_almacen_central_tramo), [`fg_correlativo_rectificacion`](#fg_correlativo_rectificacion), [`fg_correlativo_rectificacion_tramo`](#fg_correlativo_rectificacion_tramo), [`fg_correlativo_rectificacion_documento`](#fg_correlativo_rectificacion_documento), [`fg_correlativo_rectificacion_evento`](#fg_correlativo_rectificacion_evento)
+- [Chips e inventario](#chips-e-inventario): [`fg_producto_inventariable`](#fg_producto_inventariable), [`fg_producto_inventariable_sede`](#fg_producto_inventariable_sede), [`fg_inventario_cantidad_movimiento`](#fg_inventario_cantidad_movimiento), [`fg_chip`](#fg_chip), [`fg_chip_movimiento`](#fg_chip_movimiento), [`fg_certificado_chip`](#fg_certificado_chip), [`fg_chip_codigo_reserva`](#fg_chip_codigo_reserva), [`fg_chip_inventario_pendiente`](#fg_chip_inventario_pendiente), [`fg_chip_almacen_central`](#fg_chip_almacen_central), [`fg_chip_almacen_central_saldo`](#fg_chip_almacen_central_saldo), [`fg_hoja_tipo`](#fg_hoja_tipo), [`fg_hoja_ingreso`](#fg_hoja_ingreso), [`fg_hoja`](#fg_hoja), [`fg_hoja_taller`](#fg_hoja_taller), [`fg_hoja_punto_venta`](#fg_hoja_punto_venta), [`fg_hoja_venta`](#fg_hoja_venta), [`fg_hoja_venta_linea`](#fg_hoja_venta_linea), [`fg_hoja_movimiento`](#fg_hoja_movimiento)
+- [Correlativos, hojas y stickers](#correlativos-hojas-y-stickers): [`fg_correlativo_certificado`](#fg_correlativo_certificado), [`fg_correlativo_certificado_sede`](#fg_correlativo_certificado_sede), [`fg_correlativo_tipo_config`](#fg_correlativo_tipo_config), [`fg_correlativo_sede_config`](#fg_correlativo_sede_config), [`fg_correlativo_saldo`](#fg_correlativo_saldo), [`fg_correlativo_movimiento`](#fg_correlativo_movimiento), [`fg_correlativo_reserva`](#fg_correlativo_reserva), [`fg_correlativo_numero_inutilizado`](#fg_correlativo_numero_inutilizado), [`fg_correlativo_material_pendiente`](#fg_correlativo_material_pendiente), [`fg_correlativo_alerta`](#fg_correlativo_alerta), [`fg_almacen_central_movimiento`](#fg_almacen_central_movimiento), [`fg_almacen_central_saldo`](#fg_almacen_central_saldo), [`fg_almacen_central_tramo`](#fg_almacen_central_tramo), [`fg_correlativo_rectificacion`](#fg_correlativo_rectificacion), [`fg_correlativo_rectificacion_tramo`](#fg_correlativo_rectificacion_tramo), [`fg_correlativo_rectificacion_documento`](#fg_correlativo_rectificacion_documento), [`fg_correlativo_rectificacion_evento`](#fg_correlativo_rectificacion_evento), [`fg_correlativo_ciclo`](#fg_correlativo_ciclo), [`fg_correlativo_reinicio`](#fg_correlativo_reinicio)
 - [Auditoría y notificaciones](#auditoría-y-notificaciones): [`fg_auditoria_acceso`](#fg_auditoria_acceso), [`fg_auditoria_config`](#fg_auditoria_config), [`fg_notificacion`](#fg_notificacion), [`fg_notificacion_destinatario`](#fg_notificacion_destinatario)
 
 ## Usuarios, perfiles y permisos
@@ -294,7 +294,7 @@ Sedes, con su dirección, teléfono y correo corporativo.
 
 - `idx_fg_planta_empresa`: `btree (empresa_key, activo, nombre)`
 
-La usan: `fg_almacen_central_movimiento`, `fg_certificado`, `fg_certificado_duplicado`, `fg_certificado_esquela`, `fg_certificado_gnv`, `fg_certificado_reemplazo`, `fg_chip`, `fg_chip_almacen_central`, `fg_chip_codigo_reserva`, `fg_chip_inventario_pendiente`, `fg_chip_movimiento`, `fg_correlativo_alerta`, `fg_correlativo_certificado`, `fg_correlativo_certificado_sede`, `fg_correlativo_material_pendiente`, `fg_correlativo_movimiento`, `fg_correlativo_rectificacion_documento`, `fg_correlativo_rectificacion_tramo`, `fg_correlativo_reserva`, `fg_correlativo_saldo`, `fg_correlativo_sede_config`, `fg_credito`, `fg_debito`, `fg_descuento`, `fg_descuentocliente`, `fg_descuentodetalle`, `fg_facturacion`, `fg_facturacion_contingencia`, `fg_inventario_cantidad_movimiento`, `fg_nota_credito_trabajo`, `fg_operacion_comercial`, `fg_pago_confirmacion`, `fg_pago_devolucion`, `fg_perfil_planta`, `fg_producto_inventariable_sede`, `fg_producto_sede`, `fg_serie_comprobante`, `fg_solicitud_operacion`, `fg_taller_autorizado`, `fg_tarifa`, `fg_usuario_planta`, `fg_usuario_sesion`.
+La usan: `fg_almacen_central_movimiento`, `fg_certificado`, `fg_certificado_duplicado`, `fg_certificado_esquela`, `fg_certificado_gnv`, `fg_certificado_reemplazo`, `fg_chip`, `fg_chip_almacen_central`, `fg_chip_codigo_reserva`, `fg_chip_inventario_pendiente`, `fg_chip_movimiento`, `fg_correlativo_alerta`, `fg_correlativo_certificado`, `fg_correlativo_certificado_sede`, `fg_correlativo_material_pendiente`, `fg_correlativo_movimiento`, `fg_correlativo_rectificacion_documento`, `fg_correlativo_rectificacion_tramo`, `fg_correlativo_reserva`, `fg_correlativo_saldo`, `fg_correlativo_sede_config`, `fg_credito`, `fg_debito`, `fg_descuento`, `fg_descuentocliente`, `fg_descuentodetalle`, `fg_facturacion`, `fg_facturacion_contingencia`, `fg_hoja_ingreso`, `fg_hoja_movimiento`, `fg_hoja_punto_venta`, `fg_hoja_venta`, `fg_inventario_cantidad_movimiento`, `fg_nota_credito_trabajo`, `fg_operacion_comercial`, `fg_pago_confirmacion`, `fg_pago_devolucion`, `fg_perfil_planta`, `fg_producto_inventariable_sede`, `fg_producto_sede`, `fg_serie_comprobante`, `fg_solicitud_operacion`, `fg_taller_autorizado`, `fg_tarifa`, `fg_usuario_planta`, `fg_usuario_sesion`.
 
 ### fg_empresa_facturador
 
@@ -599,7 +599,7 @@ Reglas:
 - `idx_fg_producto_facturacion_descripcion`: `btree (descripcion)`
 - `idx_fg_producto_facturacion_filtros`: `btree (activo, es_para_venta, unidad)`
 
-La usan: `fg_certificado`, `fg_operacion_detalle`, `fg_producto_inventariable`, `fg_producto_inventariable_sede`, `fg_producto_sede`, `fg_tarifa`.
+La usan: `fg_certificado`, `fg_hoja_tipo`, `fg_operacion_detalle`, `fg_producto_inventariable`, `fg_producto_inventariable_sede`, `fg_producto_sede`, `fg_tarifa`.
 
 ### fg_producto_sede
 
@@ -847,11 +847,12 @@ Certificados, desde el borrador hasta la emisión o anulación.
 | `solicitud_anulacion_id` | bigint | No |  | FK a `fg_solicitud_operacion.id` |  |
 | `usuario_anulacion` | varchar(255) | No |  | FK a `fg_usuario.username` |  |
 | `fecha_hora_emision` | timestamptz | No |  |  | Instante real de emisión (transacción BORRADOR->EMITIDO). NULL=histórico sin hora. |
+| `ciclo_correlativo` | integer | Sí | `1` |  |  |
 
 Reglas:
 
 - `ck_fg_certificado_paso_actual`: `CHECK (((paso_actual)::text = ANY (ARRAY[('DATOS_INICIALES'::character varying)::text, ('PAGO'::character varying)::text, ('VEHICULO'::character varying)::text, ('FACTURACION'::character varying)::text, ('PREVISUALIZACION'::character varying)::text, ('VERIFICACION_EMISION'::character varying)::text])))`
-- `fg_certificado_numero_certificado_key`: `UNIQUE (numero_certificado)`
+- `uk_fg_cert_numero_ciclo`: `UNIQUE (numero_certificado, ciclo_correlativo)`
 
 Índices:
 
@@ -1228,6 +1229,8 @@ Cambios de número por rectificación o duplicado.
 | `motivo` | varchar(500) | Sí |  |  |  |
 | `usuario` | varchar(255) | Sí |  |  |  |
 | `registrado_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
+| `ciclo_anterior` | integer | Sí | `1` |  |  |
+| `ciclo_nuevo` | integer | Sí | `1` |  |  |
 
 Reglas:
 
@@ -1238,8 +1241,8 @@ Reglas:
 - `fg_certificado_reemplazo_tipo_check`: `CHECK (((tipo)::text = ANY ((ARRAY['RECTIFICACION'::character varying, 'DUPLICADO'::character varying])::text[])))`
 - `fg_certificado_reemplazo_duplicado_id_key`: `UNIQUE (duplicado_id)`
 - `fg_certificado_reemplazo_version_nueva_id_key`: `UNIQUE (version_nueva_id)`
-- `uk_fg_cert_reemplazo_anterior`: `UNIQUE (numero_anterior)`
-- `uk_fg_cert_reemplazo_nuevo`: `UNIQUE (numero_nuevo)`
+- `uk_fg_cert_reemplazo_anterior_ciclo`: `UNIQUE (numero_anterior, ciclo_anterior)`
+- `uk_fg_cert_reemplazo_nuevo_ciclo`: `UNIQUE (numero_nuevo, ciclo_nuevo)`
 - `uk_fg_cert_reemplazo_orden`: `UNIQUE (certificado_id, orden)`
 
 Triggers: `fg_cert_reemplazo_guardia` ejecuta `fg_cert_reemplazo_guardia`.
@@ -1439,7 +1442,7 @@ Reglas:
 
 - `ix_fg_operacion_panel`: `btree (planta_key, estado, fecha_creacion DESC, id DESC)`
 
-La usan: `fg_certificado_duplicado`, `fg_chip`, `fg_chip_movimiento`, `fg_facturacion`, `fg_facturacion_contingencia`, `fg_operacion_detalle`, `fg_orden_pago`.
+La usan: `fg_certificado_duplicado`, `fg_chip`, `fg_chip_movimiento`, `fg_facturacion`, `fg_facturacion_contingencia`, `fg_hoja_venta`, `fg_operacion_detalle`, `fg_orden_pago`.
 
 ### fg_operacion_detalle
 
@@ -1483,7 +1486,7 @@ Reglas:
 - `ix_fg_operacion_detalle_operacion`: `btree (operacion_id, orden)`
 - `uq_fg_operacion_detalle_certificado`: `UNIQUE btree (certificado_id) WHERE (certificado_id IS NOT NULL)`
 
-La usan: `fg_inventario_cantidad_movimiento`, `fg_operacion_detalle_chip`.
+La usan: `fg_hoja_venta_linea`, `fg_inventario_cantidad_movimiento`, `fg_operacion_detalle_chip`.
 
 ### fg_operacion_detalle_chip
 
@@ -1955,6 +1958,8 @@ Reglas:
 - `ix_fg_facturacion_pendiente_monitoreo`: `btree (estado, fecha_ultimo_intento) WHERE ((estado)::text = ANY (ARRAY[('PENDIENTE'::character varying)::text, ('ERROR'::character varying)::text, ('RECHAZADO'::character varying)::text]))`
 - `uq_fg_facturacion_operacion`: `UNIQUE btree (operacion_id) WHERE (operacion_id IS NOT NULL)`
 - `uq_fg_facturacion_proveedor_codigo_unico`: `UNIQUE btree (proveedor, codigo_unico) WHERE (codigo_unico IS NOT NULL)`
+
+Triggers: `fg_hoja_seguir_comprobante` ejecuta `fg_hoja_seguir_comprobante`.
 
 La usan: `fg_certificado_duplicado`, `fg_certificado_esquela`, `fg_correlativo_rectificacion_documento`, `fg_credito`, `fg_debito`, `fg_descuentocomprobante`, `fg_documento_anulacion`, `fg_documento_electronico_operacion`, `fg_facturacion_contingencia`, `fg_facturacion_cuota`, `fg_facturacion_intento`, `fg_nota_credito_trabajo`, `fg_solicitud_operacion`.
 
@@ -2563,6 +2568,240 @@ Reglas:
 
 - `fg_chip_almacen_central_saldo_saldo_check`: `CHECK ((saldo >= 0))`
 
+### fg_hoja_tipo
+
+Hojas para venta: GNV, GLP y Conformidad, con su código DG y su producto fiscal.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `clave` | varchar(15) | Sí |  | PK |  |
+| `codigo_dg` | varchar(5) | Sí |  |  |  |
+| `nombre` | varchar(60) | Sí |  |  |  |
+| `leyenda` | varchar(60) | Sí |  |  |  |
+| `producto_facturacion_id` | bigint | No |  | FK a `fg_producto_facturacion.id` |  |
+| `orden` | integer | Sí |  |  |  |
+| `usuario` | varchar(80) | No |  |  |  |
+| `modificado_en` | timestamptz | No |  |  |  |
+
+Reglas:
+
+- `fg_hoja_tipo_codigo_dg_key`: `UNIQUE (codigo_dg)`
+
+La usan: `fg_hoja`, `fg_hoja_ingreso`, `fg_hoja_movimiento`, `fg_hoja_venta`.
+
+### fg_hoja_ingreso
+
+Lotes de hojas para venta: rango, precio, fecha y quién los registró.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `id` | bigint | Sí | automático | PK |  |
+| `idempotencia` | uuid | Sí |  |  |  |
+| `planta_key` | varchar(20) | Sí |  | FK a `fg_planta.key` |  |
+| `tipo` | varchar(15) | Sí |  | FK a `fg_hoja_tipo.clave` |  |
+| `numero_desde` | bigint | Sí |  |  |  |
+| `numero_hasta` | bigint | Sí |  |  |  |
+| `ancho` | smallint | Sí |  |  |  |
+| `cantidad` | bigint | No | `((numero_hasta - numero_desde) + 1)` |  |  |
+| `precio_ingreso` | numeric(12,2) | Sí |  |  |  |
+| `precio_vigente` | numeric(12,2) | Sí |  |  |  |
+| `observacion` | varchar(500) | No |  |  |  |
+| `estado` | varchar(10) | Sí | `'ACTIVO'::character varying` |  |  |
+| `usuario` | varchar(80) | Sí |  |  |  |
+| `registrado_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
+
+Reglas:
+
+- `chk_fg_hoja_ingreso_ancho`: `CHECK (((ancho >= length((numero_hasta)::text)) AND (ancho <= 15)))`
+- `chk_fg_hoja_ingreso_estado`: `CHECK (((estado)::text = ANY ((ARRAY['ACTIVO'::character varying, 'ANULADO'::character varying])::text[])))`
+- `chk_fg_hoja_ingreso_precio`: `CHECK (((precio_ingreso > (0)::numeric) AND (precio_vigente > (0)::numeric)))`
+- `chk_fg_hoja_ingreso_rango`: `CHECK (((numero_desde >= 1) AND (numero_hasta >= numero_desde) AND ((numero_hasta - numero_desde) < 50000)))`
+- `fg_hoja_ingreso_idempotencia_key`: `UNIQUE (idempotencia)`
+- `excl_fg_hoja_ingreso`: `EXCLUDE USING gist (tipo WITH =, int8range(numero_desde, numero_hasta, '[]'::text) WITH &&) WHERE (((estado)::text = 'ACTIVO'::text))`
+
+Índices:
+
+- `ix_fg_hoja_ingreso_sede`: `btree (planta_key, tipo, numero_desde)`
+
+Triggers: `fg_hoja_ingreso_sede` ejecuta `fg_hoja_sede_habilitada`.
+
+La usan: `fg_hoja`, `fg_hoja_movimiento`.
+
+### fg_hoja
+
+Existencias de hojas para venta por rangos sin huecos ni solapes.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `tipo` | varchar(15) | Sí |  | PK, FK a `fg_hoja_tipo.clave` |  |
+| `numero` | bigint | Sí |  | PK |  |
+| `ingreso_id` | bigint | Sí |  | FK a `fg_hoja_ingreso.id` |  |
+| `planta_key` | varchar(20) | Sí |  |  |  |
+| `estado` | varchar(22) | Sí | `'DISPONIBLE'::character varying` |  |  |
+| `venta_id` | bigint | No |  | FK a `fg_hoja_venta.id` |  |
+
+Reglas:
+
+- `chk_fg_hoja_estado`: `CHECK (((estado)::text = ANY ((ARRAY['DISPONIBLE'::character varying, 'RESERVADA'::character varying, 'VENDIDA'::character varying, 'PENDIENTE_DEVOLUCION'::character varying, 'RETIRADA'::character varying])::text[])))`
+- `chk_fg_hoja_venta`: `CHECK ( CASE WHEN ((estado)::text = ANY ((ARRAY['RESERVADA'::character varying, 'VENDIDA'::character varying, 'PENDIENTE_DEVOLUCION'::character varying])::text[])) THEN (venta_id IS NOT NULL) WHEN ((estado)::text = 'DISPONIBLE'::text) THEN (venta_id IS NULL) ELSE true END)`
+
+Índices:
+
+- `ix_fg_hoja_ingreso_id`: `btree (ingreso_id)`
+- `ix_fg_hoja_sede`: `btree (planta_key, tipo, estado, numero)`
+- `ix_fg_hoja_venta_id`: `btree (venta_id) WHERE (venta_id IS NOT NULL)`
+
+### fg_hoja_taller
+
+Talleres independientes que venden hojas.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `id` | bigint | Sí | automático | PK |  |
+| `ruc` | varchar(11) | No |  |  |  |
+| `razon_social` | varchar(250) | Sí |  |  |  |
+| `nombre_comercial` | varchar(250) | No |  |  |  |
+| `activo` | boolean | Sí | `true` |  |  |
+| `usuario` | varchar(80) | Sí |  |  |  |
+| `creado_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
+| `modificado_en` | timestamptz | No |  |  |  |
+
+Reglas:
+
+- `chk_fg_hoja_taller_nombre`: `CHECK ((btrim((razon_social)::text) <> ''::text))`
+- `chk_fg_hoja_taller_ruc`: `CHECK (((ruc IS NULL) OR ((ruc)::text ~ '^[0-9]{11}$'::text)))`
+
+Índices:
+
+- `uk_fg_hoja_taller_nombre`: `UNIQUE btree (upper(btrim((razon_social)::text))) WHERE (ruc IS NULL)`
+- `uk_fg_hoja_taller_ruc`: `UNIQUE btree (ruc) WHERE (ruc IS NOT NULL)`
+
+La usan: `fg_hoja_venta`.
+
+### fg_hoja_punto_venta
+
+Puntos de venta de hojas y sus datos de contacto.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `id` | bigint | Sí | automático | PK |  |
+| `planta_key` | varchar(20) | Sí |  | FK a `fg_planta.key` |  |
+| `nombre` | varchar(120) | Sí |  |  |  |
+| `telefono` | varchar(50) | No |  |  |  |
+| `correo` | varchar(150) | No |  |  |  |
+| `predeterminado` | boolean | Sí | `false` |  |  |
+| `activo` | boolean | Sí | `true` |  |  |
+| `usuario` | varchar(80) | Sí |  |  |  |
+| `creado_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
+| `modificado_en` | timestamptz | No |  |  |  |
+
+Reglas:
+
+- `chk_fg_hoja_pv_nombre`: `CHECK ((btrim((nombre)::text) <> ''::text))`
+
+Índices:
+
+- `uk_fg_hoja_pv_nombre`: `UNIQUE btree (planta_key, upper(btrim((nombre)::text)))`
+- `uk_fg_hoja_pv_predeterminado`: `UNIQUE btree (planta_key) WHERE (predeterminado AND activo)`
+
+La usan: `fg_hoja_venta`.
+
+### fg_hoja_venta
+
+Venta de hojas: rango, taller, importe y estado.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `id` | bigint | Sí | automático | PK |  |
+| `operacion_id` | bigint | Sí |  | FK a `fg_operacion_comercial.id` |  |
+| `planta_key` | varchar(20) | Sí |  | FK a `fg_planta.key` |  |
+| `tipo` | varchar(15) | Sí |  | FK a `fg_hoja_tipo.clave` |  |
+| `numero_desde` | bigint | Sí |  |  |  |
+| `numero_hasta` | bigint | Sí |  |  |  |
+| `ancho` | smallint | Sí |  |  |  |
+| `cantidad` | bigint | No | `((numero_hasta - numero_desde) + 1)` |  |  |
+| `importe_total` | numeric(14,2) | Sí |  |  |  |
+| `taller_id` | bigint | Sí |  | FK a `fg_hoja_taller.id` |  |
+| `taller_ruc` | varchar(11) | No |  |  |  |
+| `taller_nombre` | varchar(250) | Sí |  |  |  |
+| `punto_venta_id` | bigint | Sí |  | FK a `fg_hoja_punto_venta.id` |  |
+| `punto_venta_nombre` | varchar(120) | Sí |  |  |  |
+| `punto_venta_telefono` | varchar(50) | No |  |  |  |
+| `punto_venta_correo` | varchar(150) | No |  |  |  |
+| `estado` | varchar(22) | Sí | `'RESERVADA'::character varying` |  |  |
+| `usuario` | varchar(80) | Sí |  |  |  |
+| `registrado_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
+
+Reglas:
+
+- `chk_fg_hoja_venta_estado`: `CHECK (((estado)::text = ANY ((ARRAY['RESERVADA'::character varying, 'VENDIDA'::character varying, 'PENDIENTE_DEVOLUCION'::character varying, 'DEVUELTA'::character varying, 'LIBERADA'::character varying])::text[])))`
+- `chk_fg_hoja_venta_rango`: `CHECK (((numero_desde >= 1) AND (numero_hasta >= numero_desde)))`
+- `fg_hoja_venta_operacion_id_key`: `UNIQUE (operacion_id)`
+
+Índices:
+
+- `ix_fg_hoja_venta_sede`: `btree (planta_key, tipo, numero_desde)`
+
+Triggers: `fg_hoja_venta_sede` ejecuta `fg_hoja_sede_habilitada`.
+
+La usan: `fg_hoja`, `fg_hoja_movimiento`, `fg_hoja_venta_linea`.
+
+### fg_hoja_venta_linea
+
+Tramos de cada venta de hojas con el precio de su lote.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `operacion_detalle_id` | bigint | Sí |  | PK, FK a `fg_operacion_detalle.id` |  |
+| `venta_id` | bigint | Sí |  | FK a `fg_hoja_venta.id` |  |
+| `numero_desde` | bigint | Sí |  |  |  |
+| `numero_hasta` | bigint | Sí |  |  |  |
+| `precio_unitario` | numeric(12,2) | Sí |  |  |  |
+
+Reglas:
+
+- `chk_fg_hoja_linea`: `CHECK (((numero_hasta >= numero_desde) AND (precio_unitario > (0)::numeric)))`
+- `uk_fg_hoja_linea`: `UNIQUE (venta_id, numero_desde)`
+
+### fg_hoja_movimiento
+
+Kardex de hojas para venta. Inmutable.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `id` | bigint | Sí | automático | PK |  |
+| `planta_key` | varchar(20) | Sí |  | FK a `fg_planta.key` |  |
+| `tipo` | varchar(15) | Sí |  | FK a `fg_hoja_tipo.clave` |  |
+| `movimiento` | varchar(20) | Sí |  |  |  |
+| `numero_desde` | bigint | Sí |  |  |  |
+| `numero_hasta` | bigint | Sí |  |  |  |
+| `ancho` | smallint | Sí |  |  |  |
+| `cantidad` | bigint | No | `((numero_hasta - numero_desde) + 1)` |  |  |
+| `efecto` | bigint | Sí | `0` |  |  |
+| `saldo_disponible` | bigint | Sí | `0` |  |  |
+| `precio_unitario` | numeric(12,2) | No |  |  |  |
+| `ingreso_id` | bigint | No |  | FK a `fg_hoja_ingreso.id` |  |
+| `venta_id` | bigint | No |  | FK a `fg_hoja_venta.id` |  |
+| `motivo` | varchar(500) | No |  |  |  |
+| `idempotencia` | uuid | No |  |  |  |
+| `usuario` | varchar(80) | Sí |  |  |  |
+| `registrado_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
+
+Reglas:
+
+- `chk_fg_hoja_mov_motivo`: `CHECK ((((movimiento)::text <> ALL ((ARRAY['ANULACION_INGRESO'::character varying, 'AJUSTE'::character varying, 'DEVOLUCION'::character varying, 'NO_DEVUELTA'::character varying, 'CAMBIO_PRECIO'::character varying])::text[])) OR ((motivo IS NOT NULL) AND (btrim((motivo)::text) <> ''::text))))`
+- `chk_fg_hoja_mov_rango`: `CHECK ((numero_hasta >= numero_desde))`
+- `chk_fg_hoja_mov_tipo`: `CHECK (((movimiento)::text = ANY ((ARRAY['INGRESO'::character varying, 'ANULACION_INGRESO'::character varying, 'RESERVA'::character varying, 'LIBERACION'::character varying, 'VENTA'::character varying, 'ANULACION_VENTA'::character varying, 'DEVOLUCION'::character varying, 'NO_DEVUELTA'::character varying, 'AJUSTE'::character varying, 'CAMBIO_PRECIO'::character varying])::text[])))`
+- `chk_fg_hoja_mov_venta`: `CHECK ((((movimiento)::text <> ALL ((ARRAY['RESERVA'::character varying, 'LIBERACION'::character varying, 'VENTA'::character varying, 'ANULACION_VENTA'::character varying, 'DEVOLUCION'::character varying, 'NO_DEVUELTA'::character varying])::text[])) OR (venta_id IS NOT NULL)))`
+
+Índices:
+
+- `ix_fg_hoja_mov_kardex`: `btree (planta_key, tipo, id DESC)`
+- `ix_fg_hoja_mov_venta`: `btree (venta_id) WHERE (venta_id IS NOT NULL)`
+- `uk_fg_hoja_mov_idempotencia`: `UNIQUE btree (idempotencia) WHERE (idempotencia IS NOT NULL)`
+
+Triggers: `fg_hoja_movimiento_aplicar` ejecuta `fg_hoja_movimiento_aplicar`; `fg_hoja_movimiento_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
+
 ## Correlativos, hojas y stickers
 
 ### fg_correlativo_certificado
@@ -2630,6 +2869,7 @@ Rangos de números DG recibidos por sede.
 | `archivado_en` | timestamptz | No |  |  |  |
 | `archivado_por` | varchar(80) | No |  |  |  |
 | `archivado_motivo` | varchar(500) | No |  |  |  |
+| `ciclo` | integer | Sí | `1` |  |  |
 
 Reglas:
 
@@ -2646,7 +2886,8 @@ Reglas:
 - `chk_corr_sede_hasta`: `CHECK ((rango_fin >= rango_inicio))`
 - `chk_corr_sede_recepcion`: `CHECK (((codigo_dg IS NULL) OR ((fecha_recepcion IS NOT NULL) AND (btrim((responsable)::text) <> ''::text) AND (usuario_registro IS NOT NULL))))`
 - `chk_corr_sede_tipo_completo`: `CHECK (((codigo_dg IS NULL) = (tipo_certificado_clave IS NULL)))`
-- `excl_fg_corr_serie_numero`: `EXCLUDE USING gist (fg_corr_serie((codigo_dg)::text) WITH &&, int8range(rango_inicio, rango_fin, '[]'::text) WITH &&) WHERE ((((estado)::text <> 'ANULADO'::text) AND ((codigo_dg IS NOT NULL) OR ((estado)::text = 'ACTIVO'::text))))`
+- `excl_fg_corr_dg_ciclo_numero`: `EXCLUDE USING gist (codigo_dg WITH =, ciclo WITH =, int8range(rango_inicio, rango_fin, '[]'::text) WITH &&) WHERE (((codigo_dg IS NOT NULL) AND ((estado)::text <> 'ANULADO'::text)))`
+- `excl_fg_corr_mixto_numero`: `EXCLUDE USING gist (int8range(rango_inicio, rango_fin, '[]'::text) WITH &&) WHERE (((codigo_dg IS NULL) AND ((estado)::text = 'ACTIVO'::text)))`
 
 Índices:
 
@@ -2656,7 +2897,7 @@ Reglas:
 - `ix_fg_corr_sede_fifo`: `btree (planta_key, codigo_dg, fecha_recepcion, rango_inicio, id) WHERE ((estado)::text = 'VIGENTE'::text)`
 - `uk_fg_corr_sede_activo`: `UNIQUE btree (planta_key) WHERE ((estado)::text = 'ACTIVO'::text)`
 
-Triggers: `fg_central_guardia_sede` ejecuta `fg_central_guardia_sede`; `fg_corr_guardia` ejecuta `fg_corr_guardia`.
+Triggers: `fg_central_guardia_sede` ejecuta `fg_central_guardia_sede`; `fg_corr_ciclo_fijar` ejecuta `fg_corr_ciclo_fijar`; `fg_corr_guardia` ejecuta `fg_corr_guardia`.
 
 La usan: `fg_certificado_reemplazo`, `fg_correlativo_movimiento`, `fg_correlativo_numero_inutilizado`, `fg_correlativo_rectificacion_tramo`.
 
@@ -2744,6 +2985,7 @@ Kardex por sede. Inmutable.
 | `registrado_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
 | `reemplazo_id` | bigint | No |  | FK a `fg_certificado_reemplazo.id` |  |
 | `rectificacion_id` | bigint | No |  | FK a `fg_correlativo_rectificacion.id` |  |
+| `ciclo` | integer | Sí | `1` |  |  |
 
 Reglas:
 
@@ -2767,7 +3009,7 @@ Reglas:
 - `ix_fg_corr_mov_serie`: `btree (planta_key, serie, recurso, id DESC)`
 - `uk_fg_corr_mov_compensado`: `UNIQUE btree (movimiento_origen_id) WHERE ((tipo)::text = 'COMPENSACION'::text)`
 
-Triggers: `fg_corr_aplicar_movimiento` ejecuta `fg_corr_aplicar_movimiento`; `fg_corr_guardia_origen` ejecuta `fg_corr_guardia_origen`; `fg_corr_movimiento_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
+Triggers: `fg_corr_aplicar_movimiento` ejecuta `fg_corr_aplicar_movimiento`; `fg_corr_ciclo_fijar` ejecuta `fg_corr_ciclo_fijar`; `fg_corr_guardia_origen` ejecuta `fg_corr_guardia_origen`; `fg_corr_movimiento_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
 
 La usan: `fg_correlativo_material_pendiente`, `fg_correlativo_numero_inutilizado`.
 
@@ -2815,11 +3057,14 @@ Números perdidos o anulados.
 | `numero` | bigint | Sí |  |  |  |
 | `movimiento_id` | bigint | Sí |  | FK a `fg_correlativo_movimiento.id` |  |
 | `compensado_por_id` | bigint | No |  | FK a `fg_correlativo_movimiento.id` |  |
+| `ciclo` | integer | Sí | `1` |  |  |
 
 Índices:
 
 - `ix_fg_corr_inutilizado_rango`: `btree (rango_id, numero)`
-- `uk_fg_corr_inutilizado`: `UNIQUE btree (serie, numero) WHERE (compensado_por_id IS NULL)`
+- `uk_fg_corr_inutilizado_ciclo`: `UNIQUE btree (serie, ciclo, numero) WHERE (compensado_por_id IS NULL)`
+
+Triggers: `fg_corr_ciclo_fijar` ejecuta `fg_corr_ciclo_fijar`.
 
 ### fg_correlativo_material_pendiente
 
@@ -2915,13 +3160,14 @@ Movimientos del almacén central de correlativos.
 | `usuario` | varchar(80) | Sí |  |  |  |
 | `registrado_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
 | `rectificacion_id` | bigint | No |  | FK a `fg_correlativo_rectificacion.id` |  |
+| `ciclo` | integer | Sí | `1` |  |  |
 
 Reglas:
 
 - `chk_fg_central_destino`: `CHECK ((((tipo)::text = 'DISTRIBUCION'::text) = (planta_destino IS NOT NULL)))`
 - `chk_fg_central_reversa`: `CHECK (((((tipo)::text = ANY ((ARRAY['ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[])) = (anula_solicitud IS NOT NULL)) AND ((anula_solicitud IS NULL) OR ((observacion IS NOT NULL) AND (btrim((observacion)::text) <> ''::text)))))`
 - `chk_fg_central_sentido`: `CHECK ( CASE WHEN ((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DEVOLUCION'::character varying])::text[])) THEN ((entrada > 0) AND (salida = 0)) ELSE ((salida > 0) AND (entrada = 0)) END)`
-- `chk_fg_central_tipo`: `CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying, 'DEVOLUCION'::character varying, 'RECTIFICACION'::character varying])::text[])))`
+- `chk_fg_central_tipo`: `CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying, 'DEVOLUCION'::character varying, 'RECTIFICACION'::character varying, 'REINICIO'::character varying])::text[])))`
 - `chk_fg_rect_central`: `CHECK ((((tipo)::text <> 'RECTIFICACION'::text) OR ((rectificacion_id IS NOT NULL) AND ((recurso)::text = 'CORRELATIVO'::text) AND (observacion IS NOT NULL) AND (btrim((observacion)::text) <> ''::text))))`
 - `fg_almacen_central_movimiento_check1`: `CHECK ((saldo_posterior = ((saldo_anterior + entrada) - salida)))`
 - `fg_almacen_central_movimiento_check5`: `CHECK ( CASE WHEN ((recurso)::text = 'CORRELATIVO'::text) THEN ((numero_desde IS NOT NULL) AND (numero_hasta IS NOT NULL) AND (numero_desde >= 1) AND (((numero_hasta - numero_desde) + 1) = (entrada + salida))) ELSE ((numero_desde IS NULL) AND (numero_hasta IS NULL)) END)`
@@ -3106,6 +3352,59 @@ Historial de cada rectificación. No se edita.
 
 Triggers: `fg_corr_rect_evento_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
 
+### fg_correlativo_ciclo
+
+Ciclos de numeración de cada código DG.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `serie` | varchar(5) | Sí |  | PK |  |
+| `numero` | integer | Sí |  | PK |  |
+| `estado` | varchar(8) | Sí | `'ACTIVO'::character varying` |  |  |
+| `reinicio_id` | bigint | No |  | FK a `fg_correlativo_reinicio.id` |  |
+| `abierto_por` | varchar(80) | Sí |  |  |  |
+| `abierto_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
+| `cerrado_por` | varchar(80) | No |  |  |  |
+| `cerrado_en` | timestamptz | No |  |  |  |
+
+Reglas:
+
+- `chk_fg_corr_ciclo_cierre`: `CHECK ((((estado)::text = 'CERRADO'::text) = ((cerrado_en IS NOT NULL) AND (cerrado_por IS NOT NULL))))`
+- `chk_fg_corr_ciclo_estado`: `CHECK (((estado)::text = ANY ((ARRAY['ACTIVO'::character varying, 'CERRADO'::character varying])::text[])))`
+- `chk_fg_corr_ciclo_numero`: `CHECK ((numero >= 1))`
+
+Índices:
+
+- `uk_fg_corr_ciclo_activo`: `UNIQUE btree (serie) WHERE ((estado)::text = 'ACTIVO'::text)`
+
+Triggers: `fg_corr_ciclo_guardia` ejecuta `fg_corr_ciclo_guardia`.
+
+### fg_correlativo_reinicio
+
+Reinicios de numeración: quién, cuándo, motivo y resumen. Inmutable.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave | Nota |
+|---|---|---|---|---|---|
+| `id` | bigint | Sí | automático | PK |  |
+| `idempotencia` | uuid | Sí |  |  |  |
+| `series` | text[] | Sí |  |  |  |
+| `motivo` | varchar(500) | Sí |  |  |  |
+| `usuario` | varchar(80) | Sí |  |  |  |
+| `perfil` | varchar(100) | No |  |  |  |
+| `antes` | jsonb | Sí |  |  |  |
+| `despues` | jsonb | Sí |  |  |  |
+| `resultado` | varchar(20) | Sí | `'COMPLETADO'::character varying` |  |  |
+| `registrado_en` | timestamptz | Sí | `clock_timestamp()` |  |  |
+
+Reglas:
+
+- `chk_fg_corr_reinicio`: `CHECK (((btrim((motivo)::text) <> ''::text) AND (cardinality(series) > 0)))`
+- `fg_correlativo_reinicio_idempotencia_key`: `UNIQUE (idempotencia)`
+
+Triggers: `fg_corr_reinicio_inmutable` ejecuta `fg_corr_movimiento_inmutable`.
+
+La usan: `fg_correlativo_ciclo`.
+
 ## Auditoría y notificaciones
 
 ### fg_auditoria_acceso
@@ -3230,14 +3529,16 @@ Reglas:
 SELECT c.id AS certificado_id,
     c.planta_key,
     c.numero_certificado AS numero,
-    true AS vigente
+    true AS vigente,
+    c.ciclo_correlativo AS ciclo
    FROM fg_certificado c
   WHERE (c.numero_certificado IS NOT NULL)
 UNION ALL
  SELECT r.certificado_id,
     r.planta_key,
     r.numero_anterior AS numero,
-    false AS vigente
+    false AS vigente,
+    r.ciclo_anterior AS ciclo
    FROM fg_certificado_reemplazo r;
 ```
 
@@ -3309,14 +3610,22 @@ SELECT p.id AS pago_id,
 | `fg_chip_central_contraparte()` | `fg_chip_almacen_central` | Sí |
 | `fg_chip_pendiente_guardia()` | `fg_chip_inventario_pendiente` | Sí |
 | `fg_corr_aplicar_movimiento()` | `fg_correlativo_movimiento` | Sí |
+| `fg_corr_ciclo_fijar()` | `fg_correlativo_certificado_sede`, `fg_correlativo_movimiento`, `fg_correlativo_numero_inutilizado` | Sí |
+| `fg_corr_ciclo_guardia()` | `fg_correlativo_ciclo` | Sí |
+| `fg_corr_ciclo_vigente(codigo text)` | Uso directo | Sí |
 | `fg_corr_guardia()` | `fg_correlativo_certificado_sede` | No |
 | `fg_corr_guardia_origen()` | `fg_correlativo_movimiento` | Sí |
 | `fg_corr_material_guardia()` | `fg_correlativo_material_pendiente` | No |
-| `fg_corr_movimiento_inmutable()` | `fg_almacen_central_movimiento`, `fg_chip_almacen_central`, `fg_chip_inventario_pendiente`, `fg_correlativo_movimiento`, `fg_correlativo_rectificacion_evento` | No |
+| `fg_corr_mixtos_en_conflicto(codigo text, desde bigint, hasta bigint)` | Uso directo | Sí |
+| `fg_corr_movimiento_inmutable()` | `fg_almacen_central_movimiento`, `fg_chip_almacen_central`, `fg_chip_inventario_pendiente`, `fg_correlativo_movimiento`, `fg_correlativo_rectificacion_evento`, `fg_correlativo_reinicio`, `fg_hoja_movimiento` | No |
 | `fg_corr_rect_documento_guardia()` | `fg_correlativo_rectificacion_documento` | Sí |
 | `fg_corr_rect_guardia()` | `fg_correlativo_rectificacion` | Sí |
 | `fg_corr_serie(c text)` | Uso directo | No |
 | `fg_gestionar_cuenta_bancaria(p_cuenta_esperada text, p_cuenta_nueva text, p_motivo text)` | Uso directo | No |
+| `fg_hoja_cambiar_venta(operacion bigint, desde text[], hasta text, nombre_movimiento text, cuenta text, detalle text)` | Uso directo | Sí |
+| `fg_hoja_movimiento_aplicar()` | `fg_hoja_movimiento` | Sí |
+| `fg_hoja_sede_habilitada()` | `fg_hoja_ingreso`, `fg_hoja_venta` | Sí |
+| `fg_hoja_seguir_comprobante()` | `fg_facturacion` | Sí |
 | `fg_preservar_cuenta_bancaria()` | `fg_cuenta_bancaria` | No |
 | `fg_preservar_rotacion_cuenta()` | `fg_cuenta_bancaria_rotacion` | No |
 | `fg_validar_cuenta_pago()` | `fg_pago` | Sí |

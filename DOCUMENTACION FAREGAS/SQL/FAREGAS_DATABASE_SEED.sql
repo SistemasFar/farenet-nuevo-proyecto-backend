@@ -60,10 +60,12 @@ INSERT INTO public.fg_permiso (clave, nombre, modulo, descripcion, activo) VALUE
     ('FAREGAS_CORRELATIVOS_COMPENSAR', 'Correlativos: compensar movimientos', 'FAREGAS', 'Corrige un movimiento del kardex con su compensacion. Requiere el submodulo Correlativos', TRUE),
     ('FAREGAS_CORRELATIVOS_CONFIGURAR', 'Correlativos: configurar hojas y stickers (todas las sedes)', 'FAREGAS', 'Define cuantas hojas y stickers consume cada tipo, para todas las sedes. Requiere el submodulo Correlativos', TRUE),
     ('FAREGAS_CORRELATIVOS_RECTIFICAR', 'Rectificar correlativos', 'FAREGAS', 'Corrige un rango de correlativos mal registrado, con la anulacion de sus certificados y comprobantes. Requiere el submodulo Correlativos', TRUE),
+    ('FAREGAS_CORRELATIVOS_REINICIAR', 'Reiniciar rangos de correlativos', 'FAREGAS', 'Cierra el ciclo de numeracion de un codigo DG y abre otro. Requiere el submodulo Correlativos y ver el Almacen central', TRUE),
     ('FAREGAS_ESQUELA_DOCUMENTOS', 'Certificación por esquela: consultar documentos', 'FAREGAS', 'Descarga los documentos de esquela de sus sedes', TRUE),
     ('FAREGAS_ESQUELA_EMITIR', 'Certificación por esquela: emitir', 'FAREGAS', 'Emite el certificado por esquela o registra que la reinspección resultó desaprobada', TRUE),
     ('FAREGAS_ESQUELA_HISTORIAL', 'Certificación por esquela: consultar historial de reemplazos', 'FAREGAS', 'Consulta la cadena de reemplazos por esquela y su detalle', TRUE),
     ('FAREGAS_ESQUELA_REGISTRAR', 'Certificación por esquela: registrar', 'FAREGAS', 'Busca la operación original, abre la certificación por esquela y adjunta el documento. Requiere Inicio', TRUE),
+    ('FAREGAS_HOJAS_ADMINISTRAR', 'Administrar hojas para venta', 'FAREGAS', 'Precios, productos, puntos de venta, talleres vendedores, ajustes y devoluciones de hojas. Requiere el submodulo Inventario por sede', TRUE),
     ('FAREGAS_NOTA_CREDITO', 'Emitir nota de crédito', 'FAREGAS', 'Permite preparar y emitir notas de crédito electrónicas vinculadas a comprobantes de FAREGAS.', TRUE),
     ('FAREGAS_NOTA_CREDITO_APROBAR', 'Aprobar solicitudes de nota de crédito', 'FAREGAS', 'Permite aprobar solicitudes de nota de crédito creadas por sedes u operadores.', TRUE),
     ('FAREGAS_NOTA_CREDITO_AUTOAPROBAR', 'Aprobación automática de nota de crédito', 'FAREGAS', 'Permite que notas de crédito bajo umbral o reglas específicas no requieran aprobación de un tercero.', TRUE),
@@ -336,6 +338,40 @@ INSERT INTO public.fg_tipo_certificado (clave, nombre, activo, codigo, ancho_cor
     ('TALLER_GLP', 'Taller GLP', TRUE, 'T1', NULL),
     ('TALLER_GNV', 'Taller GNV', TRUE, 'T2', NULL)
 ON CONFLICT DO NOTHING;
+
+INSERT INTO public.fg_correlativo_ciclo (serie, numero, abierto_por)
+    SELECT DISTINCT t.codigo, 1, 'MIGRACION_023' FROM public.fg_tipo_certificado t
+    WHERE t.codigo IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.fg_correlativo_ciclo c WHERE c.serie = t.codigo);
+
+INSERT INTO public.fg_hoja_tipo (clave, codigo_dg, nombre, leyenda, orden) VALUES
+    ('GNV', '22', 'Hojas GNV', 'HOJAS DE GNV', 1),
+    ('GLP', '41', 'Hojas GLP', 'HOJAS DE GLP', 2),
+    ('CONFORMIDAD', '39', 'Hojas Conformidad', 'HOJAS DE CONFORMIDAD', 3)
+ON CONFLICT (clave) DO NOTHING;
+
+DO $productos$
+DECLARE
+    t record;
+    producto bigint;
+BEGIN
+    FOR t IN SELECT * FROM (VALUES ('GNV', 'HOJA-GNV', 'HOJAS DE CERTIFICADO GNV'), ('GLP', 'HOJA-GLP', 'HOJAS DE CERTIFICADO GLP'),
+        ('CONFORMIDAD', 'HOJA-CONF', 'HOJAS DE CERTIFICADO CONFORMIDAD')) v(clave, sku, descripcion)
+        JOIN public.fg_hoja_tipo h USING (clave) WHERE h.producto_facturacion_id IS NULL
+    LOOP
+        producto := NULL;
+        IF t.clave = 'CONFORMIDAD' THEN
+            SELECT id INTO producto FROM public.fg_producto_facturacion WHERE codigo_sku = '0132' AND descripcion ILIKE '%CONFORMIDAD%'
+                AND activo AND es_para_venta AND NOT requiere_chip;
+        END IF;
+        IF producto IS NULL THEN SELECT id INTO producto FROM public.fg_producto_facturacion WHERE codigo_sku = t.sku; END IF;
+        IF producto IS NULL THEN
+            INSERT INTO public.fg_producto_facturacion (codigo_sku, descripcion, unidad, tipo_afectacion_igv, es_para_venta, activo, naturaleza_spot, sujeto_detraccion)
+                VALUES (t.sku, t.descripcion, 'NIU', '10', true, true, 'BIEN', false) RETURNING id INTO producto;
+        END IF;
+        UPDATE public.fg_hoja_tipo SET producto_facturacion_id = producto WHERE clave = t.clave;
+    END LOOP;
+END;
+$productos$;
 
 -- Cuenta técnica bloqueada: figura como autora de los datos iniciales y no puede iniciar sesión.
 

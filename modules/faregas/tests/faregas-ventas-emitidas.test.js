@@ -41,7 +41,8 @@ test('reconcilia el escenario de referencia con documentos y unidades únicos', 
     const venta = calcularVentasEmitidas(d);
     assert.deepEqual(venta.totales, { bruto: 1000, descuentos: 190, ajustes: 0, reducciones: 190, neto: 810,
         cobrado: 650, saldo: 160, comprobantes: 10, certificados: 8, cortesias: 1 });
-    assert.deepEqual(venta.tipos.map(tipo => tipo.neto), [580, 50, 0, 180]);
+    assert.deepEqual(venta.tipos.map(tipo => [tipo.id, tipo.neto]), [['certificados', 580], ['duplicados', 50], ['hojas_gnv', 0], ['hojas_glp', 0], ['hojas_conformidad', 0], ['productos', 180]]);
+    assert.deepEqual(venta.inventario, { cantidad: 1, neto: 180 });
     for (const grupo of [venta.sedes, venta.usuarios, venta.tipos, venta.operaciones]) {
         assert.equal(grupo.reduce((suma, fila) => suma + fila.neto, 0), 810);
     }
@@ -67,5 +68,16 @@ test('distribuye el documento mixto por líneas reales y conserva hasta el últi
         certificado_id: null, categoria: 'HOJAS', importe_total: 50 })];
     const { tipos, totales } = calcularVentasEmitidas(d);
     assert.equal(totales.neto, 129.99);
-    assert.deepEqual(tipos.map(tipo => tipo.neto), [79.99, 0, 50, 0]);
+    assert.deepEqual(tipos.filter(tipo => tipo.neto).map(tipo => [tipo.id, tipo.neto]), [['certificados', 79.99], ['hojas', 50]]);
+});
+
+test('las hojas para venta se cuentan por tipo y una venta que cruza dos lotes no se duplica', () => {
+    const d = datos();
+    d.comprobantes = [doc(1, 130), doc(2, 24)];
+    d.lineas = [linea(1, { id: 1, certificado_id: null, tipo_item: 'PRODUCTO', hoja_tipo: 'GNV', cantidad: 10, importe_total: 50 }),
+        linea(1, { id: 2, certificado_id: null, tipo_item: 'PRODUCTO', hoja_tipo: 'GNV', cantidad: 10, importe_total: 80 }),
+        linea(2, { id: 3, certificado_id: null, tipo_item: 'PRODUCTO', hoja_tipo: 'CONFORMIDAD', cantidad: 3, importe_total: 24 })];
+    const { tipos, totales, inventario } = calcularVentasEmitidas(d);
+    assert.deepEqual(tipos.filter(tipo => tipo.cantidad).map(tipo => [tipo.id, tipo.cantidad, tipo.neto]), [['hojas_gnv', 20, 130], ['hojas_conformidad', 3, 24]]);
+    assert.deepEqual([inventario, totales.neto], [{ cantidad: 23, neto: 154 }, 154]);
 });

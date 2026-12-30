@@ -477,6 +477,7 @@ const consultaContextoVentaInventario = `
         SELECT 1 FROM fg_operacion_detalle d
         WHERE d.operacion_id = o.id AND d.certificado_id IS NULL
           AND (EXISTS (SELECT 1 FROM fg_operacion_detalle_chip c WHERE c.operacion_detalle_id = d.id)
+               OR EXISTS (SELECT 1 FROM fg_hoja_venta_linea h WHERE h.operacion_detalle_id = d.id)
                OR EXISTS (SELECT 1 FROM fg_inventario_cantidad_movimiento m
                            WHERE m.operacion_detalle_id = d.id AND m.tipo_movimiento = 'VENTA'))
       )

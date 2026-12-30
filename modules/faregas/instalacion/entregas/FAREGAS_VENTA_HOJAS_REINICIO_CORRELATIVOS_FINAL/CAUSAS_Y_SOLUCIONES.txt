@@ -1,0 +1,18 @@
+CAUSAS Y SOLUCIONES
+
+1. El papel nuevo repite numeros ya usados y el sistema no dejaba registrarlo.
+   Causa: el numero era unico para siempre en cada codigo DG.
+   Solucion: ciclos de numeracion. Dentro de un codigo y ciclo no hay repetidos ni solapados, aunque sean sedes distintas. Reiniciar
+   cierra el ciclo y abre otro. Lo anterior se conserva y se sigue encontrando.
+2. No se podian vender hojas.
+   Causa: Inventario solo conocia chips.
+   Solucion: hojas con inventario, precio, talleres y Kardex propios, separadas de los correlativos con que FAREGAS emite. Solo en
+   sedes con punto de venta activo; hoy, SURCO.
+3. Una hoja anulada podia volver al stock aunque el cliente la tuviera.
+   Solucion: al anular quedan "por verificar". Alguien con permiso confirma si volvieron o no.
+4. El PDF comercial solo existia para certificados.
+   Solucion: tambien en ventas de chips, de hojas y duplicados.
+5. Las ventas de inventario anuladas seguian sumando unidades en el Dashboard.
+   Solucion: ya no suman, igual que en el reporte y en el Excel.
+6. Despues de las 7 p. m. los listados abiertos sin fechas buscaban en el dia siguiente y salian vacios.
+   Causa: el servidor tomaba el dia de su propio reloj. Solucion: siempre se usa el dia de Lima.

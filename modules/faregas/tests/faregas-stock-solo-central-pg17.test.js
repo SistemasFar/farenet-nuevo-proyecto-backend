@@ -24,7 +24,9 @@ const { Pool, Client } = require('pg');
 const { INVENTARIO } = require('../../../DOCUMENTACION FAREGAS/SQL/herramientas/inventario.cjs');
 
 const migracion = (sufijo = '') => readFileSync(path.join(__dirname, `../database/migrations/021_fg_stock_solo_central${sufijo}.sql`), 'utf8');
-const siguiente = (sufijo = '') => readFileSync(path.join(__dirname, `../database/migrations/022_fg_rectificacion_correlativos${sufijo}.sql`), 'utf8');
+// Las migraciones posteriores a la 021, en orden; para revertirlas, al revés.
+const siguiente = (sufijo = '') => ((lista) => (sufijo ? lista.reverse() : lista))(['022_fg_rectificacion_correlativos', '023_fg_hojas_y_ciclos'])
+    .map((nombre) => readFileSync(path.join(__dirname, `../database/migrations/${nombre}${sufijo}.sql`), 'utf8')).join('\n');
 
 test('stock solo desde el almacén central', { skip: !activo }, async (t) => {
     const jwt = require('jsonwebtoken');
@@ -106,7 +108,7 @@ test('stock solo desde el almacén central', { skip: !activo }, async (t) => {
     await t.test('una base con recepciones antiguas sin origen recibe la 021 sin cambiar ningún dato', async () => {
         // La misma huella que usan el maestro y la verificación: no distingue las dos formas en que PostgreSQL escribe un CHECK.
         const catalogo = async () => (await admin.query(`SELECT * FROM (${INVENTARIO}) x ORDER BY tipo, tabla, nombre`)).rows;
-        // La 022 amplía restricciones de la 021: se retira para probar la 021 sola y se vuelve a instalar al final.
+        // Las posteriores amplían objetos de la 021: se retiran para probar la 021 sola y se vuelven a instalar al final.
         const completa = await catalogo();
         await consultas(siguiente('_reversion'));
         const con021 = await catalogo();

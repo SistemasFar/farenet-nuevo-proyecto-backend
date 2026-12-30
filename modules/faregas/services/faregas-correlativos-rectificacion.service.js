@@ -109,7 +109,7 @@ const ubicarRango = async (client, serie, desde, hasta) => {
                EXISTS (SELECT 1 FROM fg_correlativo_numero_inutilizado i WHERE i.rango_id = r.id AND i.compensado_por_id IS NULL) AS "conInutilizados",
                EXISTS (SELECT 1 FROM fg_correlativo_rectificacion_tramo t WHERE t.rango_id = r.id AND t.numero_desde <= $3 AND t.numero_hasta >= $2) AS rectificado
         FROM fg_correlativo_certificado_sede r JOIN fg_planta p ON p.key = r.planta_key
-        WHERE r.codigo_dg = $1 AND r.estado <> 'ANULADO' AND r.rango_inicio <= $3 AND r.rango_fin >= $2`, [serie, desde, hasta]);
+        WHERE r.codigo_dg = $1 AND r.ciclo = fg_corr_ciclo_vigente($1) AND r.estado <> 'ANULADO' AND r.rango_inicio <= $3 AND r.rango_fin >= $2`, [serie, desde, hasta]);
     if (sedes.some((s) => s.rectificado)) throw errorNegocio('RECTIFICACION_YA_REALIZADA');
     const tramos = [
         ...central.map((t) => ({ ...t, rangoId: null, plantaKey: null, sede: 'Almacén central', estado: 'EN_CENTRAL', consumidos: 0,
@@ -172,7 +172,8 @@ const documentosDe = async (client, numeros) => {
 };
 const numerosUsados = async (client, serie, desde, hasta) => (await client.query(`
     SELECT certificado_id, planta_key, numero, vigente FROM (
-        SELECT v.*, ${numeroSql('v.numero')} AS n FROM fg_certificado_numero v WHERE split_part(v.numero, '-', 2) = $1) x
+        SELECT v.*, ${numeroSql('v.numero')} AS n FROM fg_certificado_numero v WHERE split_part(v.numero, '-', 2) = $1
+            AND v.ciclo = fg_corr_ciclo_vigente($1)) x
     WHERE n BETWEEN $2 AND $3 ORDER BY n`, [serie, desde, hasta])).rows;
 
 const leerDatos = async (client, datos, usuario) => {
@@ -346,7 +347,7 @@ const iniciar = async (datos, contexto) => {
         const d = await leerDatos(client, datos, usuario);
         const serie = d.tipo.codigo;
         const { rows: sedes } = await client.query(`SELECT DISTINCT planta_key FROM fg_correlativo_certificado_sede
-            WHERE codigo_dg = $1 AND estado <> 'ANULADO' AND rango_inicio <= $3 AND rango_fin >= $2`, [serie, d.desde, d.hasta]);
+            WHERE codigo_dg = $1 AND ciclo = fg_corr_ciclo_vigente($1) AND estado <> 'ANULADO' AND rango_inicio <= $3 AND rango_fin >= $2`, [serie, d.desde, d.hasta]);
         await bloquearSedes(client, sedes.map((s) => s.planta_key), serie);
         const { rows: [previa] } = await client.query('SELECT * FROM fg_correlativo_rectificacion WHERE idempotencia = $1', [idempotencia]);
         if (previa) {

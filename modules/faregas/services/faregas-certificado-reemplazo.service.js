@@ -73,9 +73,10 @@ const formatear = (cert, numero) => certificadosService._private.formatearNumero
     tipoFlujo: cert.tipo_flujo, tipoCodigo: cert.codigo, anchoCorrelativo: cert.ancho_correlativo, numero
 });
 
-/** Un número que ya identificó a un certificado de ese tipo no se entrega otra vez, ni vigente ni reemplazado. */
+/** Un número que ya identificó a un certificado de ese tipo en el ciclo vigente no se entrega otra vez, ni vigente ni reemplazado. */
 const exigirNumeroLibre = async (queryable, numero) => {
-    const { rowCount } = await queryable.query('SELECT 1 FROM fg_certificado_numero WHERE numero = $1 LIMIT 1', [numero]);
+    const { rowCount } = await queryable.query(
+        "SELECT 1 FROM fg_certificado_numero WHERE numero = $1 AND ciclo = fg_corr_ciclo_vigente(split_part($1::text, '-', 2)) LIMIT 1", [numero]);
     if (rowCount) throw errorNegocio('REEMPLAZO_NUMERO_OCUPADO', 409, { numero });
 };
 
@@ -153,31 +154,33 @@ const historial = async (certificadoId, queryable = db) => (await queryable.quer
     SELECT id, orden, tipo, numero_anterior, numero_nuevo, version_anterior_id, version_nueva_id, duplicado_id, motivo, usuario, registrado_en
     FROM fg_certificado_reemplazo WHERE certificado_id = $1 ORDER BY orden`, [certificadoId])).rows.map(mapear);
 
-/** Reemplazo que dejó sin validez un número, o null si sigue vigente. Incluye el documento que tenía. */
-const porNumeroAnterior = async (numero, queryable = db) => (await queryable.query(
-    'SELECT * FROM fg_certificado_reemplazo WHERE numero_anterior = $1', [numero])).rows[0] || null;
+/** Reemplazo que dejó sin validez un número de ese certificado, o null si sigue vigente. Incluye el documento que tenía. */
+const porNumeroAnterior = async (numero, certificadoId, queryable = db) => (await queryable.query(
+    'SELECT * FROM fg_certificado_reemplazo WHERE numero_anterior = $1 AND certificado_id = $2 ORDER BY id DESC LIMIT 1', [numero, certificadoId])).rows[0] || null;
 
 const porVersionAnterior = async (versionId, queryable = db) => (await queryable.query(
     'SELECT * FROM fg_certificado_reemplazo WHERE version_anterior_id = $1', [versionId])).rows[0] || null;
 
 /**
  * Situación de un número de certificado. Un número reemplazado informa cuál es hoy el único válido y la cadena completa.
+ * Tras un reinicio de correlativos el mismo número puede existir en dos ciclos: responde el más reciente y los demás van en `otrosCiclos`.
  * Devuelve null si el número no existe en las sedes autorizadas.
  */
 const situacion = async (numero, plantas, queryable = db) => {
-    const { rows: [fila] } = await queryable.query(`
-        SELECT n.certificado_id, n.vigente, c.estado, c.numero_certificado, c.planta_key, p.nombre AS sede, c.fecha_emision::text
+    const { rows: [fila, ...anteriores] } = await queryable.query(`
+        SELECT n.certificado_id, n.vigente, n.ciclo, c.estado, c.numero_certificado, c.planta_key, p.nombre AS sede, c.fecha_emision::text
         FROM fg_certificado_numero n JOIN fg_certificado c ON c.id = n.certificado_id LEFT JOIN fg_planta p ON p.key = c.planta_key
-        WHERE n.numero = $1 AND c.planta_key = ANY($2)`, [String(numero || '').trim().toUpperCase(), plantas]);
+        WHERE n.numero = $1 AND c.planta_key = ANY($2) ORDER BY n.ciclo DESC, n.certificado_id DESC`, [String(numero || '').trim().toUpperCase(), plantas]);
     if (!fila) return null;
     const cadena = await historial(fila.certificado_id, queryable);
     const consultado = String(numero).trim().toUpperCase();
     const reemplazo = cadena.find((r) => r.numeroAnterior === consultado) || null;
     const certificadoAnulado = fila.estado === 'ANULADO';
     return {
-        numero: consultado, certificadoId: Number(fila.certificado_id), plantaKey: fila.planta_key, sede: fila.sede, fechaEmision: fila.fecha_emision,
+        numero: consultado, ciclo: fila.ciclo, certificadoId: Number(fila.certificado_id), plantaKey: fila.planta_key, sede: fila.sede, fechaEmision: fila.fecha_emision,
         situacion: reemplazo ? 'ANULADO_POR_REEMPLAZO' : certificadoAnulado ? 'ANULADO' : 'VIGENTE',
         numeroVigente: certificadoAnulado ? null : fila.numero_certificado, reemplazo, cadena,
+        otrosCiclos: anteriores.map((a) => ({ ciclo: a.ciclo, certificadoId: Number(a.certificado_id), sede: a.sede, fechaEmision: a.fecha_emision, estado: a.estado })),
         mensaje: reemplazo
             ? `El certificado ${consultado} no es válido: fue anulado por ${MOTIVOS[reemplazo.tipo]} y lo reemplazó el ${reemplazo.numeroNuevo}.${
                 certificadoAnulado ? ' Ese certificado también está anulado.' : fila.numero_certificado === reemplazo.numeroNuevo ? '' : ` El vigente es el ${fila.numero_certificado}.`}`

@@ -1,6 +1,7 @@
 const db = require('../../../config/database');
 const { instanteSql, diaLimaSql, fechaTextoSql } = require('./faregas-fecha-lima.sql');
 const { numeroOriginalSql, numeroDuplicadoSql, numeroVigenteSql } = require('./faregas-certificado-numero.sql');
+const { joinHojaSql, COLUMNAS_HOJA_SQL } = require('./faregas-hojas-reporte.sql');
 const { calcularVentasEmitidas } = require('./faregas-ventas-emitidas.service');
 const { calcularIntervaloFechas } = require('./faregas-dashboard.service');
 const {
@@ -61,7 +62,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                          COALESCE(pf.descripcion, s.nombre, od.descripcion_snapshot) AS producto,
                           numeros.numero_certificado,
                           -- Vigente hoy, sólo si el número del comprobante ya fue reemplazado.
-                          ${numeroVigenteSql('numeros.numero_certificado')} AS numero_certificado_vigente,
+                          ${numeroVigenteSql('numeros.numero_certificado', 'COALESCE(cert.id, dup.certificado_original_id)')} AS numero_certificado_vigente,
                           COALESCE(veh.placa, dup.placa) AS vehiculo_placa, veh.marca AS vehiculo_marca, veh.modelo AS vehiculo_modelo,
                           veh.numero_motor AS vehiculo_motor, veh.categoria AS vehiculo_tipo,
                           ${ejecutivoSql(`CASE WHEN cert.id IS NOT NULL THEN cert.usuario_creacion WHEN dup.id IS NOT NULL THEN dup.solicitado_por
@@ -77,7 +78,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                           ${columnaHoraCert} AS fecha_hora_emision,
                          dup.id AS duplicado_id, dup.tipo_nombre_snapshot AS duplicado_tipo_nombre,
                          dup.precio AS duplicado_precio,
-                         chips.numero_chip
+                         chips.numero_chip, ${COLUMNAS_HOJA_SQL}
                   FROM fg_operacion_detalle od JOIN fg_operacion_comercial oc ON oc.id = od.operacion_id
                   LEFT JOIN fg_servicio s ON s.id = od.servicio_id
                   LEFT JOIN fg_categoria_servicio cs ON cs.id = s.categoria_id
@@ -101,6 +102,7 @@ async function obtenerReporteFinanciero({ plantasAutorizadas, plantasFiltro, des
                           WHERE odc.operacion_detalle_id = od.id
                       ) relacionados
                   ) chips ON TRUE
+                  ${joinHojaSql('od.id')}
                   WHERE ${sqlPlantas('oc.planta_key')} AND ((oc.fecha_creacion >= $2::timestamptz AND oc.fecha_creacion < $3::timestamptz)
                   OR EXISTS (SELECT 1 FROM fg_facturacion f WHERE f.operacion_id = oc.id AND ${filtroEmision}))
                   AND ${operacionConComprobanteEmitidoSql('oc.id')}

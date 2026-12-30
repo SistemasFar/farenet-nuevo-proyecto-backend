@@ -1,0 +1,23 @@
+CONFIGURACION DESPUES DE INSTALAR
+
+PERMISOS
+- FAREGAS_HOJAS_ADMINISTRAR: ingresar hojas, precios, talleres, puntos de venta y devoluciones.
+- FAREGAS_CORRELATIVOS_REINICIAR: boton dorado Reiniciar correlativos. Pide ademas acceso a todas las sedes afectadas.
+La migracion los crea sin darselos a nadie. AsignarPermiso los entrega a SISTEMAS; desde alli se reparten en Usuarios > Perfiles.
+Vender hojas usa el mismo permiso que vender chips.
+
+HOJAS PARA VENTA (Chips > Inventario por sede, sede SURCO, bloque Hojas para venta)
+1. Talleres y puntos de venta > Puntos de venta: completar telefono y correo de SURCO. Si quedan vacios se usan los de la sede.
+   Aqui mismo se agregan otros puntos de venta cuando hagan falta.
+2. Talleres: registrar los talleres vendedores. El catalogo empieza vacio.
+3. Productos: confirmar con contabilidad el producto fiscal de cada tipo.
+     Hojas GNV          HOJA-GNV
+     Hojas GLP          HOJA-GLP
+     Hojas Conformidad  0132 si ya existe; si no, HOJA-CONF
+   Los que crea la migracion llevan unidad NIU, IGV 10, bien, sin detraccion.
+4. Ingresar hojas: tipo, rango y precio unitario con IGV.
+
+REINICIAR CORRELATIVOS (Configuracion > Correlativos > Almacen central)
+No forma parte de la instalacion. No se deshace: cierra el ciclo actual y retira el stock que queda en el central y las sedes.
+Los certificados, comprobantes y el historial se conservan con su ciclo.
+Antes de usarlo: que no queden certificados reservados o sin emitir de ese codigo, y avisar a las sedes.

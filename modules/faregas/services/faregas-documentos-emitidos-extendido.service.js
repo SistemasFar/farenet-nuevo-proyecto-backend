@@ -1,3 +1,4 @@
+const { joinHojaSql, COLUMNAS_HOJA_SQL, sedeReporteSql } = require('./faregas-hojas-reporte.sql');
 const db = require('../../../config/database');
 const { instanteSql, diaLimaSql, fechaTextoSql, inicioDiaLimaSql } = require('./faregas-fecha-lima.sql');
 const { numeroOriginalSql, numeroDuplicadoSql } = require('./faregas-certificado-numero.sql');
@@ -123,7 +124,7 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
             WITH documentos AS (
                 SELECT 'F-' || f.id::text AS id_documento, f.id AS facturacion_id,
                        f.operacion_id, f.venta_id, f.certificado_id, COALESCE(f.planta_key, oc.planta_key, v.planta_key) AS planta_key,
-                       COALESCE(f.sede_nombre_snapshot, pl.nombre) AS sede,
+                       ${sedeReporteSql('f', 'pl')} AS sede,
                        COALESCE(f.razon_social_emisor, e.nombre) AS empresa_emisora,
                        COALESCE(f.ruc_emisor, e.ruc) AS ruc_emisor,
                        f.tipo_comprobante, f.serie, f.numero, ${fechaTextoSql('f.fecha_documento')} AS fecha_emision,
@@ -149,7 +150,7 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                 UNION ALL
                 SELECT 'C-' || cr.id::text, f.id, f.operacion_id, f.venta_id, f.certificado_id,
                        COALESCE(f.planta_key, oc.planta_key, v.planta_key),
-                       COALESCE(f.sede_nombre_snapshot, pl.nombre),
+                       ${sedeReporteSql('f', 'pl')},
                        COALESCE(f.razon_social_emisor, e.nombre), COALESCE(cr.ruc_emisor, f.ruc_emisor, e.ruc),
                        'NOTA DE CRÉDITO', cr.serie, cr.numero, NULL::text,
                        'EMISIÓN NO REGISTRADA; PERÍODO SEGÚN ACEPTACIÓN'::text, ${instanteSql('cr.fecha_aceptacion')},
@@ -498,7 +499,8 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                    pf.valor_referencial_unitario, od.afectacion_igv_snapshot AS codigo_afectacion_igv,
                    od.base_imponible, od.igv, od.importe_total,
                    numeros.numero AS certificado,
-                   COALESCE(cv.placa, dup.placa) AS placa
+                   COALESCE(cv.placa, dup.placa) AS placa,
+                   ${COLUMNAS_HOJA_SQL}
             FROM fg_operacion_detalle od
             JOIN fg_operacion_comercial oc ON oc.id = od.operacion_id
             JOIN fg_facturacion f ON f.operacion_id = oc.id
@@ -511,6 +513,7 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
             LEFT JOIN fg_certificado_vehiculo cv ON cv.certificado_id = c.id
             LEFT JOIN fg_certificado_duplicado dup ON dup.operacion_id = oc.id
             CROSS JOIN LATERAL (SELECT COALESCE(${numeroOriginalSql('c')}, ${numeroDuplicadoSql('dup')}) AS numero) numeros
+            ${joinHojaSql('od.id')}
             WHERE oc.planta_key = ANY($1::varchar[])
               AND ${filtroFechaFact} >= $2::date AND ${filtroFechaFact} < $3::date
               AND f.estado <> 'BORRADOR'
@@ -519,7 +522,8 @@ async function obtenerDocumentosEmitidosExtendido({ plantasAutorizadas, plantasF
                      pf.codigo_sku, od.codigo_sku_snapshot, pf.descripcion, s.nombre, od.descripcion_snapshot,
                      pf.unidad, od.unidad_snapshot, od.cantidad, od.precio_unitario, pf.valor_referencial_unitario,
                      od.afectacion_igv_snapshot, od.base_imponible, od.igv,
-                     od.importe_total, numeros.numero, dup.numero_certificado_snapshot, cv.placa, dup.placa
+                     od.importe_total, numeros.numero, dup.numero_certificado_snapshot, cv.placa, dup.placa,
+                     hoja.tipo, hoja.nombre, hoja.desde, hoja.hasta, hoja.taller, hoja.taller_ruc, hoja.punto_venta, hoja.estado
             ORDER BY oc.id, od.orden, od.id
         `, [plantas, inicio, fin]),
         db.query(`

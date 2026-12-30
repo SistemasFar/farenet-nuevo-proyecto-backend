@@ -18,6 +18,7 @@ El detalle está en Git: `git log test_final`. Las migraciones se explican en [S
 | 23 de diciembre | Rediseño según la imagen aprobada, nombres DG, panel histórico y certificados numerados protegidos | Commits "rediseño" y "panel histórico" de `test_final` y `test` |
 | 28 de diciembre | Dueño principal solo con nombre | Commits "dueño principal" de `test_final` y `test` en ambos repositorios |
 | 29 de diciembre | Consulta de DNI y RUC con la API de FARENET, la misma de Web Tablet | Commit "API de FARENET" de `test_final` y `test` en el backend |
+| 29 de diciembre | Venta de hojas, ciclos de numeración (023) y PDF comercial en ventas y duplicados | Commits "venta de hojas" de `test_final` y `test` en ambos repositorios |
 
 ## Recuperado el 22/12/2026
 
@@ -123,6 +124,15 @@ Sin migraciones ni permisos nuevos. Ningún saldo ni certificado cambia.
 - Los precios del catálogo se calculan desde el precio de venta.
 - La consulta de DNI y RUC vuelve a funcionar, y la lupa está en más formularios. `/api/externos` ahora exige sesión.
 - Sin migraciones ni permisos nuevos.
+
+## Venta de hojas y ciclos de numeración, 29/12/2026
+
+- SURCO vende hojas GNV, GLP y Conformidad a talleres, con inventario, precio y Kardex propios. Ver [Inventario](06_CHIPS.md#hojas-para-venta).
+- Cada código DG tiene ciclos de numeración y un botón para reiniciarlos. Ver [Correlativos](07_CORRELATIVOS.md#reiniciar-correlativos).
+- La base impide rangos repetidos o solapados dentro del mismo código y ciclo, aunque estén en sedes distintas.
+- PDF comercial en ventas de chips, de hojas y duplicados.
+- Listado, Dashboard y Excel incluyen las hojas. Una venta de inventario anulada ya no cuenta unidades.
+- Migración 023 y dos permisos nuevos, sin perfil.
 
 ## Cómo registrar el próximo cambio
 

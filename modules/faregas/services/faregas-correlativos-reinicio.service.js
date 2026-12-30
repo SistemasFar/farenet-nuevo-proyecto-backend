@@ -45,11 +45,11 @@ const fraseConfirmacion = (d) => `REINICIAR ${d.base}@${d.servidor}:${d.puerto} 
 
 const numerosUsados = async (client, rango) => {
     const tabla = await existe(client, 'fg_certificado_numero')
-        ? 'fg_certificado_numero' : '(SELECT id AS certificado_id, planta_key, numero_certificado AS numero FROM fg_certificado) n';
+        ? 'fg_certificado_numero' : '(SELECT id AS certificado_id, planta_key, numero_certificado AS numero, ciclo_correlativo AS ciclo FROM fg_certificado) n';
     const { rows: [{ total }] } = await client.query(`SELECT COUNT(DISTINCT certificado_id)::int AS total FROM ${tabla}
-        WHERE planta_key = $1 AND ($4::text IS NULL OR split_part(numero, '-', 2) = $4)
+        WHERE planta_key = $1 AND ($4::text IS NULL OR (split_part(numero, '-', 2) = $4 AND ciclo = $5))
           AND CASE WHEN split_part(numero, '-', 3) ~ '^[0-9]{1,15}$' THEN split_part(numero, '-', 3)::bigint END BETWEEN $2 AND $3`,
-    [rango.planta_key, rango.rango_inicio, rango.rango_fin, rango.codigo_dg]);
+    [rango.planta_key, rango.rango_inicio, rango.rango_fin, rango.codigo_dg, rango.ciclo ?? 1]);
     return total;
 };
 

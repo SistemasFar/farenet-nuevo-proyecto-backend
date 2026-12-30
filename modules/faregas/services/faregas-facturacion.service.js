@@ -1,5 +1,6 @@
 const { resolverClasificacion } = require('./faregas-spot-clasificacion.service');
 const db = require('../../../config/database');
+const hojasService = require('./faregas-hojas.service');
 const nubefactService = require('../integrations/nubefact-faregas.client');
 const nubefactConfigService = require('./faregas-nubefact-config.service');
 const resumenTributarioService = require('./faregas-resumen-tributario.service');
@@ -1450,12 +1451,13 @@ const reservarEmisionOperacion = async (operacionId, userContext, opciones = {},
                 fecha_documento = CASE WHEN COALESCE(intentos, 0) = 0 OR fecha_documento IS NULL
                     THEN (clock_timestamp() AT TIME ZONE 'America/Lima')::date ELSE fecha_documento END,
                 -- Sede emisora congelada en el primer intento, igual que en los certificados.
-                sede_nombre_snapshot = COALESCE(sede_nombre_snapshot, (SELECT p.nombre FROM fg_planta p WHERE p.key = $5)),
+                -- Una venta de hojas lleva el punto de venta elegido y su contacto.
+                sede_nombre_snapshot = COALESCE(sede_nombre_snapshot, (SELECT v.punto_venta_nombre FROM fg_hoja_venta v WHERE v.operacion_id = $15), (SELECT p.nombre FROM fg_planta p WHERE p.key = $5)),
                 sede_direccion_snapshot = COALESCE(sede_direccion_snapshot, (SELECT p.direccion FROM fg_planta p WHERE p.key = $5)),
                 sede_telefono_snapshot = CASE WHEN COALESCE(intentos, 0) > 0 AND sede_telefono_snapshot IS NOT NULL
-                    THEN sede_telefono_snapshot ELSE (SELECT p.telefono FROM fg_planta p WHERE p.key = $5) END,
+                    THEN sede_telefono_snapshot ELSE COALESCE((SELECT v.punto_venta_telefono FROM fg_hoja_venta v WHERE v.operacion_id = $15), (SELECT p.telefono FROM fg_planta p WHERE p.key = $5)) END,
                 sede_correo_snapshot = CASE WHEN COALESCE(intentos, 0) > 0 AND sede_correo_snapshot IS NOT NULL
-                    THEN sede_correo_snapshot ELSE (SELECT p.correo FROM fg_planta p WHERE p.key = $5) END,
+                    THEN sede_correo_snapshot ELSE COALESCE((SELECT v.punto_venta_correo FROM fg_hoja_venta v WHERE v.operacion_id = $15), (SELECT p.correo FROM fg_planta p WHERE p.key = $5)) END,
                 intentos = $4, fecha_ultimo_intento = CURRENT_TIMESTAMP,
                 planta_key = $5, empresa_key = $6, ruc_emisor = $7,
                 razon_social_emisor = $8, direccion_emisor = $9,
@@ -1468,7 +1470,7 @@ const reservarEmisionOperacion = async (operacionId, userContext, opciones = {},
                 op.planta_key, configuracionEmisor.empresaKey, configuracionEmisor.rucEmisor,
                 configuracionEmisor.razonSocialEmisor, configuracionEmisor.direccionEmisor,
                 configuracionEmisor.environment, codigoUnico, userContext.username,
-                facturacion.serie_comprobante_id, facturacion.id
+                facturacion.serie_comprobante_id, facturacion.id, operacionId
             ]
         );
         facturacion = updated.rows[0];
@@ -1513,6 +1515,7 @@ const reservarEmisionOperacion = async (operacionId, userContext, opciones = {},
             reservaDescuento: null,
             detalles: detallesNubefact,
             resumenTributario,
+            ventaHojas: await hojasService.ventaDeOperacion(operacionId, client),
             cuotas: cuotasResult.rows
         });
 

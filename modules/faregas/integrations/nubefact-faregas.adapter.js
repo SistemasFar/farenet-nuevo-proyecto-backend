@@ -277,6 +277,7 @@ const construirPayloadNubefact = ({
     detalles = [],
     cuotas = [],
     resumenTributario = null,
+    ventaHojas = null,
     opciones = {}
 }) => {
     const certificadoData = certificado || {};
@@ -389,6 +390,7 @@ const construirPayloadNubefact = ({
         detalles,
         tipoFlujo,
         tallerNombre,
+        ventaHojas,
         gratuidadAutorizada
     });
     // El descuento fiscal se declara sin IGV en `descuento_global`. Para que

@@ -9,6 +9,8 @@ const { PERMISOS: PERMISOS_CENTRAL } = require('../services/faregas-almacen-cent
 const rectificacionCorrelativosController = require('../controllers/faregas-correlativos-rectificacion.controller');
 const { PERMISO: PERMISO_RECTIFICAR } = require('../services/faregas-correlativos-rectificacion.service');
 const { PERMISO_ACCESO_GLOBAL_SEDES } = require('../services/faregas-acceso-sedes.service');
+const ciclosCorrelativosController = require('../controllers/faregas-correlativos-ciclo.controller');
+const { PERMISO: PERMISO_REINICIAR } = require('../services/faregas-correlativos-ciclo.service');
 const pagosController = require('../controllers/faregas-pagos.controller');
 const facturacionController = require('../controllers/faregas-facturacion.controller');
 const documentosElectronicosController = require('../controllers/faregas-documentos-electronicos.controller');
@@ -46,6 +48,11 @@ const permisoCentral = (...acciones) => [permisoCorrelativosConfiguracion, crear
 const permisoRectificar = [permisoCorrelativosConfiguracion, crearMiddlewarePermisoFaregas(db, {
     allOf: [PERMISO_RECTIFICAR],
     message: 'No tiene permiso para rectificar correlativos.'
+})];
+// Reiniciar la numeración es un permiso aparte: ningún otro permiso de Correlativos lo concede.
+const permisoReiniciar = [permisoCorrelativosConfiguracion, crearMiddlewarePermisoFaregas(db, {
+    allOf: [PERMISOS_CENTRAL.ver, PERMISO_REINICIAR],
+    message: 'No tiene permiso para reiniciar rangos de correlativos.'
 })];
 const permisoTodasLasSedes = crearMiddlewarePermisoFaregas(db, {
     allOf: [PERMISO_ACCESO_GLOBAL_SEDES],
@@ -122,6 +129,9 @@ router.get('/correlativos-sede/almacen-central/operaciones', permisoCentral('ver
 router.post('/correlativos-sede/almacen-central/recepciones', permisoCentral('ver', 'recibir'), almacenCentralController.recibir);
 router.post('/correlativos-sede/almacen-central/recepciones/:solicitud/anular', permisoCentral('ver', 'recibir'), almacenCentralController.anularRecepcion);
 router.post('/correlativos-sede/almacen-central/distribuciones', permisoCentral('ver', 'distribuir'), almacenCentralController.distribuir);
+router.get('/correlativos-sede/ciclos', permisoCentral('ver'), ciclosCorrelativosController.historial);
+router.get('/correlativos-sede/ciclos/resumen', permisoReiniciar, ciclosCorrelativosController.resumen);
+router.post('/correlativos-sede/ciclos/reinicios', permisoReiniciar, ciclosCorrelativosController.reiniciar);
 router.get('/correlativos-sede/rectificaciones', permisoRectificar, rectificacionCorrelativosController.listar);
 router.post('/correlativos-sede/rectificaciones/vista-previa', permisoRectificar, rectificacionCorrelativosController.vistaPrevia);
 router.post('/correlativos-sede/rectificaciones', permisoRectificar, rectificacionCorrelativosController.iniciar);

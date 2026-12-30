@@ -36,6 +36,26 @@ node "DOCUMENTACION FAREGAS/SQL/herramientas/generar-sql.cjs" "C:\ruta\PostgreSQ
 node "DOCUMENTACION FAREGAS/SQL/herramientas/probar-arranque.cjs" "C:\ruta\PostgreSQL17\bin"
 ```
 
+## Venta de hojas y ciclos de numeración, 29/12/2026
+
+Con la migración 023.
+
+| Grupo | Aprobadas | Fallidas | Omitidas |
+|---|---|---|---|
+| Backend general | 475 | 0 | 41 |
+| Frontend | 1014 | 0 | 0 |
+| PostgreSQL 17, 26 suites `-pg17` | 277 | 0 | 0 |
+
+Las omitidas necesitan una base y se ejecutan en el laboratorio. NubeFact se sustituyó en la red: no se emitió ningún comprobante, ni en DEMO.
+
+- `faregas-venta-hojas-http-pg17`: permisos y sede, precio por lote, venta que cruza lotes, dos ventas simultáneas del mismo rango, caída del proveedor, cancelación, anulación con devolución, y los mismos totales en Dashboard, reporte y Excel.
+- `faregas-correlativos-ciclos-http-pg17`: rangos repetidos y solapados, reinicio por código y de todos, bloqueos, concurrencia, números repetidos en otro ciclo y búsquedas del ciclo anterior.
+- La 023 se aplicó dos veces, se verificó y se revirtió: la estructura vuelve a ser idéntica.
+- El código anterior a esta versión funciona sobre una base con la 023, así que se puede revertir solo el código. Única diferencia: al inutilizar dos veces un número lo rechaza con un mensaje general.
+- En el navegador, contra una base temporal: ingreso, talleres, venta, PDF comercial, Excel, anulación con devolución, reinicio, Dashboard, pantalla de celular, y COLINA sin hojas.
+
+Las cinco suites antiguas que ya fallaban siguen igual. Ver [Las que fallan](#las-que-fallan).
+
 ## Correcciones integrales, 28/12/2026
 
 - Frontend: 968 aprobadas y 4 fallidas, las mismas de antes.

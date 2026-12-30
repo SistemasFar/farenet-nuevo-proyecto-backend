@@ -1,6 +1,6 @@
 # Catálogo de endpoints
 
-Generado desde las rutas reales con `herramientas/generar-endpoints.cjs`. Son **376 rutas** en 20 archivos, más tres que define `app.js`: `GET /api/health` (el servicio responde), `GET /api/ready` (la base responde) y `/api-docs` (Swagger).
+Generado desde las rutas reales con `herramientas/generar-endpoints.cjs`. Son **398 rutas** en 20 archivos, más tres que define `app.js`: `GET /api/health` (el servicio responde), `GET /api/ready` (la base responde) y `/api-docs` (Swagger).
 
 Cómo leer la columna **Acceso**:
 
@@ -107,6 +107,7 @@ Archivo: `modules/faregas/routes/faregas-solicitudes-operacion.routes.js`
 | POST | `/api/faregas/solicitudes-operacion/:id/cancelar` | Sesión | `faregas-solicitudes-operacion.controller → cancelar` |
 | POST | `/api/faregas/solicitudes-operacion/:id/ejecutar-anulacion-total` | Sesión | `faregas-solicitudes-operacion.controller → ejecutarAnulacionTotal` |
 | POST | `/api/faregas/solicitudes-operacion/:id/ejecutar-anulacion-venta` | Sesión | `faregas-solicitudes-operacion.controller → ejecutarAnulacionVenta` |
+| POST | `/api/faregas/solicitudes-operacion/:id/ejecutar-invalidacion-certificado` | Sesión | `faregas-solicitudes-operacion.controller → ejecutarInvalidacionCertificado` |
 | POST | `/api/faregas/solicitudes-operacion/:id/ejecutar-rectificacion` | Sesión | `faregas-rectificaciones.controller → ejecutar` |
 | POST | `/api/faregas/solicitudes-operacion/:id/ejecutar` | Sesión | `faregas-solicitudes-operacion.controller → ejecutarAnulacionTotal` |
 | GET | `/api/faregas/solicitudes-operacion/:id/eventos` | Sesión | `faregas-solicitudes-operacion.controller → historial` |
@@ -140,6 +141,9 @@ Archivo: `modules/faregas/routes/faregas-certificados.routes.js`
 | POST | `/api/faregas/certificados/correlativos-sede/almacen-central/recepciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_CENTRAL_RECIBIR` | `faregas-almacen-central.controller → recibir` |
 | POST | `/api/faregas/certificados/correlativos-sede/almacen-central/recepciones/:solicitud/anular` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_CENTRAL_RECIBIR` | `faregas-almacen-central.controller → anularRecepcion` |
 | POST | `/api/faregas/certificados/correlativos-sede/almacen-central/distribuciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_CENTRAL_DISTRIBUIR` | `faregas-almacen-central.controller → distribuir` |
+| GET | `/api/faregas/certificados/correlativos-sede/ciclos` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` | `faregas-correlativos-ciclo.controller → historial` |
+| GET | `/api/faregas/certificados/correlativos-sede/ciclos/resumen` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_REINICIAR` | `faregas-correlativos-ciclo.controller → resumen` |
+| POST | `/api/faregas/certificados/correlativos-sede/ciclos/reinicios` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_CENTRAL_VER` y `FAREGAS_CORRELATIVOS_REINICIAR` | `faregas-correlativos-ciclo.controller → reiniciar` |
 | GET | `/api/faregas/certificados/correlativos-sede/rectificaciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_RECTIFICAR` | `faregas-correlativos-rectificacion.controller → listar` |
 | POST | `/api/faregas/certificados/correlativos-sede/rectificaciones/vista-previa` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_RECTIFICAR` | `faregas-correlativos-rectificacion.controller → vistaPrevia` |
 | POST | `/api/faregas/certificados/correlativos-sede/rectificaciones` | Sesión; `MENU_CONFIGURACION_CORRELATIVOS`; `FAREGAS_CORRELATIVOS_RECTIFICAR` | `faregas-correlativos-rectificacion.controller → iniciar` |
@@ -262,6 +266,7 @@ Archivo: `modules/faregas/routes/faregas-duplicados.routes.js`
 | GET | `/api/faregas/duplicados/:id/vista` | Sesión; `MENU_INICIO` | `faregas-duplicados.controller → verVista` |
 | GET | `/api/faregas/duplicados/:id/pdf` | Sesión; `MENU_INICIO` | `faregas-duplicados.controller → descargarPdf` |
 | GET | `/api/faregas/duplicados/:id/comprobante/pdf` | Sesión; `MENU_INICIO` | `faregas-duplicados.controller → descargarComprobante` |
+| GET | `/api/faregas/duplicados/:id/comprobante/pdf-faregas` | Sesión; `MENU_INICIO` | `faregas-duplicados.controller → descargarPdfComercial` |
 
 ## faregas-clientes
 
@@ -408,9 +413,26 @@ Archivo: `modules/faregas/routes/faregas-chips.routes.js`
 | POST | `/api/faregas/chips/inventario-fisico/transferencias` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_TRANSFERIR` | `faregas-chips.controller → transferirPendientes` |
 | POST | `/api/faregas/chips/ingresos,/ingresos/proponer-codigos,/inventario-cantidad/ingresos` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_INGRESAR` | `faregas-chips.controller → ingresoDirectoRetirado` |
 | GET | `/api/faregas/chips/inventario-cantidad/:productoInventariableId/movimientos` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_VER` | `faregas-chips.controller → listarMovimientosCantidad` |
+| GET | `/api/faregas/chips/hojas/catalogo` | Sesión; `MENU_CHIPS_INVENTARIO` o `MENU_CHIPS_VENTAS`; `CHIPS_VER` | `faregas-hojas.controller → catalogo` |
+| GET | `/api/faregas/chips/hojas/inventario` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_VER` | `faregas-hojas.controller → inventario` |
+| GET | `/api/faregas/chips/hojas/movimientos` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_VER` | `faregas-hojas.controller → movimientos` |
+| POST | `/api/faregas/chips/hojas/ingresos` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_INGRESAR` | `faregas-hojas.controller → ingresar` |
+| POST | `/api/faregas/chips/hojas/ingresos/:id/precio` | Sesión; `MENU_CHIPS_INVENTARIO` o `MENU_CHIPS_VENTAS`; `FAREGAS_HOJAS_ADMINISTRAR` | `faregas-hojas.controller → cambiarPrecio` |
+| POST | `/api/faregas/chips/hojas/ingresos/:id/anular` | Sesión; `MENU_CHIPS_INVENTARIO` o `MENU_CHIPS_VENTAS`; `FAREGAS_HOJAS_ADMINISTRAR` | `faregas-hojas.controller → anularIngreso` |
+| POST | `/api/faregas/chips/hojas/ajustes` | Sesión; `MENU_CHIPS_INVENTARIO` o `MENU_CHIPS_VENTAS`; `FAREGAS_HOJAS_ADMINISTRAR` | `faregas-hojas.controller → ajustar` |
+| POST | `/api/faregas/chips/hojas/validar` | Sesión; `MENU_CHIPS_VENTAS`; `CHIPS_VENDER` | `faregas-hojas.controller → validar` |
+| POST | `/api/faregas/chips/hojas/ventas/:operacionId/cancelar` | Sesión; `MENU_CHIPS_VENTAS`; `CHIPS_VENDER` | `faregas-hojas.controller → cancelarVenta` |
+| POST | `/api/faregas/chips/hojas/ventas/:operacionId/devolucion` | Sesión; `MENU_CHIPS_INVENTARIO` o `MENU_CHIPS_VENTAS`; `FAREGAS_HOJAS_ADMINISTRAR` | `faregas-hojas.controller → resolverDevolucion` |
+| GET | `/api/faregas/chips/hojas/configuracion` | Sesión; `MENU_CHIPS_INVENTARIO` o `MENU_CHIPS_VENTAS`; `FAREGAS_HOJAS_ADMINISTRAR` | `faregas-hojas.controller → configuracion` |
+| POST | `/api/faregas/chips/hojas/talleres` | Sesión; `MENU_CHIPS_INVENTARIO` o `MENU_CHIPS_VENTAS`; `FAREGAS_HOJAS_ADMINISTRAR` | `faregas-hojas.controller → guardarTaller` |
+| PUT | `/api/faregas/chips/hojas/talleres/:id` | Sesión; `MENU_CHIPS_INVENTARIO` o `MENU_CHIPS_VENTAS`; `FAREGAS_HOJAS_ADMINISTRAR` | `faregas-hojas.controller → guardarTaller` |
+| POST | `/api/faregas/chips/hojas/puntos-venta` | Sesión; `MENU_CHIPS_INVENTARIO` o `MENU_CHIPS_VENTAS`; `FAREGAS_HOJAS_ADMINISTRAR` | `faregas-hojas.controller → guardarPuntoVenta` |
+| PUT | `/api/faregas/chips/hojas/puntos-venta/:id` | Sesión; `MENU_CHIPS_INVENTARIO` o `MENU_CHIPS_VENTAS`; `FAREGAS_HOJAS_ADMINISTRAR` | `faregas-hojas.controller → guardarPuntoVenta` |
+| PUT | `/api/faregas/chips/hojas/tipos/:clave` | Sesión; `MENU_CHIPS_INVENTARIO` o `MENU_CHIPS_VENTAS`; `FAREGAS_HOJAS_ADMINISTRAR` | `faregas-hojas.controller → guardarProducto` |
 | POST | `/api/faregas/chips/transferencias` | Sesión; `MENU_CHIPS_INVENTARIO`; `CHIPS_TRANSFERIR` | `faregas-chips.controller → transferir` |
 | GET | `/api/faregas/chips/ventas` | Sesión; `MENU_CHIPS_VENTAS`; `CHIPS_VER` | `faregas-chips.controller → listarVentas` |
 | GET | `/api/faregas/chips/ventas/:operacionId` | Sesión; `MENU_CHIPS_VENTAS`; `CHIPS_VER` | `faregas-chips.controller → obtenerDetalleVenta` |
+| GET | `/api/faregas/chips/ventas/:operacionId/comprobante/pdf-faregas` | Sesión; `MENU_CHIPS_VENTAS`; `CHIPS_VER` | `faregas-chips.controller → descargarPdfComercial` |
 | POST | `/api/faregas/chips/ventas/:operacionId/facturacion/solicitudes-anulacion` | Sesión; `MENU_CHIPS_VENTAS`; `CHIPS_VER` | `faregas-solicitudes-operacion.controller → crearAnulacionVenta` |
 | POST | `/api/faregas/chips/ventas/:operacionId/facturacion/anulaciones/:anulacionId/consultar` | Sesión; `MENU_CHIPS_VENTAS`; `CHIPS_VER` | `faregas-documentos-electronicos.controller → consultarAnulacionOperacion` |
 | POST | `/api/faregas/chips/reservas` | Sesión; `MENU_CHIPS_VENTAS`; `CHIPS_VENDER` | `faregas-chips.controller → reservar` |

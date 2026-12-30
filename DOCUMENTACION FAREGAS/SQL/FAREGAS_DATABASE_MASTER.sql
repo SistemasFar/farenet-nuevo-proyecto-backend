@@ -1,6 +1,6 @@
 -- FAREGAS_DATABASE_MASTER.sql
--- Construye desde cero la base de datos de FAREGAS: 103 tablas propias, con sus relaciones, funciones, permisos y catálogos.
--- Archivo generado por herramientas/generar-sql.cjs a partir de database/MIGRACION_SCRIPT.sql y las migraciones 013 a 022.
+-- Construye desde cero la base de datos de FAREGAS: 113 tablas propias, con sus relaciones, funciones, permisos y catálogos.
+-- Archivo generado por herramientas/generar-sql.cjs a partir de database/MIGRACION_SCRIPT.sql y las migraciones 013 a 023.
 -- No lo edite a mano: agregue una migración y vuelva a generarlo.
 --
 -- Uso: psql -X -v ON_ERROR_STOP=1 -d <base> -f FAREGAS_DATABASE_MASTER.sql, o abrir y ejecutar el archivo completo en pgAdmin.
@@ -30,7 +30,7 @@ SET LOCAL search_path = pg_catalog;
 
 CREATE TEMP TABLE fg_maestro_esperado (objeto text PRIMARY KEY, piezas int, huella text) ON COMMIT DROP;
 INSERT INTO pg_temp.fg_maestro_esperado VALUES
-    ('fg_almacen_central_movimiento', 47, 'ef30673be9cc70bb589fc3f1ff121c83'),
+    ('fg_almacen_central_movimiento', 48, '7e3d7a5c5c8722cc81364d4fe8bdfe10'),
     ('fg_almacen_central_saldo', 7, '458e1a186f2f84cf2c78d690bd99fc7e'),
     ('fg_almacen_central_tramo', 9, '553b4609127547937f053ba56ce4e5d1'),
     ('fg_auditoria_acceso', 39, '15838e1ca33f8b52aed842ad0694188f'),
@@ -38,13 +38,13 @@ INSERT INTO pg_temp.fg_maestro_esperado VALUES
     ('fg_bloquear_mutacion_movimiento_inventario_cantidad()', 1, '50c6565ee6e8e2ebd1bdd0bee1416b69'),
     ('fg_bloquear_mutacion_solicitud_evento()', 1, 'd0b507a6fce5855efec8399d99bee501'),
     ('fg_categoria_servicio', 12, '6de63cdfdb8550f8801bd7aa564e5a48'),
-    ('fg_central_aplicar()', 1, '4f9275a3881b1a51eb75e48fc1d058b3'),
+    ('fg_central_aplicar()', 1, '7850bb40f9a913c4c3a820abf5ade510'),
     ('fg_central_contraparte()', 1, '90c678f3d3b57e53153a1b87ed01c7e8'),
     ('fg_central_guardia_rectificacion()', 1, '86497d474f33248d3e8ea6ebf7054c86'),
-    ('fg_central_guardia_sede()', 1, 'e4c8c815ff5400c5dfe02abc5a76a9d6'),
-    ('fg_cert_numero_no_reutilizable()', 1, 'a037d220bacb4165c9f85943b0419c4e'),
-    ('fg_cert_reemplazo_guardia()', 1, '44a6f4713e7a238dea147ef123578da5'),
-    ('fg_certificado', 58, '006aee0db14ae155e2b477ae6437d961'),
+    ('fg_central_guardia_sede()', 1, 'd4aa27c880b976fe5ecbb50426fc9bbb'),
+    ('fg_cert_numero_no_reutilizable()', 1, 'e2ac9bc9aeb24fc4f7a7a9d7ce996b0b'),
+    ('fg_cert_reemplazo_guardia()', 1, 'aa1be037a9cfbdaf9eba82a39cb8ba55'),
+    ('fg_certificado', 59, '4d9ef51a64971f56db16e4ffce2bb5f8'),
     ('fg_certificado_chip', 9, '3fe67c5a59a316ddff98712bae579338'),
     ('fg_certificado_conformidad', 13, 'd62bfb49032db8546eea46854450ade7'),
     ('fg_certificado_duplicado', 42, '28c32df6b0b85ae70cb8eb81cbc1c3e8'),
@@ -58,8 +58,8 @@ INSERT INTO pg_temp.fg_maestro_esperado VALUES
     ('fg_certificado_gnv', 18, 'caa414340e1bdd0106c00763d59bee01'),
     ('fg_certificado_gnv_componente', 16, '48c73aae57c2a58ff1c7976494955d46'),
     ('fg_certificado_gnv_verificacion', 14, 'a20f559280972df7f8155c9e9acd4557'),
-    ('fg_certificado_numero', 1, 'c4f9a4ab2b5d6b912bf6e0669dffc84d'),
-    ('fg_certificado_reemplazo', 40, 'acc92a8ef009bb9f6215fc29d1a6a7cd'),
+    ('fg_certificado_numero', 1, '66e710aa76fa11505ccf86824f2e6c26'),
+    ('fg_certificado_reemplazo', 42, '19af2a3be47d09486ece269edfa29c1c'),
     ('fg_certificado_titular', 15, '223b73cfaa44ef0a3120f2788803e99b'),
     ('fg_certificado_vehiculo', 32, '15156ee884e8f6aa07a2ea93e0e56f19'),
     ('fg_certificado_version', 30, '888100243d53de8f65c8b902bebfdbfb'),
@@ -74,23 +74,29 @@ INSERT INTO pg_temp.fg_maestro_esperado VALUES
     ('fg_chip_pendiente_guardia()', 1, '9a3ea9a0e70523567e8736d63f198f3b'),
     ('fg_cliente', 14, '62f61304436bde0e4c9cf129e880ea3d'),
     ('fg_corr_aplicar_movimiento()', 1, '532b54a92b5c6b20c388d22896955718'),
+    ('fg_corr_ciclo_fijar()', 1, 'a37a64a698a8bfdf2238a2b0ace48189'),
+    ('fg_corr_ciclo_guardia()', 1, '3d9bbdd733f746c26fbaff14f8db2273'),
+    ('fg_corr_ciclo_vigente(codigo text)', 1, '38ebc6128959383dd65a9c8f26c3172c'),
     ('fg_corr_guardia()', 1, '5a343c42412e8f8b9838b507b8e97df6'),
     ('fg_corr_guardia_origen()', 1, 'a0c811c0c66b878fcd55e4b6c17244f9'),
     ('fg_corr_material_guardia()', 1, '6a1e0a448d787e181e9a9a07b3d99dcb'),
+    ('fg_corr_mixtos_en_conflicto(codigo text, desde bigint, hasta bigint)', 1, '9f3f6a63cbdddfdc2986e2d29d0695ac'),
     ('fg_corr_movimiento_inmutable()', 1, '5e2b2da0e85539d32565237ca3720a65'),
     ('fg_corr_rect_documento_guardia()', 1, 'a9bf091fcbc9b7de1bed07239e7dd863'),
     ('fg_corr_rect_guardia()', 1, '82e324f87b09b07a215226156000c30d'),
     ('fg_corr_serie(c text)', 1, 'f9a58f81f1243d3724875f2798a1b6a9'),
     ('fg_correlativo_alerta', 24, '87a32bfc223338ade73da09d2358c76d'),
     ('fg_correlativo_certificado', 27, '30ff017989931ca0f80765866b15058a'),
-    ('fg_correlativo_certificado_sede', 52, 'baaaf592e43eb62d73f8dae4fcd5127e'),
+    ('fg_correlativo_certificado_sede', 56, 'af48a812d4e05c2c89c46d8f6deff0e9'),
+    ('fg_correlativo_ciclo', 16, '92312a702cc2d90731a9d88f172feb2a'),
     ('fg_correlativo_material_pendiente', 30, '6b3163a03f2d26338f86b5a55596fca4'),
-    ('fg_correlativo_movimiento', 49, 'dbee1bb80bf965a61279b527e054a7a8'),
-    ('fg_correlativo_numero_inutilizado', 13, '6f137cfd2771a120070fad24992b3cec'),
+    ('fg_correlativo_movimiento', 51, '129f12cec9bdddd492b8de2f17bb5ff9'),
+    ('fg_correlativo_numero_inutilizado', 15, '4dbb09991fd5ecd02805a50d720a8fe3'),
     ('fg_correlativo_rectificacion', 37, '29ff6051707f83e7bc484dd3f0fd8473'),
     ('fg_correlativo_rectificacion_documento', 32, '39be57fb6c2b72f2c771dc61ac72157b'),
     ('fg_correlativo_rectificacion_evento', 14, 'ea3a4364374c8b70a0f024226aee3688'),
     ('fg_correlativo_rectificacion_tramo', 21, '34031422858bf0787bf2ac54c0cfe313'),
+    ('fg_correlativo_reinicio', 16, '25118b5f31b9c6c9cce456bd9f81180a'),
     ('fg_correlativo_reserva', 24, '34933f1660c13d8f7bf23c3c63f888d5'),
     ('fg_correlativo_saldo', 12, '6546078a7926cdbba03c90fff034d41a'),
     ('fg_correlativo_sede_config', 10, 'f68780aa2399460b43db3de57ededf72'),
@@ -109,11 +115,23 @@ INSERT INTO pg_temp.fg_maestro_esperado VALUES
     ('fg_ejecutivo', 15, '7e5cd222f67fd75456211406ce961b79'),
     ('fg_empresa', 16, '80f1aa02ec3e0a5dcde76699a1f5a438'),
     ('fg_empresa_facturador', 19, 'af2174d6286978b81a2b31603a1e0ebc'),
-    ('fg_facturacion', 97, 'be170eb0ddfdef96bb12730dfd4df251'),
+    ('fg_facturacion', 98, 'b1a8465028f06ac2f1389e00c0f5f3f0'),
     ('fg_facturacion_contingencia', 41, 'a8e4054fd41afc57f18af4e1fcc4a382'),
     ('fg_facturacion_cuota', 17, 'e8899ad2941a11c9baeb29dd573b2418'),
     ('fg_facturacion_intento', 17, '5357641c17a2b91a14edd3d7bf648200'),
     ('fg_gestionar_cuenta_bancaria(p_cuenta_esperada text, p_cuenta_nueva text, p_motivo text)', 1, 'b18d52b2ef2961f430f4c2677c58f34c'),
+    ('fg_hoja', 16, 'bb767e627bd73fb6dcb1a056a1da4d2e'),
+    ('fg_hoja_cambiar_venta(operacion bigint, desde text[], hasta text, nombre_movimiento text, cuenta text, detalle text)', 1, '17a95dc2352859a8666dbccefbea598b'),
+    ('fg_hoja_ingreso', 28, '4699bfc58252fb1b698c0ce279cb0345'),
+    ('fg_hoja_movimiento', 32, 'b22a1da2daa8ba8e52626ea50e0f7170'),
+    ('fg_hoja_movimiento_aplicar()', 1, 'b1fc3047dee4d7a3d96d04cec811a7ce'),
+    ('fg_hoja_punto_venta', 16, '4ff43196d2b5d6ada671795650ea8ef4'),
+    ('fg_hoja_sede_habilitada()', 1, '600d38fee3636bd985504c91ae7a1447'),
+    ('fg_hoja_seguir_comprobante()', 1, 'ae34b8672c11a92a45347a76541626c3'),
+    ('fg_hoja_taller', 14, '268a03a3faeb54ff6fb48c71ebff2818'),
+    ('fg_hoja_tipo', 13, '67d32b9a53753d1849b6aab4ceac6195'),
+    ('fg_hoja_venta', 32, 'c451d9d5a768f40c7c18dbaa873059a3'),
+    ('fg_hoja_venta_linea', 12, '85592e525bd348c5f8054763039ed469'),
     ('fg_inventario_cantidad_movimiento', 26, '228358757899ed1589b8820acf0a470c'),
     ('fg_nota_credito_trabajo', 39, '9ca4acfb62eaa474b43a48f511eb7ee5'),
     ('fg_notificacion', 18, 'ef3b4c6445a90407427621cafabeddca'),
@@ -573,19 +591,26 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM public.fg_tipo_certificado t WHERE t.clave = NEW.tipo_certificado_clave AND t.codigo = NEW.serie) THEN
         RAISE EXCEPTION 'TIPO_INVALIDO';
     END IF;
+    NEW.ciclo := public.fg_corr_ciclo_vigente(NEW.serie);
     INSERT INTO public.fg_almacen_central_saldo (serie, recurso) VALUES (NEW.serie, NEW.recurso) ON CONFLICT DO NOTHING;
     SELECT saldo INTO NEW.saldo_anterior FROM public.fg_almacen_central_saldo
         WHERE serie = NEW.serie AND recurso = NEW.recurso FOR UPDATE;
-    IF NEW.anula_solicitud IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.fg_almacen_central_movimiento r
-        WHERE r.solicitud = NEW.anula_solicitud AND r.recurso = NEW.recurso AND r.serie = NEW.serie
-          AND r.tipo = CASE NEW.tipo WHEN 'ANULACION' THEN 'RECEPCION' ELSE 'DISTRIBUCION' END
-          AND r.entrada = NEW.salida AND r.salida = NEW.entrada AND r.numero_desde IS NOT DISTINCT FROM NEW.numero_desde) THEN
-        RAISE EXCEPTION '%', CASE NEW.tipo WHEN 'ANULACION' THEN 'CENTRAL_RECEPCION_NO_ENCONTRADA' ELSE 'CENTRAL_DISTRIBUCION_NO_ENCONTRADA' END;
+    IF NEW.anula_solicitud IS NOT NULL THEN
+        IF NOT EXISTS (SELECT 1 FROM public.fg_almacen_central_movimiento r
+            WHERE r.solicitud = NEW.anula_solicitud AND r.recurso = NEW.recurso AND r.serie = NEW.serie
+              AND r.tipo = CASE NEW.tipo WHEN 'ANULACION' THEN 'RECEPCION' ELSE 'DISTRIBUCION' END
+              AND r.entrada = NEW.salida AND r.salida = NEW.entrada AND r.numero_desde IS NOT DISTINCT FROM NEW.numero_desde) THEN
+            RAISE EXCEPTION '%', CASE NEW.tipo WHEN 'ANULACION' THEN 'CENTRAL_RECEPCION_NO_ENCONTRADA' ELSE 'CENTRAL_DISTRIBUCION_NO_ENCONTRADA' END;
+        END IF;
+        IF EXISTS (SELECT 1 FROM public.fg_almacen_central_movimiento r WHERE r.solicitud = NEW.anula_solicitud AND r.recurso = NEW.recurso AND r.ciclo <> NEW.ciclo) THEN
+            RAISE EXCEPTION 'CICLO_CERRADO';
+        END IF;
     END IF;
     IF NEW.recurso = 'CORRELATIVO' AND NEW.entrada > 0 THEN
         IF EXISTS (SELECT 1 FROM public.fg_correlativo_certificado_sede r
-            WHERE r.rango_inicio <= NEW.numero_hasta AND r.rango_fin >= NEW.numero_desde
-              AND ((r.codigo_dg = NEW.serie AND r.estado <> 'ANULADO') OR (r.codigo_dg IS NULL AND r.estado = 'ACTIVO'))) THEN
+            WHERE r.codigo_dg = NEW.serie AND r.ciclo = NEW.ciclo AND r.estado <> 'ANULADO'
+              AND r.rango_inicio <= NEW.numero_hasta AND r.rango_fin >= NEW.numero_desde)
+           OR EXISTS (SELECT 1 FROM public.fg_corr_mixtos_en_conflicto(NEW.serie, NEW.numero_desde, NEW.numero_hasta)) THEN
             RAISE EXCEPTION 'RANGO_SE_SOLAPA';
         END IF;
         INSERT INTO public.fg_almacen_central_tramo (serie, numero_desde, numero_hasta)
@@ -659,7 +684,8 @@ BEGIN
             RAISE EXCEPTION 'RECEPCION_SIN_ORIGEN_CENTRAL';
         END IF;
     ELSIF NOT EXISTS (SELECT 1 FROM public.fg_almacen_central_movimiento c WHERE c.tipo = 'DISTRIBUCION' AND c.recurso = 'CORRELATIVO'
-        AND c.serie = NEW.codigo_dg AND c.planta_destino = NEW.planta_key AND c.numero_desde = NEW.rango_inicio AND c.numero_hasta = NEW.rango_fin
+        AND c.serie = NEW.codigo_dg AND c.ciclo = public.fg_corr_ciclo_vigente(NEW.codigo_dg) AND c.planta_destino = NEW.planta_key
+        AND c.numero_desde = NEW.rango_inicio AND c.numero_hasta = NEW.rango_fin
         AND NOT EXISTS (SELECT 1 FROM public.fg_almacen_central_movimiento d WHERE d.anula_solicitud = c.solicitud AND d.recurso = c.recurso)) THEN
         RAISE EXCEPTION 'RECEPCION_SIN_ORIGEN_CENTRAL';
     END IF;
@@ -672,7 +698,13 @@ CREATE FUNCTION public.fg_cert_numero_no_reutilizable() RETURNS trigger
     SET search_path TO 'pg_catalog', 'public'
     AS $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM public.fg_certificado_reemplazo r WHERE r.numero_anterior = NEW.numero_certificado) THEN
+    -- Un certificado conserva el ciclo en que recibio su numero; solo cambia si recibe otro numero.
+    IF TG_OP = 'INSERT' OR NEW.numero_certificado IS DISTINCT FROM OLD.numero_certificado THEN
+        NEW.ciclo_correlativo := public.fg_corr_ciclo_vigente(split_part(NEW.numero_certificado, '-', 2));
+    ELSE
+        NEW.ciclo_correlativo := OLD.ciclo_correlativo;
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.fg_certificado_reemplazo r WHERE r.numero_anterior = NEW.numero_certificado AND r.ciclo_anterior = NEW.ciclo_correlativo) THEN
         RAISE EXCEPTION 'NUMERO_CERTIFICADO_YA_REEMPLAZADO';
     END IF;
     RETURN NEW;
@@ -685,10 +717,10 @@ CREATE FUNCTION public.fg_cert_reemplazo_guardia() RETURNS trigger
     AS $$
 BEGIN
     IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'REEMPLAZO_INMUTABLE'; END IF;
-    IF NOT EXISTS (SELECT 1 FROM public.fg_certificado c WHERE c.id = NEW.certificado_id AND c.estado = 'EMITIDO'
-        AND c.numero_certificado = NEW.numero_anterior) THEN
-        RAISE EXCEPTION 'REEMPLAZO_NO_CORRESPONDE_AL_VIGENTE';
-    END IF;
+    SELECT c.ciclo_correlativo INTO NEW.ciclo_anterior FROM public.fg_certificado c WHERE c.id = NEW.certificado_id AND c.estado = 'EMITIDO'
+        AND c.numero_certificado = NEW.numero_anterior;
+    IF NOT FOUND THEN RAISE EXCEPTION 'REEMPLAZO_NO_CORRESPONDE_AL_VIGENTE'; END IF;
+    NEW.ciclo_nuevo := public.fg_corr_ciclo_vigente(split_part(NEW.numero_nuevo, '-', 2));
     IF NEW.orden <> (SELECT COALESCE(MAX(r.orden), 0) + 1 FROM public.fg_certificado_reemplazo r WHERE r.certificado_id = NEW.certificado_id) THEN
         RAISE EXCEPTION 'REEMPLAZO_ORDEN_INVALIDO';
     END IF;
@@ -795,6 +827,61 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION public.fg_corr_ciclo_fijar() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+    IF TG_TABLE_NAME = 'fg_correlativo_certificado_sede' THEN
+        IF TG_OP = 'UPDATE' THEN
+            IF NEW.ciclo <> OLD.ciclo THEN RAISE EXCEPTION 'SERIE_NO_MODIFICABLE'; END IF;
+        ELSE
+            NEW.ciclo := CASE WHEN NEW.codigo_dg IS NULL THEN 1 ELSE public.fg_corr_ciclo_vigente(NEW.codigo_dg) END;
+        END IF;
+    ELSIF TG_TABLE_NAME = 'fg_correlativo_numero_inutilizado' THEN
+        SELECT r.ciclo INTO NEW.ciclo FROM public.fg_correlativo_certificado_sede r WHERE r.id = NEW.rango_id;
+    ELSE
+        NEW.ciclo := COALESCE((SELECT r.ciclo FROM public.fg_correlativo_certificado_sede r WHERE r.id = NEW.rango_id),
+            (SELECT o.ciclo FROM public.fg_correlativo_movimiento o WHERE o.id = NEW.movimiento_origen_id), public.fg_corr_ciclo_vigente(NEW.serie));
+        -- Lo que salio en un ciclo cerrado no vuelve a sumar en el vigente.
+        IF NEW.entrada > 0 AND NEW.serie <> 'MIXTO' AND NEW.ciclo <> public.fg_corr_ciclo_vigente(NEW.serie) THEN RAISE EXCEPTION 'CICLO_CERRADO'; END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE FUNCTION public.fg_corr_ciclo_guardia() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'CICLO_NO_ELIMINABLE'; END IF;
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.estado <> 'ACTIVO' OR NEW.numero <> (SELECT COALESCE(max(c.numero), 0) + 1 FROM public.fg_correlativo_ciclo c WHERE c.serie = NEW.serie)
+           OR (NEW.numero > 1 AND NEW.reinicio_id IS NULL) THEN RAISE EXCEPTION 'CICLO_INVALIDO'; END IF;
+        RETURN NEW;
+    END IF;
+    IF OLD.estado = 'CERRADO' OR NEW.estado <> 'CERRADO' OR (NEW.serie, NEW.numero, NEW.reinicio_id, NEW.abierto_por, NEW.abierto_en)
+        IS DISTINCT FROM (OLD.serie, OLD.numero, OLD.reinicio_id, OLD.abierto_por, OLD.abierto_en) THEN RAISE EXCEPTION 'CICLO_INVALIDO'; END IF;
+    IF EXISTS (SELECT 1 FROM public.fg_correlativo_certificado_sede r WHERE r.codigo_dg = OLD.serie AND r.estado = 'VIGENTE')
+       OR EXISTS (SELECT 1 FROM public.fg_almacen_central_tramo t WHERE t.serie = OLD.serie)
+       OR EXISTS (SELECT 1 FROM public.fg_almacen_central_saldo s WHERE s.serie = OLD.serie AND s.saldo <> 0)
+       OR EXISTS (SELECT 1 FROM public.fg_correlativo_saldo s WHERE s.serie = OLD.serie AND s.saldo <> 0)
+       OR EXISTS (SELECT 1 FROM public.fg_correlativo_reserva v WHERE v.serie = OLD.serie AND v.estado IN ('ACTIVA', 'PENDIENTE'))
+       OR EXISTS (SELECT 1 FROM public.fg_correlativo_rectificacion x WHERE x.serie = OLD.serie AND x.estado = 'EN_PROCESO') THEN
+        RAISE EXCEPTION 'CICLO_CON_PENDIENTES';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE FUNCTION public.fg_corr_ciclo_vigente(codigo text) RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+    SELECT COALESCE((SELECT c.numero FROM public.fg_correlativo_ciclo c WHERE c.serie = codigo AND c.estado = 'ACTIVO'), 1)
+$$;
+
 CREATE FUNCTION public.fg_corr_guardia() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
@@ -888,6 +975,16 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
+$$;
+
+CREATE FUNCTION public.fg_corr_mixtos_en_conflicto(codigo text, desde bigint, hasta bigint) RETURNS TABLE(rango_id bigint, planta_key character varying, numero_desde bigint, numero_hasta bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+    SELECT r.id, r.planta_key, r.numero_actual + 1, r.rango_fin FROM public.fg_correlativo_certificado_sede r
+    WHERE r.codigo_dg IS NULL AND r.estado = 'ACTIVO' AND r.numero_actual < r.rango_fin AND r.numero_actual + 1 <= hasta AND r.rango_fin >= desde
+      AND (NOT EXISTS (SELECT 1 FROM public.fg_correlativo_sede_config c WHERE c.planta_key = r.planta_key AND c.modo = 'POR_TIPO')
+        OR NOT EXISTS (SELECT 1 FROM public.fg_correlativo_certificado_sede p WHERE p.planta_key = r.planta_key AND p.codigo_dg = codigo AND p.estado <> 'ANULADO'))
 $$;
 
 CREATE FUNCTION public.fg_corr_movimiento_inmutable() RETURNS trigger
@@ -1004,6 +1101,68 @@ BEGIN
 
     INSERT INTO public.fg_cuenta_bancaria_rotacion (usuario, accion, cuenta_anterior, cuenta_nueva, motivo)
     VALUES (session_user, v_accion, v_actual, p_cuenta_nueva, NULLIF(btrim(COALESCE(p_motivo, '')), ''));
+END;
+$$;
+
+CREATE FUNCTION public.fg_hoja_cambiar_venta(operacion bigint, desde text[], hasta text, nombre_movimiento text, cuenta text, detalle text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+    v public.fg_hoja_venta;
+BEGIN
+    SELECT * INTO v FROM public.fg_hoja_venta WHERE operacion_id = operacion FOR UPDATE;
+    IF NOT FOUND OR NOT v.estado = ANY(desde) THEN RETURN false; END IF;
+    UPDATE public.fg_hoja h SET estado = CASE WHEN hasta = 'LIBERADA' THEN 'DISPONIBLE' ELSE hasta END,
+        venta_id = CASE WHEN hasta = 'LIBERADA' THEN NULL ELSE v.id END WHERE h.venta_id = v.id AND h.estado = ANY(desde);
+    UPDATE public.fg_hoja_venta SET estado = hasta WHERE id = v.id;
+    INSERT INTO public.fg_hoja_movimiento (planta_key, tipo, movimiento, numero_desde, numero_hasta, ancho, venta_id, motivo, usuario)
+        VALUES (v.planta_key, v.tipo, nombre_movimiento, v.numero_desde, v.numero_hasta, v.ancho, v.id, detalle, COALESCE(NULLIF(btrim(cuenta), ''), v.usuario));
+    RETURN true;
+END;
+$$;
+
+CREATE FUNCTION public.fg_hoja_movimiento_aplicar() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtext('fg_hoja|' || NEW.planta_key || '|' || NEW.tipo));
+    NEW.efecto := CASE WHEN NEW.movimiento IN ('INGRESO', 'LIBERACION', 'DEVOLUCION') THEN 1
+        WHEN NEW.movimiento IN ('RESERVA', 'AJUSTE', 'ANULACION_INGRESO') THEN -1 ELSE 0 END * (NEW.numero_hasta - NEW.numero_desde + 1);
+    SELECT COALESCE((SELECT m.saldo_disponible FROM public.fg_hoja_movimiento m WHERE m.planta_key = NEW.planta_key AND m.tipo = NEW.tipo
+        ORDER BY m.id DESC LIMIT 1), 0) + NEW.efecto INTO NEW.saldo_disponible;
+    IF NEW.saldo_disponible < 0 THEN RAISE EXCEPTION 'HOJAS_STOCK_INSUFICIENTE'; END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE FUNCTION public.fg_hoja_sede_habilitada() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.fg_hoja_punto_venta v WHERE v.planta_key = NEW.planta_key AND v.activo) THEN
+        RAISE EXCEPTION 'HOJAS_SEDE_NO_HABILITADA';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE FUNCTION public.fg_hoja_seguir_comprobante() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+    IF NEW.operacion_id IS NULL OR NEW.certificado_id IS NOT NULL THEN RETURN NULL; END IF;
+    IF NEW.estado IN ('ACEPTADO', 'PENDIENTE_SUNAT') THEN
+        PERFORM public.fg_hoja_cambiar_venta(NEW.operacion_id, ARRAY['RESERVADA'], 'VENDIDA', 'VENTA',
+            COALESCE(NEW.usuario_modificacion, NEW.usuario_creacion), 'Comprobante ' || COALESCE(NEW.nro_comprobante, ''));
+    ELSIF NEW.estado = 'ANULADO' THEN
+        PERFORM public.fg_hoja_cambiar_venta(NEW.operacion_id, ARRAY['RESERVADA', 'VENDIDA'], 'PENDIENTE_DEVOLUCION', 'ANULACION_VENTA',
+            COALESCE(NEW.usuario_modificacion, NEW.usuario_creacion), 'Comprobante anulado ' || COALESCE(NEW.nro_comprobante, ''));
+    END IF;
+    RETURN NULL;
 END;
 $$;
 
@@ -1729,6 +1888,7 @@ CREATE TABLE public.fg_certificado (
     solicitud_anulacion_id bigint,
     usuario_anulacion character varying(255),
     fecha_hora_emision timestamp with time zone,
+    ciclo_correlativo integer DEFAULT 1 NOT NULL,
     CONSTRAINT ck_fg_certificado_paso_actual CHECK (((paso_actual)::text = ANY (ARRAY[('DATOS_INICIALES'::character varying)::text, ('PAGO'::character varying)::text, ('VEHICULO'::character varying)::text, ('FACTURACION'::character varying)::text, ('PREVISUALIZACION'::character varying)::text, ('VERIFICACION_EMISION'::character varying)::text])))
 );
 
@@ -2044,6 +2204,8 @@ CREATE TABLE public.fg_certificado_reemplazo (
     motivo character varying(500) NOT NULL,
     usuario character varying(255) NOT NULL,
     registrado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    ciclo_anterior integer DEFAULT 1 NOT NULL,
+    ciclo_nuevo integer DEFAULT 1 NOT NULL,
     CONSTRAINT fg_certificado_reemplazo_check CHECK (((numero_anterior)::text <> (numero_nuevo)::text)),
     CONSTRAINT fg_certificado_reemplazo_check1 CHECK ((((tipo)::text = 'DUPLICADO'::text) = (duplicado_id IS NOT NULL))),
     CONSTRAINT fg_certificado_reemplazo_motivo_check CHECK ((btrim((motivo)::text) <> ''::text)),
@@ -2841,6 +3003,146 @@ CREATE TABLE public.fg_chip_movimiento (
     CONSTRAINT ck_fg_chip_movimiento_tipo CHECK (((tipo_movimiento)::text = ANY (ARRAY[('INGRESO'::character varying)::text, ('TRANSFERENCIA'::character varying)::text, ('RESERVA'::character varying)::text, ('LIBERACION'::character varying)::text, ('VENTA'::character varying)::text, ('AJUSTE'::character varying)::text, ('BAJA'::character varying)::text])))
 );
 
+-- Existencias de hojas para venta por rangos sin huecos ni solapes.
+CREATE TABLE public.fg_hoja (
+    tipo character varying(15) NOT NULL,
+    numero bigint NOT NULL,
+    ingreso_id bigint NOT NULL,
+    planta_key character varying(20) NOT NULL,
+    estado character varying(22) DEFAULT 'DISPONIBLE'::character varying NOT NULL,
+    venta_id bigint,
+    CONSTRAINT chk_fg_hoja_estado CHECK (((estado)::text = ANY ((ARRAY['DISPONIBLE'::character varying, 'RESERVADA'::character varying, 'VENDIDA'::character varying, 'PENDIENTE_DEVOLUCION'::character varying, 'RETIRADA'::character varying])::text[]))),
+    CONSTRAINT chk_fg_hoja_venta CHECK (
+CASE
+    WHEN ((estado)::text = ANY ((ARRAY['RESERVADA'::character varying, 'VENDIDA'::character varying, 'PENDIENTE_DEVOLUCION'::character varying])::text[])) THEN (venta_id IS NOT NULL)
+    WHEN ((estado)::text = 'DISPONIBLE'::text) THEN (venta_id IS NULL)
+    ELSE true
+END)
+);
+
+-- Lotes de hojas para venta: rango, precio, fecha y quién los registró.
+CREATE TABLE public.fg_hoja_ingreso (
+    id bigint NOT NULL,
+    idempotencia uuid NOT NULL,
+    planta_key character varying(20) NOT NULL,
+    tipo character varying(15) NOT NULL,
+    numero_desde bigint NOT NULL,
+    numero_hasta bigint NOT NULL,
+    ancho smallint NOT NULL,
+    cantidad bigint GENERATED ALWAYS AS (((numero_hasta - numero_desde) + 1)) STORED,
+    precio_ingreso numeric(12,2) NOT NULL,
+    precio_vigente numeric(12,2) NOT NULL,
+    observacion character varying(500),
+    estado character varying(10) DEFAULT 'ACTIVO'::character varying NOT NULL,
+    usuario character varying(80) NOT NULL,
+    registrado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT chk_fg_hoja_ingreso_ancho CHECK (((ancho >= length((numero_hasta)::text)) AND (ancho <= 15))),
+    CONSTRAINT chk_fg_hoja_ingreso_estado CHECK (((estado)::text = ANY ((ARRAY['ACTIVO'::character varying, 'ANULADO'::character varying])::text[]))),
+    CONSTRAINT chk_fg_hoja_ingreso_precio CHECK (((precio_ingreso > (0)::numeric) AND (precio_vigente > (0)::numeric))),
+    CONSTRAINT chk_fg_hoja_ingreso_rango CHECK (((numero_desde >= 1) AND (numero_hasta >= numero_desde) AND ((numero_hasta - numero_desde) < 50000)))
+);
+
+-- Kardex de hojas para venta. Inmutable.
+CREATE TABLE public.fg_hoja_movimiento (
+    id bigint NOT NULL,
+    planta_key character varying(20) NOT NULL,
+    tipo character varying(15) NOT NULL,
+    movimiento character varying(20) NOT NULL,
+    numero_desde bigint NOT NULL,
+    numero_hasta bigint NOT NULL,
+    ancho smallint NOT NULL,
+    cantidad bigint GENERATED ALWAYS AS (((numero_hasta - numero_desde) + 1)) STORED,
+    efecto bigint DEFAULT 0 NOT NULL,
+    saldo_disponible bigint DEFAULT 0 NOT NULL,
+    precio_unitario numeric(12,2),
+    ingreso_id bigint,
+    venta_id bigint,
+    motivo character varying(500),
+    idempotencia uuid,
+    usuario character varying(80) NOT NULL,
+    registrado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT chk_fg_hoja_mov_motivo CHECK ((((movimiento)::text <> ALL ((ARRAY['ANULACION_INGRESO'::character varying, 'AJUSTE'::character varying, 'DEVOLUCION'::character varying, 'NO_DEVUELTA'::character varying, 'CAMBIO_PRECIO'::character varying])::text[])) OR ((motivo IS NOT NULL) AND (btrim((motivo)::text) <> ''::text)))),
+    CONSTRAINT chk_fg_hoja_mov_rango CHECK ((numero_hasta >= numero_desde)),
+    CONSTRAINT chk_fg_hoja_mov_tipo CHECK (((movimiento)::text = ANY ((ARRAY['INGRESO'::character varying, 'ANULACION_INGRESO'::character varying, 'RESERVA'::character varying, 'LIBERACION'::character varying, 'VENTA'::character varying, 'ANULACION_VENTA'::character varying, 'DEVOLUCION'::character varying, 'NO_DEVUELTA'::character varying, 'AJUSTE'::character varying, 'CAMBIO_PRECIO'::character varying])::text[]))),
+    CONSTRAINT chk_fg_hoja_mov_venta CHECK ((((movimiento)::text <> ALL ((ARRAY['RESERVA'::character varying, 'LIBERACION'::character varying, 'VENTA'::character varying, 'ANULACION_VENTA'::character varying, 'DEVOLUCION'::character varying, 'NO_DEVUELTA'::character varying])::text[])) OR (venta_id IS NOT NULL)))
+);
+
+-- Puntos de venta de hojas y sus datos de contacto.
+CREATE TABLE public.fg_hoja_punto_venta (
+    id bigint NOT NULL,
+    planta_key character varying(20) NOT NULL,
+    nombre character varying(120) NOT NULL,
+    telefono character varying(50),
+    correo character varying(150),
+    predeterminado boolean DEFAULT false NOT NULL,
+    activo boolean DEFAULT true NOT NULL,
+    usuario character varying(80) NOT NULL,
+    creado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    modificado_en timestamp with time zone,
+    CONSTRAINT chk_fg_hoja_pv_nombre CHECK ((btrim((nombre)::text) <> ''::text))
+);
+
+-- Talleres independientes que venden hojas.
+CREATE TABLE public.fg_hoja_taller (
+    id bigint NOT NULL,
+    ruc character varying(11),
+    razon_social character varying(250) NOT NULL,
+    nombre_comercial character varying(250),
+    activo boolean DEFAULT true NOT NULL,
+    usuario character varying(80) NOT NULL,
+    creado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    modificado_en timestamp with time zone,
+    CONSTRAINT chk_fg_hoja_taller_nombre CHECK ((btrim((razon_social)::text) <> ''::text)),
+    CONSTRAINT chk_fg_hoja_taller_ruc CHECK (((ruc IS NULL) OR ((ruc)::text ~ '^[0-9]{11}$'::text)))
+);
+
+-- Hojas para venta: GNV, GLP y Conformidad, con su código DG y su producto fiscal.
+CREATE TABLE public.fg_hoja_tipo (
+    clave character varying(15) NOT NULL,
+    codigo_dg character varying(5) NOT NULL,
+    nombre character varying(60) NOT NULL,
+    leyenda character varying(60) NOT NULL,
+    producto_facturacion_id bigint,
+    orden integer NOT NULL,
+    usuario character varying(80),
+    modificado_en timestamp with time zone
+);
+
+-- Venta de hojas: rango, taller, importe y estado.
+CREATE TABLE public.fg_hoja_venta (
+    id bigint NOT NULL,
+    operacion_id bigint NOT NULL,
+    planta_key character varying(20) NOT NULL,
+    tipo character varying(15) NOT NULL,
+    numero_desde bigint NOT NULL,
+    numero_hasta bigint NOT NULL,
+    ancho smallint NOT NULL,
+    cantidad bigint GENERATED ALWAYS AS (((numero_hasta - numero_desde) + 1)) STORED,
+    importe_total numeric(14,2) NOT NULL,
+    taller_id bigint NOT NULL,
+    taller_ruc character varying(11),
+    taller_nombre character varying(250) NOT NULL,
+    punto_venta_id bigint NOT NULL,
+    punto_venta_nombre character varying(120) NOT NULL,
+    punto_venta_telefono character varying(50),
+    punto_venta_correo character varying(150),
+    estado character varying(22) DEFAULT 'RESERVADA'::character varying NOT NULL,
+    usuario character varying(80) NOT NULL,
+    registrado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT chk_fg_hoja_venta_estado CHECK (((estado)::text = ANY ((ARRAY['RESERVADA'::character varying, 'VENDIDA'::character varying, 'PENDIENTE_DEVOLUCION'::character varying, 'DEVUELTA'::character varying, 'LIBERADA'::character varying])::text[]))),
+    CONSTRAINT chk_fg_hoja_venta_rango CHECK (((numero_desde >= 1) AND (numero_hasta >= numero_desde)))
+);
+
+-- Tramos de cada venta de hojas con el precio de su lote.
+CREATE TABLE public.fg_hoja_venta_linea (
+    operacion_detalle_id bigint NOT NULL,
+    venta_id bigint NOT NULL,
+    numero_desde bigint NOT NULL,
+    numero_hasta bigint NOT NULL,
+    precio_unitario numeric(12,2) NOT NULL,
+    CONSTRAINT chk_fg_hoja_linea CHECK (((numero_hasta >= numero_desde) AND (precio_unitario > (0)::numeric)))
+);
+
 -- Movimientos de productos sin número de serie. Inmutable.
 CREATE TABLE public.fg_inventario_cantidad_movimiento (
     id bigint NOT NULL,
@@ -2918,6 +3220,7 @@ CREATE TABLE public.fg_almacen_central_movimiento (
     usuario character varying(80) NOT NULL,
     registrado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     rectificacion_id bigint,
+    ciclo integer DEFAULT 1 NOT NULL,
     CONSTRAINT chk_fg_central_destino CHECK ((((tipo)::text = 'DISTRIBUCION'::text) = (planta_destino IS NOT NULL))),
     CONSTRAINT chk_fg_central_reversa CHECK (((((tipo)::text = ANY ((ARRAY['ANULACION'::character varying, 'DEVOLUCION'::character varying])::text[])) = (anula_solicitud IS NOT NULL)) AND ((anula_solicitud IS NULL) OR ((observacion IS NOT NULL) AND (btrim((observacion)::text) <> ''::text))))),
     CONSTRAINT chk_fg_central_sentido CHECK (
@@ -2925,7 +3228,7 @@ CASE
     WHEN ((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DEVOLUCION'::character varying])::text[])) THEN ((entrada > 0) AND (salida = 0))
     ELSE ((salida > 0) AND (entrada = 0))
 END),
-    CONSTRAINT chk_fg_central_tipo CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying, 'DEVOLUCION'::character varying, 'RECTIFICACION'::character varying])::text[]))),
+    CONSTRAINT chk_fg_central_tipo CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'DISTRIBUCION'::character varying, 'ANULACION'::character varying, 'DEVOLUCION'::character varying, 'RECTIFICACION'::character varying, 'REINICIO'::character varying])::text[]))),
     CONSTRAINT chk_fg_rect_central CHECK ((((tipo)::text <> 'RECTIFICACION'::text) OR ((rectificacion_id IS NOT NULL) AND ((recurso)::text = 'CORRELATIVO'::text) AND (observacion IS NOT NULL) AND (btrim((observacion)::text) <> ''::text)))),
     CONSTRAINT fg_almacen_central_movimiento_check1 CHECK ((saldo_posterior = ((saldo_anterior + entrada) - salida))),
     CONSTRAINT fg_almacen_central_movimiento_check5 CHECK (
@@ -3026,6 +3329,7 @@ CREATE TABLE public.fg_correlativo_certificado_sede (
     archivado_en timestamp with time zone,
     archivado_por character varying(80),
     archivado_motivo character varying(500),
+    ciclo integer DEFAULT 1 NOT NULL,
     CONSTRAINT chk_corr_sede_actual CHECK (((numero_actual >= (rango_inicio - 1)) AND (numero_actual <= rango_fin))),
     CONSTRAINT chk_corr_sede_agotado_coherente CHECK ((((estado)::text <> 'AGOTADO'::text) OR (numero_actual >= rango_fin))),
     CONSTRAINT chk_corr_sede_agotado_sin_cierre CHECK ((((estado)::text <> 'AGOTADO'::text) OR (fecha_cierre IS NULL))),
@@ -3039,6 +3343,21 @@ CREATE TABLE public.fg_correlativo_certificado_sede (
     CONSTRAINT chk_corr_sede_hasta CHECK ((rango_fin >= rango_inicio)),
     CONSTRAINT chk_corr_sede_recepcion CHECK (((codigo_dg IS NULL) OR ((fecha_recepcion IS NOT NULL) AND (btrim((responsable)::text) <> ''::text) AND (usuario_registro IS NOT NULL)))),
     CONSTRAINT chk_corr_sede_tipo_completo CHECK (((codigo_dg IS NULL) = (tipo_certificado_clave IS NULL)))
+);
+
+-- Ciclos de numeración de cada código DG.
+CREATE TABLE public.fg_correlativo_ciclo (
+    serie character varying(5) NOT NULL,
+    numero integer NOT NULL,
+    estado character varying(8) DEFAULT 'ACTIVO'::character varying NOT NULL,
+    reinicio_id bigint,
+    abierto_por character varying(80) NOT NULL,
+    abierto_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    cerrado_por character varying(80),
+    cerrado_en timestamp with time zone,
+    CONSTRAINT chk_fg_corr_ciclo_cierre CHECK ((((estado)::text = 'CERRADO'::text) = ((cerrado_en IS NOT NULL) AND (cerrado_por IS NOT NULL)))),
+    CONSTRAINT chk_fg_corr_ciclo_estado CHECK (((estado)::text = ANY ((ARRAY['ACTIVO'::character varying, 'CERRADO'::character varying])::text[]))),
+    CONSTRAINT chk_fg_corr_ciclo_numero CHECK ((numero >= 1))
 );
 
 -- Materiales por conciliar tras un reemplazo.
@@ -3087,6 +3406,7 @@ CREATE TABLE public.fg_correlativo_movimiento (
     registrado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     reemplazo_id bigint,
     rectificacion_id bigint,
+    ciclo integer DEFAULT 1 NOT NULL,
     CONSTRAINT chk_fg_corr_mov_rectificacion CHECK ((((tipo)::text <> 'RECTIFICACION'::text) OR ((rectificacion_id IS NOT NULL) AND ((recurso)::text = 'CORRELATIVO'::text) AND (salida > 0) AND (rango_id IS NOT NULL) AND (motivo IS NOT NULL) AND (btrim((motivo)::text) <> ''::text)))),
     CONSTRAINT chk_fg_corr_mov_tipo CHECK (((tipo)::text = ANY ((ARRAY['RECEPCION'::character varying, 'SALDO_INICIAL'::character varying, 'CONSUMO'::character varying, 'ANULACION'::character varying, 'AJUSTE'::character varying, 'PERDIDA'::character varying, 'DETERIORO'::character varying, 'INUTILIZACION'::character varying, 'CIERRE'::character varying, 'COMPENSACION'::character varying, 'RECTIFICACION'::character varying])::text[]))),
     CONSTRAINT fg_correlativo_movimiento_check CHECK (((saldo_posterior = ((saldo_anterior + entrada) - salida)) AND (saldo_posterior >= 0))),
@@ -3106,7 +3426,8 @@ CREATE TABLE public.fg_correlativo_numero_inutilizado (
     serie character varying(5) NOT NULL,
     numero bigint NOT NULL,
     movimiento_id bigint NOT NULL,
-    compensado_por_id bigint
+    compensado_por_id bigint,
+    ciclo integer DEFAULT 1 NOT NULL
 );
 
 -- Rectificaciones de rangos mal registrados: original, corregido, motivo y estado.
@@ -3191,6 +3512,21 @@ CREATE TABLE public.fg_correlativo_rectificacion_tramo (
     CONSTRAINT chk_fg_corr_rect_tramo_cantidades CHECK (((consumidos >= 0) AND (retirados >= 0) AND ((consumidos + retirados) <= ((numero_hasta - numero_desde) + 1)))),
     CONSTRAINT chk_fg_corr_rect_tramo_lugar CHECK (((planta_key IS NULL) = (rango_id IS NULL))),
     CONSTRAINT chk_fg_corr_rect_tramo_numeros CHECK (((numero_desde >= 1) AND (numero_hasta >= numero_desde)))
+);
+
+-- Reinicios de numeración: quién, cuándo, motivo y resumen. Inmutable.
+CREATE TABLE public.fg_correlativo_reinicio (
+    id bigint NOT NULL,
+    idempotencia uuid NOT NULL,
+    series text[] NOT NULL,
+    motivo character varying(500) NOT NULL,
+    usuario character varying(80) NOT NULL,
+    perfil character varying(100),
+    antes jsonb NOT NULL,
+    despues jsonb NOT NULL,
+    resultado character varying(20) DEFAULT 'COMPLETADO'::character varying NOT NULL,
+    registrado_en timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT chk_fg_corr_reinicio CHECK (((btrim((motivo)::text) <> ''::text) AND (cardinality(series) > 0)))
 );
 
 -- Números y materiales reservados durante la emisión.
@@ -3375,6 +3711,8 @@ ALTER TABLE public.fg_correlativo_rectificacion ALTER COLUMN id ADD GENERATED AL
 
 ALTER TABLE public.fg_correlativo_rectificacion_tramo ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_correlativo_rectificacion_tramo_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
 
+ALTER TABLE public.fg_correlativo_reinicio ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_correlativo_reinicio_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
+
 ALTER TABLE public.fg_correlativo_reserva ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_correlativo_reserva_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
 
 ALTER TABLE public.fg_cuenta_bancaria_rotacion ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_cuenta_bancaria_rotacion_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
@@ -3390,6 +3728,16 @@ ALTER TABLE public.fg_facturacion_cuota ALTER COLUMN id ADD GENERATED BY DEFAULT
 ALTER TABLE public.fg_facturacion ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY ( SEQUENCE NAME public.fg_facturacion_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
 
 ALTER TABLE public.fg_facturacion_intento ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY ( SEQUENCE NAME public.fg_facturacion_intento_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
+
+ALTER TABLE public.fg_hoja_ingreso ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_hoja_ingreso_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
+
+ALTER TABLE public.fg_hoja_movimiento ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_hoja_movimiento_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
+
+ALTER TABLE public.fg_hoja_punto_venta ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_hoja_punto_venta_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
+
+ALTER TABLE public.fg_hoja_taller ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_hoja_taller_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
+
+ALTER TABLE public.fg_hoja_venta ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY ( SEQUENCE NAME public.fg_hoja_venta_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
 
 ALTER TABLE public.fg_inventario_cantidad_movimiento ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY ( SEQUENCE NAME public.fg_inventario_cantidad_movimiento_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1 );
 
@@ -3703,8 +4051,6 @@ ALTER TABLE ONLY public.fg_certificado_gnv_verificacion ADD CONSTRAINT fg_certif
 
 ALTER TABLE ONLY public.fg_certificado_gnv_verificacion ADD CONSTRAINT fg_certificado_gnv_verificacion_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.fg_certificado ADD CONSTRAINT fg_certificado_numero_certificado_key UNIQUE (numero_certificado);
-
 ALTER TABLE ONLY public.fg_certificado ADD CONSTRAINT fg_certificado_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.fg_certificado_titular ADD CONSTRAINT fg_certificado_titular_certificado_id_orden_key UNIQUE (certificado_id, orden);
@@ -3718,6 +4064,8 @@ ALTER TABLE ONLY public.fg_certificado_version ADD CONSTRAINT fg_certificado_ver
 ALTER TABLE ONLY public.fg_tipo_certificado ADD CONSTRAINT fg_tipo_certificado_codigo_key UNIQUE (codigo);
 
 ALTER TABLE ONLY public.fg_tipo_certificado ADD CONSTRAINT fg_tipo_certificado_pkey PRIMARY KEY (clave);
+
+ALTER TABLE ONLY public.fg_certificado ADD CONSTRAINT uk_fg_cert_numero_ciclo UNIQUE (numero_certificado, ciclo_correlativo);
 
 ALTER TABLE ONLY public.fg_certificado_version ADD CONSTRAINT uq_fg_certificado_version_num UNIQUE (certificado_id, numero_version);
 
@@ -3745,9 +4093,9 @@ ALTER TABLE ONLY public.fg_solicitud_operacion_evento ADD CONSTRAINT fg_solicitu
 
 ALTER TABLE ONLY public.fg_solicitud_operacion ADD CONSTRAINT fg_solicitud_operacion_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.fg_certificado_reemplazo ADD CONSTRAINT uk_fg_cert_reemplazo_anterior UNIQUE (numero_anterior);
+ALTER TABLE ONLY public.fg_certificado_reemplazo ADD CONSTRAINT uk_fg_cert_reemplazo_anterior_ciclo UNIQUE (numero_anterior, ciclo_anterior);
 
-ALTER TABLE ONLY public.fg_certificado_reemplazo ADD CONSTRAINT uk_fg_cert_reemplazo_nuevo UNIQUE (numero_nuevo);
+ALTER TABLE ONLY public.fg_certificado_reemplazo ADD CONSTRAINT uk_fg_cert_reemplazo_nuevo_ciclo UNIQUE (numero_nuevo, ciclo_nuevo);
 
 ALTER TABLE ONLY public.fg_certificado_reemplazo ADD CONSTRAINT uk_fg_cert_reemplazo_orden UNIQUE (certificado_id, orden);
 
@@ -3849,6 +4197,8 @@ END $faregas$;
 DO $faregas$ BEGIN
 IF current_setting('faregas.instalar') <> 'si' THEN RETURN; END IF;
 
+ALTER TABLE ONLY public.fg_hoja_ingreso ADD CONSTRAINT excl_fg_hoja_ingreso EXCLUDE USING gist (tipo WITH =, int8range(numero_desde, numero_hasta, '[]'::text) WITH &&) WHERE (((estado)::text = 'ACTIVO'::text));
+
 ALTER TABLE ONLY public.fg_certificado_chip ADD CONSTRAINT fg_certificado_chip_pkey PRIMARY KEY (certificado_id, chip_id);
 
 ALTER TABLE ONLY public.fg_chip_almacen_central ADD CONSTRAINT fg_chip_almacen_central_anula_solicitud_key UNIQUE (anula_solicitud);
@@ -3869,6 +4219,28 @@ ALTER TABLE ONLY public.fg_chip ADD CONSTRAINT fg_chip_numero_chip_key UNIQUE (n
 
 ALTER TABLE ONLY public.fg_chip ADD CONSTRAINT fg_chip_pkey PRIMARY KEY (id);
 
+ALTER TABLE ONLY public.fg_hoja_ingreso ADD CONSTRAINT fg_hoja_ingreso_idempotencia_key UNIQUE (idempotencia);
+
+ALTER TABLE ONLY public.fg_hoja_ingreso ADD CONSTRAINT fg_hoja_ingreso_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fg_hoja_movimiento ADD CONSTRAINT fg_hoja_movimiento_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fg_hoja ADD CONSTRAINT fg_hoja_pkey PRIMARY KEY (tipo, numero);
+
+ALTER TABLE ONLY public.fg_hoja_punto_venta ADD CONSTRAINT fg_hoja_punto_venta_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fg_hoja_taller ADD CONSTRAINT fg_hoja_taller_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fg_hoja_tipo ADD CONSTRAINT fg_hoja_tipo_codigo_dg_key UNIQUE (codigo_dg);
+
+ALTER TABLE ONLY public.fg_hoja_tipo ADD CONSTRAINT fg_hoja_tipo_pkey PRIMARY KEY (clave);
+
+ALTER TABLE ONLY public.fg_hoja_venta_linea ADD CONSTRAINT fg_hoja_venta_linea_pkey PRIMARY KEY (operacion_detalle_id);
+
+ALTER TABLE ONLY public.fg_hoja_venta ADD CONSTRAINT fg_hoja_venta_operacion_id_key UNIQUE (operacion_id);
+
+ALTER TABLE ONLY public.fg_hoja_venta ADD CONSTRAINT fg_hoja_venta_pkey PRIMARY KEY (id);
+
 ALTER TABLE ONLY public.fg_inventario_cantidad_movimiento ADD CONSTRAINT fg_inventario_cantidad_movimiento_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.fg_inventario_cantidad_movimiento ADD CONSTRAINT fg_inventario_cantidad_movimiento_venta_uk UNIQUE (operacion_detalle_id);
@@ -3878,6 +4250,8 @@ ALTER TABLE ONLY public.fg_producto_inventariable ADD CONSTRAINT fg_producto_inv
 ALTER TABLE ONLY public.fg_producto_inventariable ADD CONSTRAINT fg_producto_inventariable_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.fg_producto_inventariable_sede ADD CONSTRAINT fg_producto_inventariable_sede_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fg_hoja_venta_linea ADD CONSTRAINT uk_fg_hoja_linea UNIQUE (venta_id, numero_desde);
 
 ALTER TABLE ONLY public.fg_certificado_chip ADD CONSTRAINT uq_fg_certificado_chip_chip UNIQUE (chip_id);
 
@@ -3893,9 +4267,11 @@ IF current_setting('faregas.instalar') <> 'si' THEN RETURN; END IF;
 
 ALTER TABLE ONLY public.fg_almacen_central_tramo ADD CONSTRAINT excl_fg_central_tramo EXCLUDE USING gist (serie WITH =, int8range(numero_desde, numero_hasta, '[]'::text) WITH &&);
 
-ALTER TABLE ONLY public.fg_correlativo_rectificacion ADD CONSTRAINT excl_fg_corr_rect_nuevo EXCLUDE USING gist (serie WITH =, int8range(nuevo_desde, nuevo_hasta, '[]'::text) WITH &&) WHERE (((estado)::text = 'EN_PROCESO'::text));
+ALTER TABLE ONLY public.fg_correlativo_certificado_sede ADD CONSTRAINT excl_fg_corr_dg_ciclo_numero EXCLUDE USING gist (codigo_dg WITH =, ciclo WITH =, int8range(rango_inicio, rango_fin, '[]'::text) WITH &&) WHERE (((codigo_dg IS NOT NULL) AND ((estado)::text <> 'ANULADO'::text)));
 
-ALTER TABLE ONLY public.fg_correlativo_certificado_sede ADD CONSTRAINT excl_fg_corr_serie_numero EXCLUDE USING gist (public.fg_corr_serie((codigo_dg)::text) WITH &&, int8range(rango_inicio, rango_fin, '[]'::text) WITH &&) WHERE ((((estado)::text <> 'ANULADO'::text) AND ((codigo_dg IS NOT NULL) OR ((estado)::text = 'ACTIVO'::text))));
+ALTER TABLE ONLY public.fg_correlativo_certificado_sede ADD CONSTRAINT excl_fg_corr_mixto_numero EXCLUDE USING gist (int8range(rango_inicio, rango_fin, '[]'::text) WITH &&) WHERE (((codigo_dg IS NULL) AND ((estado)::text = 'ACTIVO'::text)));
+
+ALTER TABLE ONLY public.fg_correlativo_rectificacion ADD CONSTRAINT excl_fg_corr_rect_nuevo EXCLUDE USING gist (serie WITH =, int8range(nuevo_desde, nuevo_hasta, '[]'::text) WITH &&) WHERE (((estado)::text = 'EN_PROCESO'::text));
 
 ALTER TABLE ONLY public.fg_correlativo_certificado ADD CONSTRAINT excl_fg_correlativo_rango EXCLUDE USING gist (tipo_certificado_clave WITH =, int8range(nro_inicio, nro_maximo, '[]'::text) WITH &&);
 
@@ -3919,6 +4295,8 @@ ALTER TABLE ONLY public.fg_correlativo_certificado ADD CONSTRAINT fg_correlativo
 
 ALTER TABLE ONLY public.fg_correlativo_certificado_sede ADD CONSTRAINT fg_correlativo_certificado_sede_pkey PRIMARY KEY (id);
 
+ALTER TABLE ONLY public.fg_correlativo_ciclo ADD CONSTRAINT fg_correlativo_ciclo_pkey PRIMARY KEY (serie, numero);
+
 ALTER TABLE ONLY public.fg_correlativo_material_pendiente ADD CONSTRAINT fg_correlativo_material_pendiente_movimiento_id_key UNIQUE (movimiento_id);
 
 ALTER TABLE ONLY public.fg_correlativo_material_pendiente ADD CONSTRAINT fg_correlativo_material_pendiente_pkey PRIMARY KEY (id);
@@ -3938,6 +4316,10 @@ ALTER TABLE ONLY public.fg_correlativo_rectificacion ADD CONSTRAINT fg_correlati
 ALTER TABLE ONLY public.fg_correlativo_rectificacion ADD CONSTRAINT fg_correlativo_rectificacion_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.fg_correlativo_rectificacion_tramo ADD CONSTRAINT fg_correlativo_rectificacion_tramo_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fg_correlativo_reinicio ADD CONSTRAINT fg_correlativo_reinicio_idempotencia_key UNIQUE (idempotencia);
+
+ALTER TABLE ONLY public.fg_correlativo_reinicio ADD CONSTRAINT fg_correlativo_reinicio_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.fg_correlativo_reserva ADD CONSTRAINT fg_correlativo_reserva_pkey PRIMARY KEY (id);
 
@@ -4473,6 +4855,42 @@ ALTER TABLE ONLY public.fg_chip ADD CONSTRAINT fg_chip_planta_actual_key_fkey FO
 
 ALTER TABLE ONLY public.fg_chip ADD CONSTRAINT fg_chip_producto_inventariable_id_fkey FOREIGN KEY (producto_inventariable_id) REFERENCES public.fg_producto_inventariable(id) ON UPDATE CASCADE ON DELETE RESTRICT;
 
+ALTER TABLE ONLY public.fg_hoja ADD CONSTRAINT fg_hoja_ingreso_id_fkey FOREIGN KEY (ingreso_id) REFERENCES public.fg_hoja_ingreso(id);
+
+ALTER TABLE ONLY public.fg_hoja_ingreso ADD CONSTRAINT fg_hoja_ingreso_planta_key_fkey FOREIGN KEY (planta_key) REFERENCES public.fg_planta(key) ON UPDATE CASCADE;
+
+ALTER TABLE ONLY public.fg_hoja_ingreso ADD CONSTRAINT fg_hoja_ingreso_tipo_fkey FOREIGN KEY (tipo) REFERENCES public.fg_hoja_tipo(clave);
+
+ALTER TABLE ONLY public.fg_hoja_movimiento ADD CONSTRAINT fg_hoja_movimiento_ingreso_id_fkey FOREIGN KEY (ingreso_id) REFERENCES public.fg_hoja_ingreso(id);
+
+ALTER TABLE ONLY public.fg_hoja_movimiento ADD CONSTRAINT fg_hoja_movimiento_planta_key_fkey FOREIGN KEY (planta_key) REFERENCES public.fg_planta(key) ON UPDATE CASCADE;
+
+ALTER TABLE ONLY public.fg_hoja_movimiento ADD CONSTRAINT fg_hoja_movimiento_tipo_fkey FOREIGN KEY (tipo) REFERENCES public.fg_hoja_tipo(clave);
+
+ALTER TABLE ONLY public.fg_hoja_movimiento ADD CONSTRAINT fg_hoja_movimiento_venta_id_fkey FOREIGN KEY (venta_id) REFERENCES public.fg_hoja_venta(id);
+
+ALTER TABLE ONLY public.fg_hoja_punto_venta ADD CONSTRAINT fg_hoja_punto_venta_planta_key_fkey FOREIGN KEY (planta_key) REFERENCES public.fg_planta(key) ON UPDATE CASCADE;
+
+ALTER TABLE ONLY public.fg_hoja ADD CONSTRAINT fg_hoja_tipo_fkey FOREIGN KEY (tipo) REFERENCES public.fg_hoja_tipo(clave);
+
+ALTER TABLE ONLY public.fg_hoja_tipo ADD CONSTRAINT fg_hoja_tipo_producto_facturacion_id_fkey FOREIGN KEY (producto_facturacion_id) REFERENCES public.fg_producto_facturacion(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.fg_hoja ADD CONSTRAINT fg_hoja_venta_id_fkey FOREIGN KEY (venta_id) REFERENCES public.fg_hoja_venta(id);
+
+ALTER TABLE ONLY public.fg_hoja_venta_linea ADD CONSTRAINT fg_hoja_venta_linea_operacion_detalle_id_fkey FOREIGN KEY (operacion_detalle_id) REFERENCES public.fg_operacion_detalle(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.fg_hoja_venta_linea ADD CONSTRAINT fg_hoja_venta_linea_venta_id_fkey FOREIGN KEY (venta_id) REFERENCES public.fg_hoja_venta(id);
+
+ALTER TABLE ONLY public.fg_hoja_venta ADD CONSTRAINT fg_hoja_venta_operacion_id_fkey FOREIGN KEY (operacion_id) REFERENCES public.fg_operacion_comercial(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.fg_hoja_venta ADD CONSTRAINT fg_hoja_venta_planta_key_fkey FOREIGN KEY (planta_key) REFERENCES public.fg_planta(key) ON UPDATE CASCADE;
+
+ALTER TABLE ONLY public.fg_hoja_venta ADD CONSTRAINT fg_hoja_venta_punto_venta_id_fkey FOREIGN KEY (punto_venta_id) REFERENCES public.fg_hoja_punto_venta(id);
+
+ALTER TABLE ONLY public.fg_hoja_venta ADD CONSTRAINT fg_hoja_venta_taller_id_fkey FOREIGN KEY (taller_id) REFERENCES public.fg_hoja_taller(id);
+
+ALTER TABLE ONLY public.fg_hoja_venta ADD CONSTRAINT fg_hoja_venta_tipo_fkey FOREIGN KEY (tipo) REFERENCES public.fg_hoja_tipo(clave);
+
 ALTER TABLE ONLY public.fg_inventario_cantidad_movimiento ADD CONSTRAINT fg_inventario_cantidad_movimient_producto_inventariable_id_fkey FOREIGN KEY (producto_inventariable_id) REFERENCES public.fg_producto_inventariable(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.fg_inventario_cantidad_movimiento ADD CONSTRAINT fg_inventario_cantidad_movimiento_operacion_detalle_id_fkey FOREIGN KEY (operacion_detalle_id) REFERENCES public.fg_operacion_detalle(id) ON DELETE RESTRICT;
@@ -4516,6 +4934,8 @@ ALTER TABLE ONLY public.fg_correlativo_certificado_sede ADD CONSTRAINT fg_correl
 ALTER TABLE ONLY public.fg_correlativo_certificado_sede ADD CONSTRAINT fg_correlativo_certificado_sede_rango_origen_id_fkey FOREIGN KEY (rango_origen_id) REFERENCES public.fg_correlativo_certificado_sede(id);
 
 ALTER TABLE ONLY public.fg_correlativo_certificado_sede ADD CONSTRAINT fg_correlativo_certificado_sede_tipo_certificado_clave_fkey FOREIGN KEY (tipo_certificado_clave) REFERENCES public.fg_tipo_certificado(clave);
+
+ALTER TABLE ONLY public.fg_correlativo_ciclo ADD CONSTRAINT fg_correlativo_ciclo_reinicio_id_fkey FOREIGN KEY (reinicio_id) REFERENCES public.fg_correlativo_reinicio(id);
 
 ALTER TABLE ONLY public.fg_correlativo_material_pendiente ADD CONSTRAINT fg_correlativo_material_pendiente_movimiento_id_fkey FOREIGN KEY (movimiento_id) REFERENCES public.fg_correlativo_movimiento(id);
 
@@ -4899,9 +5319,33 @@ CREATE INDEX ix_fg_chip_pendiente_origen ON public.fg_chip_inventario_pendiente 
 
 CREATE INDEX ix_fg_chip_stock ON public.fg_chip USING btree (planta_actual_key, estado, producto_inventariable_id);
 
+CREATE INDEX ix_fg_hoja_ingreso_id ON public.fg_hoja USING btree (ingreso_id);
+
+CREATE INDEX ix_fg_hoja_ingreso_sede ON public.fg_hoja_ingreso USING btree (planta_key, tipo, numero_desde);
+
+CREATE INDEX ix_fg_hoja_mov_kardex ON public.fg_hoja_movimiento USING btree (planta_key, tipo, id DESC);
+
+CREATE INDEX ix_fg_hoja_mov_venta ON public.fg_hoja_movimiento USING btree (venta_id) WHERE (venta_id IS NOT NULL);
+
+CREATE INDEX ix_fg_hoja_sede ON public.fg_hoja USING btree (planta_key, tipo, estado, numero);
+
+CREATE INDEX ix_fg_hoja_venta_id ON public.fg_hoja USING btree (venta_id) WHERE (venta_id IS NOT NULL);
+
+CREATE INDEX ix_fg_hoja_venta_sede ON public.fg_hoja_venta USING btree (planta_key, tipo, numero_desde);
+
 CREATE INDEX ix_fg_producto_inventariable_sede_producto_fiscal ON public.fg_producto_inventariable_sede USING btree (producto_facturacion_id);
 
 CREATE UNIQUE INDEX uk_fg_chip_pendiente_revierte ON public.fg_chip_inventario_pendiente USING btree (revierte_solicitud);
+
+CREATE UNIQUE INDEX uk_fg_hoja_mov_idempotencia ON public.fg_hoja_movimiento USING btree (idempotencia) WHERE (idempotencia IS NOT NULL);
+
+CREATE UNIQUE INDEX uk_fg_hoja_pv_nombre ON public.fg_hoja_punto_venta USING btree (planta_key, upper(btrim((nombre)::text)));
+
+CREATE UNIQUE INDEX uk_fg_hoja_pv_predeterminado ON public.fg_hoja_punto_venta USING btree (planta_key) WHERE (predeterminado AND activo);
+
+CREATE UNIQUE INDEX uk_fg_hoja_taller_nombre ON public.fg_hoja_taller USING btree (upper(btrim((razon_social)::text))) WHERE (ruc IS NULL);
+
+CREATE UNIQUE INDEX uk_fg_hoja_taller_ruc ON public.fg_hoja_taller USING btree (ruc) WHERE (ruc IS NOT NULL);
 
 END $faregas$;
 
@@ -4951,7 +5395,9 @@ CREATE INDEX ix_fg_corr_reserva_serie ON public.fg_correlativo_reserva USING btr
 
 CREATE INDEX ix_fg_corr_sede_fifo ON public.fg_correlativo_certificado_sede USING btree (planta_key, codigo_dg, fecha_recepcion, rango_inicio, id) WHERE ((estado)::text = 'VIGENTE'::text);
 
-CREATE UNIQUE INDEX uk_fg_corr_inutilizado ON public.fg_correlativo_numero_inutilizado USING btree (serie, numero) WHERE (compensado_por_id IS NULL);
+CREATE UNIQUE INDEX uk_fg_corr_ciclo_activo ON public.fg_correlativo_ciclo USING btree (serie) WHERE ((estado)::text = 'ACTIVO'::text);
+
+CREATE UNIQUE INDEX uk_fg_corr_inutilizado_ciclo ON public.fg_correlativo_numero_inutilizado USING btree (serie, ciclo, numero) WHERE (compensado_por_id IS NULL);
 
 CREATE UNIQUE INDEX uk_fg_corr_mov_compensado ON public.fg_correlativo_movimiento USING btree (movimiento_origen_id) WHERE ((tipo)::text = 'COMPENSACION'::text);
 
@@ -5002,18 +5448,20 @@ END $faregas$;
 DO $faregas$ BEGIN
 IF current_setting('faregas.instalar') <> 'si' THEN RETURN; END IF;
 
-CREATE VIEW public.fg_certificado_numero WITH (security_invoker='true') AS
+CREATE VIEW public.fg_certificado_numero AS
  SELECT c.id AS certificado_id,
     c.planta_key,
     c.numero_certificado AS numero,
-    true AS vigente
+    true AS vigente,
+    c.ciclo_correlativo AS ciclo
    FROM public.fg_certificado c
   WHERE (c.numero_certificado IS NOT NULL)
 UNION ALL
  SELECT r.certificado_id,
     r.planta_key,
     r.numero_anterior AS numero,
-    false AS vigente
+    false AS vigente,
+    r.ciclo_anterior AS ciclo
    FROM public.fg_certificado_reemplazo r;
 
 CREATE VIEW public.fg_pago_caja AS
@@ -5072,7 +5520,7 @@ END $faregas$;
 DO $faregas$ BEGIN
 IF current_setting('faregas.instalar') <> 'si' THEN RETURN; END IF;
 
-CREATE TRIGGER fg_cert_numero_no_reutilizable BEFORE INSERT OR UPDATE OF numero_certificado ON public.fg_certificado FOR EACH ROW WHEN ((new.numero_certificado IS NOT NULL)) EXECUTE FUNCTION public.fg_cert_numero_no_reutilizable();
+CREATE TRIGGER fg_cert_numero_no_reutilizable BEFORE INSERT OR UPDATE OF numero_certificado, ciclo_correlativo ON public.fg_certificado FOR EACH ROW WHEN ((new.numero_certificado IS NOT NULL)) EXECUTE FUNCTION public.fg_cert_numero_no_reutilizable();
 
 END $faregas$;
 
@@ -5098,6 +5546,14 @@ CREATE TRIGGER fg_validar_cuenta_pago_trg BEFORE INSERT OR UPDATE OF tipocontado
 
 END $faregas$;
 
+-- ---- Facturación electrónica ----
+DO $faregas$ BEGIN
+IF current_setting('faregas.instalar') <> 'si' THEN RETURN; END IF;
+
+CREATE TRIGGER fg_hoja_seguir_comprobante AFTER INSERT OR UPDATE OF estado ON public.fg_facturacion FOR EACH ROW EXECUTE FUNCTION public.fg_hoja_seguir_comprobante();
+
+END $faregas$;
+
 -- ---- Chips e inventario ----
 DO $faregas$ BEGIN
 IF current_setting('faregas.instalar') <> 'si' THEN RETURN; END IF;
@@ -5111,6 +5567,14 @@ CREATE TRIGGER fg_chip_central_inmutable BEFORE DELETE OR UPDATE OR TRUNCATE ON 
 CREATE TRIGGER fg_chip_pendiente_guardia BEFORE INSERT ON public.fg_chip_inventario_pendiente FOR EACH ROW EXECUTE FUNCTION public.fg_chip_pendiente_guardia();
 
 CREATE TRIGGER fg_chip_pendiente_inmutable BEFORE DELETE OR UPDATE OR TRUNCATE ON public.fg_chip_inventario_pendiente FOR EACH STATEMENT EXECUTE FUNCTION public.fg_corr_movimiento_inmutable();
+
+CREATE TRIGGER fg_hoja_ingreso_sede BEFORE INSERT ON public.fg_hoja_ingreso FOR EACH ROW EXECUTE FUNCTION public.fg_hoja_sede_habilitada();
+
+CREATE TRIGGER fg_hoja_movimiento_aplicar BEFORE INSERT ON public.fg_hoja_movimiento FOR EACH ROW EXECUTE FUNCTION public.fg_hoja_movimiento_aplicar();
+
+CREATE TRIGGER fg_hoja_movimiento_inmutable BEFORE DELETE OR UPDATE OR TRUNCATE ON public.fg_hoja_movimiento FOR EACH STATEMENT EXECUTE FUNCTION public.fg_corr_movimiento_inmutable();
+
+CREATE TRIGGER fg_hoja_venta_sede BEFORE INSERT ON public.fg_hoja_venta FOR EACH ROW EXECUTE FUNCTION public.fg_hoja_sede_habilitada();
 
 CREATE TRIGGER fg_inventario_cantidad_movimiento_inmutable BEFORE DELETE OR UPDATE ON public.fg_inventario_cantidad_movimiento FOR EACH ROW EXECUTE FUNCTION public.fg_bloquear_mutacion_movimiento_inventario_cantidad();
 
@@ -5132,6 +5596,14 @@ CREATE TRIGGER fg_central_inmutable BEFORE DELETE OR UPDATE OR TRUNCATE ON publi
 
 CREATE TRIGGER fg_corr_aplicar_movimiento BEFORE INSERT ON public.fg_correlativo_movimiento FOR EACH ROW EXECUTE FUNCTION public.fg_corr_aplicar_movimiento();
 
+CREATE TRIGGER fg_corr_ciclo_fijar BEFORE INSERT OR UPDATE OF ciclo ON public.fg_correlativo_certificado_sede FOR EACH ROW EXECUTE FUNCTION public.fg_corr_ciclo_fijar();
+
+CREATE TRIGGER fg_corr_ciclo_fijar BEFORE INSERT ON public.fg_correlativo_movimiento FOR EACH ROW EXECUTE FUNCTION public.fg_corr_ciclo_fijar();
+
+CREATE TRIGGER fg_corr_ciclo_fijar BEFORE INSERT ON public.fg_correlativo_numero_inutilizado FOR EACH ROW EXECUTE FUNCTION public.fg_corr_ciclo_fijar();
+
+CREATE TRIGGER fg_corr_ciclo_guardia BEFORE INSERT OR DELETE OR UPDATE ON public.fg_correlativo_ciclo FOR EACH ROW EXECUTE FUNCTION public.fg_corr_ciclo_guardia();
+
 CREATE TRIGGER fg_corr_guardia BEFORE INSERT OR DELETE OR UPDATE ON public.fg_correlativo_certificado_sede FOR EACH ROW EXECUTE FUNCTION public.fg_corr_guardia();
 
 CREATE TRIGGER fg_corr_guardia_origen BEFORE INSERT ON public.fg_correlativo_movimiento FOR EACH ROW EXECUTE FUNCTION public.fg_corr_guardia_origen();
@@ -5145,6 +5617,8 @@ CREATE TRIGGER fg_corr_rect_documento_guardia BEFORE INSERT OR DELETE OR UPDATE 
 CREATE TRIGGER fg_corr_rect_evento_inmutable BEFORE DELETE OR UPDATE OR TRUNCATE ON public.fg_correlativo_rectificacion_evento FOR EACH STATEMENT EXECUTE FUNCTION public.fg_corr_movimiento_inmutable();
 
 CREATE TRIGGER fg_corr_rect_guardia BEFORE INSERT OR DELETE OR UPDATE ON public.fg_correlativo_rectificacion FOR EACH ROW EXECUTE FUNCTION public.fg_corr_rect_guardia();
+
+CREATE TRIGGER fg_corr_reinicio_inmutable BEFORE DELETE OR UPDATE OR TRUNCATE ON public.fg_correlativo_reinicio FOR EACH STATEMENT EXECUTE FUNCTION public.fg_corr_movimiento_inmutable();
 
 END $faregas$;
 
@@ -5198,6 +5672,8 @@ COMMENT ON TABLE public.fg_chip_almacen_central IS 'FAREGAS_ALMACEN020';
 COMMENT ON TABLE public.fg_correlativo_certificado IS 'Rangos de numeracion de certificados FAREGAS por sede, tipo y modalidad. Los rangos 100000+ son provisionales de desarrollo.';
 
 COMMENT ON COLUMN public.fg_correlativo_certificado.modalidad IS 'Modalidad exacta del rango: INICIAL, ANUAL o UNICA para Conformidad.';
+
+COMMENT ON TABLE public.fg_correlativo_ciclo IS 'FAREGAS_CICLOS023';
 
 COMMENT ON TABLE public.fg_correlativo_material_pendiente IS 'FAREGAS_MATERIAL017';
 
@@ -5304,10 +5780,12 @@ INSERT INTO public.fg_permiso (clave, nombre, modulo, descripcion, activo) VALUE
     ('FAREGAS_CORRELATIVOS_COMPENSAR', 'Correlativos: compensar movimientos', 'FAREGAS', 'Corrige un movimiento del kardex con su compensacion. Requiere el submodulo Correlativos', TRUE),
     ('FAREGAS_CORRELATIVOS_CONFIGURAR', 'Correlativos: configurar hojas y stickers (todas las sedes)', 'FAREGAS', 'Define cuantas hojas y stickers consume cada tipo, para todas las sedes. Requiere el submodulo Correlativos', TRUE),
     ('FAREGAS_CORRELATIVOS_RECTIFICAR', 'Rectificar correlativos', 'FAREGAS', 'Corrige un rango de correlativos mal registrado, con la anulacion de sus certificados y comprobantes. Requiere el submodulo Correlativos', TRUE),
+    ('FAREGAS_CORRELATIVOS_REINICIAR', 'Reiniciar rangos de correlativos', 'FAREGAS', 'Cierra el ciclo de numeracion de un codigo DG y abre otro. Requiere el submodulo Correlativos y ver el Almacen central', TRUE),
     ('FAREGAS_ESQUELA_DOCUMENTOS', 'Certificación por esquela: consultar documentos', 'FAREGAS', 'Descarga los documentos de esquela de sus sedes', TRUE),
     ('FAREGAS_ESQUELA_EMITIR', 'Certificación por esquela: emitir', 'FAREGAS', 'Emite el certificado por esquela o registra que la reinspección resultó desaprobada', TRUE),
     ('FAREGAS_ESQUELA_HISTORIAL', 'Certificación por esquela: consultar historial de reemplazos', 'FAREGAS', 'Consulta la cadena de reemplazos por esquela y su detalle', TRUE),
     ('FAREGAS_ESQUELA_REGISTRAR', 'Certificación por esquela: registrar', 'FAREGAS', 'Busca la operación original, abre la certificación por esquela y adjunta el documento. Requiere Inicio', TRUE),
+    ('FAREGAS_HOJAS_ADMINISTRAR', 'Administrar hojas para venta', 'FAREGAS', 'Precios, productos, puntos de venta, talleres vendedores, ajustes y devoluciones de hojas. Requiere el submodulo Inventario por sede', TRUE),
     ('FAREGAS_NOTA_CREDITO', 'Emitir nota de crédito', 'FAREGAS', 'Permite preparar y emitir notas de crédito electrónicas vinculadas a comprobantes de FAREGAS.', TRUE),
     ('FAREGAS_NOTA_CREDITO_APROBAR', 'Aprobar solicitudes de nota de crédito', 'FAREGAS', 'Permite aprobar solicitudes de nota de crédito creadas por sedes u operadores.', TRUE),
     ('FAREGAS_NOTA_CREDITO_AUTOAPROBAR', 'Aprobación automática de nota de crédito', 'FAREGAS', 'Permite que notas de crédito bajo umbral o reglas específicas no requieran aprobación de un tercero.', TRUE),
@@ -5579,6 +6057,40 @@ INSERT INTO public.fg_tipo_certificado (clave, nombre, activo, codigo, ancho_cor
     ('TALLER_GNV', 'Taller GNV', TRUE, 'T2', NULL)
 ON CONFLICT DO NOTHING;
 
+INSERT INTO public.fg_correlativo_ciclo (serie, numero, abierto_por)
+    SELECT DISTINCT t.codigo, 1, 'MIGRACION_023' FROM public.fg_tipo_certificado t
+    WHERE t.codigo IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.fg_correlativo_ciclo c WHERE c.serie = t.codigo);
+
+INSERT INTO public.fg_hoja_tipo (clave, codigo_dg, nombre, leyenda, orden) VALUES
+    ('GNV', '22', 'Hojas GNV', 'HOJAS DE GNV', 1),
+    ('GLP', '41', 'Hojas GLP', 'HOJAS DE GLP', 2),
+    ('CONFORMIDAD', '39', 'Hojas Conformidad', 'HOJAS DE CONFORMIDAD', 3)
+ON CONFLICT (clave) DO NOTHING;
+
+DO $productos$
+DECLARE
+    t record;
+    producto bigint;
+BEGIN
+    FOR t IN SELECT * FROM (VALUES ('GNV', 'HOJA-GNV', 'HOJAS DE CERTIFICADO GNV'), ('GLP', 'HOJA-GLP', 'HOJAS DE CERTIFICADO GLP'),
+        ('CONFORMIDAD', 'HOJA-CONF', 'HOJAS DE CERTIFICADO CONFORMIDAD')) v(clave, sku, descripcion)
+        JOIN public.fg_hoja_tipo h USING (clave) WHERE h.producto_facturacion_id IS NULL
+    LOOP
+        producto := NULL;
+        IF t.clave = 'CONFORMIDAD' THEN
+            SELECT id INTO producto FROM public.fg_producto_facturacion WHERE codigo_sku = '0132' AND descripcion ILIKE '%CONFORMIDAD%'
+                AND activo AND es_para_venta AND NOT requiere_chip;
+        END IF;
+        IF producto IS NULL THEN SELECT id INTO producto FROM public.fg_producto_facturacion WHERE codigo_sku = t.sku; END IF;
+        IF producto IS NULL THEN
+            INSERT INTO public.fg_producto_facturacion (codigo_sku, descripcion, unidad, tipo_afectacion_igv, es_para_venta, activo, naturaleza_spot, sujeto_detraccion)
+                VALUES (t.sku, t.descripcion, 'NIU', '10', true, true, 'BIEN', false) RETURNING id INTO producto;
+        END IF;
+        UPDATE public.fg_hoja_tipo SET producto_facturacion_id = producto WHERE clave = t.clave;
+    END LOOP;
+END;
+$productos$;
+
 -- Cuenta técnica bloqueada: figura como autora de los datos iniciales y no puede iniciar sesión.
 
 INSERT INTO public.fg_usuario (username, user_type, contrasenha, perfil_id, estado) VALUES
@@ -5618,11 +6130,22 @@ REVOKE ALL ON FUNCTION public.fg_chip_central_aplicar() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_chip_central_contraparte() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_chip_pendiente_guardia() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_corr_aplicar_movimiento() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_corr_ciclo_fijar() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_corr_ciclo_guardia() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_corr_ciclo_vigente(codigo text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.fg_corr_ciclo_vigente(codigo text) TO faregas_app_user;
 REVOKE ALL ON FUNCTION public.fg_corr_guardia_origen() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_corr_material_guardia() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_corr_mixtos_en_conflicto(codigo text, desde bigint, hasta bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.fg_corr_mixtos_en_conflicto(codigo text, desde bigint, hasta bigint) TO faregas_app_user;
 REVOKE ALL ON FUNCTION public.fg_corr_rect_documento_guardia() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_corr_rect_guardia() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_gestionar_cuenta_bancaria(p_cuenta_esperada text, p_cuenta_nueva text, p_motivo text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_hoja_cambiar_venta(operacion bigint, desde text[], hasta text, nombre_movimiento text, cuenta text, detalle text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.fg_hoja_cambiar_venta(operacion bigint, desde text[], hasta text, nombre_movimiento text, cuenta text, detalle text) TO faregas_app_user;
+REVOKE ALL ON FUNCTION public.fg_hoja_movimiento_aplicar() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_hoja_sede_habilitada() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fg_hoja_seguir_comprobante() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_preservar_cuenta_bancaria() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_preservar_rotacion_cuenta() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.fg_validar_cuenta_pago() FROM PUBLIC;
@@ -5677,6 +6200,7 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.fg_correlativo_certificado TO 
 GRANT SELECT,USAGE ON SEQUENCE public.fg_correlativo_certificado_id_seq TO faregas_app_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.fg_correlativo_certificado_sede TO faregas_app_user;
 GRANT SELECT,USAGE ON SEQUENCE public.fg_correlativo_certificado_sede_id_seq TO faregas_app_user;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.fg_correlativo_ciclo TO faregas_app_user;
 GRANT SELECT,INSERT ON TABLE public.fg_correlativo_material_pendiente TO faregas_app_user;
 GRANT UPDATE(cantidad_real) ON TABLE public.fg_correlativo_material_pendiente TO faregas_app_user;
 GRANT UPDATE(movimiento_id) ON TABLE public.fg_correlativo_material_pendiente TO faregas_app_user;
@@ -5691,6 +6215,7 @@ GRANT SELECT,INSERT,UPDATE ON TABLE public.fg_correlativo_rectificacion_document
 GRANT SELECT,INSERT ON TABLE public.fg_correlativo_rectificacion_evento TO faregas_app_user;
 GRANT SELECT,INSERT ON TABLE public.fg_correlativo_rectificacion_tramo TO faregas_app_user;
 GRANT UPDATE(nuevo_rango_id) ON TABLE public.fg_correlativo_rectificacion_tramo TO faregas_app_user;
+GRANT SELECT,INSERT ON TABLE public.fg_correlativo_reinicio TO faregas_app_user;
 GRANT SELECT,INSERT,UPDATE ON TABLE public.fg_correlativo_reserva TO faregas_app_user;
 GRANT SELECT ON TABLE public.fg_correlativo_saldo TO faregas_app_user;
 GRANT UPDATE(ciclo) ON TABLE public.fg_correlativo_saldo TO faregas_app_user;
@@ -5722,6 +6247,14 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.fg_facturacion TO faregas_app_
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.fg_facturacion_contingencia TO faregas_app_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.fg_facturacion_cuota TO faregas_app_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.fg_facturacion_intento TO faregas_app_user;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.fg_hoja TO faregas_app_user;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.fg_hoja_ingreso TO faregas_app_user;
+GRANT SELECT,INSERT ON TABLE public.fg_hoja_movimiento TO faregas_app_user;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.fg_hoja_punto_venta TO faregas_app_user;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.fg_hoja_taller TO faregas_app_user;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.fg_hoja_tipo TO faregas_app_user;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.fg_hoja_venta TO faregas_app_user;
+GRANT SELECT,INSERT ON TABLE public.fg_hoja_venta_linea TO faregas_app_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.fg_inventario_cantidad_movimiento TO faregas_app_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.fg_nota_credito_trabajo TO faregas_app_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.fg_notificacion TO faregas_app_user;
@@ -5798,7 +6331,7 @@ BEGIN
     IF diferencias IS NOT NULL THEN
         RAISE EXCEPTION 'La instalación no coincide con lo esperado. Se revierte todo.' USING DETAIL = diferencias;
     END IF;
-    IF current_setting('faregas.instalar') = 'si' THEN RAISE NOTICE 'FAREGAS instalado: 103 tablas comprobadas.'; END IF;
+    IF current_setting('faregas.instalar') = 'si' THEN RAISE NOTICE 'FAREGAS instalado: 113 tablas comprobadas.'; END IF;
 END $faregas$;
 
 COMMIT;
